@@ -1,6 +1,13 @@
-import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent } from 'react'
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from 'react'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
-import { Check } from 'lucide-react'
+import { Check, CircleCheckBig } from 'lucide-react'
 import {
   transactionsQuery,
   useReviewTransactions,
@@ -14,8 +21,10 @@ import { PageHeader } from '@/components/PageHeader'
 import { Empty, QueryState } from '@/components/QueryState'
 import { TransactionDialog } from '@/components/TransactionDialog'
 import { Button } from '@/components/ui/button'
+import { Kbd } from '@/components/ui/kbd'
 import { cn } from '@/lib/cn'
 import { formatDay } from '@/lib/dates'
+import { measureRows, slideRows } from '@/lib/motion'
 import { showNotice } from '@/lib/notice'
 import { categoryLabel, nameOf } from '@/lib/transactions'
 
@@ -71,6 +80,7 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
   const [open, setOpen] = useState<Transaction | null>(null)
   const list = useRef<HTMLUListElement>(null)
   const emptyInbox = useRef<HTMLDivElement>(null)
+  const before = useRef(new Map<string, number>())
   const undone = useRef(new WeakSet<Review>())
   /** Reviewed rows that stay hidden only until the list reloads. */
   const settled = useRef(new Set<number>())
@@ -87,6 +97,11 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
     list.current?.querySelector<HTMLElement>(`[data-row="${id}"]`)?.focus()
   }
 
+  // Shows where the rows below went when one leaves.
+  useLayoutEffect(() => {
+    slideRows(list.current, before.current)
+  }, [done])
+
   // Keeps the keyboard working when a row leaves or the details close, without taking focus from anything else.
   useEffect(() => {
     if (document.activeElement !== document.body) return
@@ -101,7 +116,8 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
   useEffect(() => focusFirstRow(), [])
 
   function bringBack(ids: number[]) {
-    setDone((before) => new Set([...before].filter((id) => !ids.includes(id))))
+    before.current = measureRows(list.current)
+    setDone((hidden) => new Set([...hidden].filter((id) => !ids.includes(id))))
   }
 
   async function undo(latest: Review) {
@@ -130,7 +146,8 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
     for (const id of ids) settled.current.delete(id)
     const last = rows.findIndex(({ id }) => id === ids.at(-1))
     setActiveId((rows[last + 1] ?? rows[last - 1])?.id ?? null)
-    setDone((before) => new Set([...before, ...ids]))
+    before.current = measureRows(list.current)
+    setDone((hidden) => new Set([...hidden, ...ids]))
     // Each call is awaited on its own, because several can be in progress at once.
     // The shared error handler shows the message when one fails.
     const saved = review.mutateAsync(ids).then(
@@ -202,7 +219,10 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
     return (
       <>
         <div ref={emptyInbox} onKeyDown={onEmptyKeyDown}>
-          <Empty title={hasMore ? 'This batch is done' : "You're all caught up"}>
+          <Empty
+            icon={CircleCheckBig}
+            title={hasMore ? 'This batch is done' : "You're all caught up"}
+          >
             {hasMore ? (
               <Button onClick={loadMore}>Show more</Button>
             ) : (
@@ -225,11 +245,9 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <dl className="hidden flex-wrap gap-x-4 gap-y-1 text-sm text-muted md:flex">
           {SHORTCUTS.map(([key, action]) => (
-            <div key={key} className="flex gap-1.5">
+            <div key={key} className="flex items-center gap-1.5">
               <dt>
-                <kbd className="rounded border border-control px-1.5 font-sans text-xs text-ink">
-                  {key}
-                </kbd>
+                <Kbd>{key}</Kbd>
               </dt>
               <dd>{action}</dd>
             </div>
@@ -247,7 +265,7 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
         ref={list}
         aria-label="Transactions to review"
         onKeyDown={onKeyDown}
-        className="divide-y divide-line border-y border-line"
+        className="card relative divide-y divide-line overflow-hidden"
       >
         {rows.map((transaction) => (
           <li
@@ -256,8 +274,8 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
             tabIndex={transaction.id === currentId ? 0 : -1}
             onFocus={() => setActiveId(transaction.id)}
             className={cn(
-              'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-2 pr-1 pl-3 -outline-offset-2 md:grid-cols-[minmax(0,1fr)_13rem_7.5rem_2.5rem]',
-              transaction.id === currentId && 'bg-surface',
+              'grid grid-cols-[minmax(0,1fr)_6.5rem] items-center gap-x-4 gap-y-1 bg-surface first:rounded-t-xl last:rounded-b-xl py-2 pr-2 pl-4 -outline-offset-2 md:grid-cols-[minmax(0,1fr)_13rem_7.5rem_2.5rem]',
+              transaction.id === currentId && 'bg-raised/60',
             )}
           >
             <button
@@ -268,13 +286,13 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
             >
               <span
                 className={cn(
-                  'block truncate font-medium',
+                  'block truncate text-sm font-medium',
                   transaction.excluded && 'text-muted line-through',
                 )}
               >
                 {nameOf(transaction)}
               </span>
-              <span className="block truncate text-sm text-muted">
+              <span className="block truncate text-xs text-muted">
                 {formatDay(transaction.effective_date)}, {transaction.account_name}
                 {transaction.pending && ', pending'}
                 {transaction.excluded && ', excluded'}
@@ -283,7 +301,7 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
             <Amount
               value={transaction.amount}
               currency={transaction.currency}
-              className="text-right font-medium md:order-1"
+              className="pr-2 text-right text-sm font-medium md:order-1 md:pr-0"
             />
             {canCategorize(transaction) ? (
               <CategoryPicker
@@ -303,7 +321,7 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
               variant="ghost"
               size="icon"
               aria-label={`Mark ${nameOf(transaction)} reviewed`}
-              className="justify-self-end text-accent md:order-2"
+              className="justify-self-end text-accent hover:bg-accent-soft hover:text-accent md:order-2"
               onClick={() => void markReviewed([transaction.id])}
             >
               <Check />

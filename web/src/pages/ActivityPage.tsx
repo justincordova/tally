@@ -1,9 +1,11 @@
 import { useEffect, useEffectEvent, useId, useRef, useState, type ComponentProps } from 'react'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
-import { Search, SlidersHorizontal } from 'lucide-react'
+import { ReceiptText, Search, SearchX, SlidersHorizontal } from 'lucide-react'
 import { accountsQuery, categoriesQuery, recurringQuery, transactionsQuery } from '@/api/queries'
+import { useSession } from '@/api/session'
 import type { Transaction } from '@/api/types'
+import { DateRangePicker } from '@/components/DateRangePicker'
 import { PageHeader } from '@/components/PageHeader'
 import { Empty, QueryState } from '@/components/QueryState'
 import { TransactionDialog } from '@/components/TransactionDialog'
@@ -48,26 +50,26 @@ export function ActivityPage() {
           const days = groupByDay(pages.flatMap((page) => page.items))
           if (days.length === 0) {
             return filtered ? (
-              <Empty title="Nothing matches these filters">
+              <Empty icon={SearchX} title="Nothing matches these filters">
                 <Button variant="outline" onClick={() => void navigate({ search: {} })}>
                   Clear filters
                 </Button>
               </Empty>
             ) : (
-              <Empty title="No transactions yet">
+              <Empty icon={ReceiptText} title="No transactions yet">
                 <p>Connect a bank or import a CSV file from the Accounts page to get started.</p>
               </Empty>
             )
           }
           return (
-            <div className="space-y-6">
+            <div className="space-y-5">
               {days.map(([day, transactions]) => (
                 <section key={day}>
-                  <h2 className="mb-1 border-b border-line px-2 pb-1.5 text-sm font-semibold">
+                  <h2 className="mb-2 px-1 text-sm font-semibold">
                     {formatLongDay(day)}
                     <span className="font-normal text-muted">, {day.slice(0, 4)}</span>
                   </h2>
-                  <ul>
+                  <ul className="card divide-y divide-line overflow-hidden">
                     {transactions.map((transaction) => (
                       <li key={transaction.id}>
                         <TransactionRow
@@ -106,14 +108,20 @@ function Filters({ search, onChange }: FiltersProps) {
   const { data: accounts = [] } = useQuery(accountsQuery)
   const { data: categories = [] } = useQuery(categoriesQuery)
   const { q, ...others } = search
+  const { today } = useSession()
   const count = Object.keys(others).length
-  const [expanded, setExpanded] = useState(count > 0)
+  // The dates have their own button, so they don't count as hidden filters.
+  const extra = Object.keys(others).filter((key) => key !== 'from' && key !== 'to').length
+  const [expanded, setExpanded] = useState(extra > 0)
 
   return (
-    <div className="mb-6 space-y-4">
-      <div className="flex gap-2">
-        <div className="relative flex-1">
-          <Search className="absolute top-3 left-3 size-4 text-muted" aria-hidden />
+    <div className="mb-6">
+      <div className="flex flex-wrap gap-2">
+        <div className="relative flex-1 max-sm:basis-full">
+          <Search
+            className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted"
+            aria-hidden
+          />
           <DelayedInput
             type="search"
             aria-label="Search transactions"
@@ -123,6 +131,13 @@ function Filters({ search, onChange }: FiltersProps) {
             onCommit={(value) => onChange({ q: value })}
           />
         </div>
+        <DateRangePicker
+          from={search.from}
+          to={search.to}
+          today={today}
+          onChange={({ from, to }) => onChange({ from, to })}
+          className="max-sm:flex-1"
+        />
         <Button
           variant="outline"
           aria-expanded={expanded}
@@ -131,13 +146,17 @@ function Filters({ search, onChange }: FiltersProps) {
         >
           <SlidersHorizontal />
           Filters
-          {count > 0 && <span className="text-accent">{count}</span>}
+          {extra > 0 && (
+            <span className="figures grid size-5 place-items-center rounded-full bg-accent text-xs text-on-accent">
+              {extra}
+            </span>
+          )}
         </Button>
       </div>
       <div
         id="filters"
         hidden={!expanded}
-        className="grid grid-cols-2 gap-3 border-b border-line pb-5 md:grid-cols-4"
+        className="card mt-3 grid animate-rise grid-cols-2 gap-4 p-4 md:grid-cols-3 lg:grid-cols-6"
       >
         <Field label="Account">
           <Select
@@ -167,22 +186,6 @@ function Filters({ search, onChange }: FiltersProps) {
               </option>
             ))}
           </Select>
-        </Field>
-        <Field label="From">
-          <DelayedInput
-            type="date"
-            value={search.from ?? ''}
-            isReady={isFullDate}
-            onCommit={(from) => onChange({ from })}
-          />
-        </Field>
-        <Field label="To">
-          <DelayedInput
-            type="date"
-            value={search.to ?? ''}
-            isReady={isFullDate}
-            onCommit={(to) => onChange({ to })}
-          />
         </Field>
         <Field label="Direction">
           <Select
@@ -232,7 +235,7 @@ function Filters({ search, onChange }: FiltersProps) {
           <Button
             variant="ghost"
             size="sm"
-            className="justify-self-start"
+            className="self-end justify-self-start"
             onClick={() =>
               onChange(Object.fromEntries(Object.keys(others).map((key) => [key, undefined])))
             }
@@ -270,8 +273,6 @@ interface DelayedInputProps extends Omit<ComponentProps<typeof Input>, 'onChange
   problem?: string
 }
 
-/** Typing a year passes through years such as 0002, which are valid but never wanted. */
-const isFullDate = (text: string) => text >= '1900'
 const isAmount = (text: string) => parseAmount(text) !== null
 
 /** Waits for a pause in typing, so each letter doesn't start a new search. */

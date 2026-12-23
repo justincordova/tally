@@ -30,6 +30,7 @@ Use Chrome, Firefox, or Safari 27 and later. Older Safari versions refuse secure
 - **Recurring**: finds subscriptions and bills, and points out price increases
 - **Rules**: "when the merchant contains X, use category Y", in an order you choose
 - **Imports**: daily Plaid syncs, and CSV files with any column layout
+- **Settings**: profile, password, light or dark theme, and a sidebar that folds
 - **Backups**: encrypted every day, and restored with one command
 
 ## How it works

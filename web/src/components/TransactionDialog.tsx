@@ -25,6 +25,7 @@ export function TransactionDialog({ transaction, onClose, onChange }: Transactio
   return (
     <Dialog
       open
+      side
       onClose={onClose}
       title={nameOf(transaction)}
       description={`${formatFullDay(transaction.effective_date)}, ${transaction.account_name}`}
@@ -143,7 +144,7 @@ function Details({
           rows={2}
           onChange={(event) => (draftNotes.current = event.target.value)}
           onBlur={saveNotes}
-          className="block w-full rounded-md border border-control bg-surface px-3 py-2 text-base sm:text-sm"
+          className="block w-full rounded-md border border-field bg-surface px-3 py-2 text-base sm:text-sm"
         />
       </Field>
 

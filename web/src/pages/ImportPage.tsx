@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
+import { ChevronLeft } from 'lucide-react'
 import { request } from '@/api/client'
 import { accountsQuery, useImport } from '@/api/queries'
 import type {
@@ -52,6 +53,13 @@ export function ImportPage() {
   const accounts = useQuery(accountsQuery)
   return (
     <>
+      <Link
+        to="/accounts"
+        className="mb-3 inline-flex items-center gap-1 text-sm text-muted transition-colors hover:text-ink"
+      >
+        <ChevronLeft className="size-4" aria-hidden />
+        Accounts
+      </Link>
       <PageHeader title="Import a CSV file" />
       <QueryState query={accounts}>
         {(rows) => {
@@ -101,7 +109,7 @@ function ImportSteps({ account }: { account: Account }) {
 
   if (result) {
     return (
-      <section className="space-y-4">
+      <section className="card max-w-2xl space-y-4 p-6">
         <StepHeading className="text-lg">
           {result.imported === 1 ? '1 transaction' : `${result.imported} transactions`} imported
         </StepHeading>
@@ -156,7 +164,7 @@ function ImportSteps({ account }: { account: Account }) {
   }
 
   return (
-    <div className="max-w-prose space-y-4">
+    <div className="card max-w-2xl space-y-4 p-6">
       <StepHeading>Choose a file</StepHeading>
       <p>
         Download a CSV file from your bank and choose it here to add it to{' '}
@@ -168,7 +176,7 @@ function ImportSteps({ account }: { account: Account }) {
           type="file"
           accept=".csv,text/csv"
           disabled={inspect.isPending}
-          className="block w-full text-sm file:mr-4 file:h-10 file:cursor-pointer file:rounded-md file:border file:border-solid file:border-control file:bg-surface file:px-4 file:font-medium file:text-ink"
+          className="block w-full cursor-pointer rounded-xl border border-dashed border-field bg-canvas p-5 text-sm text-muted transition-colors duration-150 file:mr-4 file:h-9 file:cursor-pointer file:rounded-md file:border-0 file:bg-accent file:px-4 file:font-medium file:text-on-accent hover:border-accent"
           onChange={(event) => {
             const chosen = event.target.files?.[0]
             if (!chosen) return
@@ -255,7 +263,7 @@ function MappingForm({ inspection, initial, busy, error, onBack, onSubmit }: Map
         </Table>
       </section>
 
-      <div className="grid max-w-2xl gap-4 sm:grid-cols-2">
+      <div className="card grid max-w-3xl gap-4 p-5 sm:grid-cols-2">
         {column('date_column', 'Date')}
         <Field label="Date format" hint="Check that the day and month are the right way round.">
           <Select name="date_format" defaultValue={start.date_format ?? ''} required>
@@ -342,9 +350,9 @@ function Preview({ preview, saving, error, onBack, onSave }: PreviewProps) {
         <p className="text-sm text-muted">
           Nothing was saved. This is often a wrong column or date format.
         </p>
-        <ul className="divide-y divide-line border-y border-line text-sm">
+        <ul className="card divide-y divide-line text-sm">
           {preview.errors.slice(0, 20).map(({ row, column, message }, index) => (
-            <li key={index} className="py-2">
+            <li key={index} className="px-5 py-2.5">
               Row {row}
               {column && `, ${column}`}: {message}
             </li>
@@ -385,11 +393,11 @@ function Preview({ preview, saving, error, onBack, onSave }: PreviewProps) {
               Skip all
             </Button>
           </div>
-          <ul className="divide-y divide-line border-y border-line text-sm">
+          <ul className="card divide-y divide-line text-sm">
             {uncertain.map((row) => (
               <li
                 key={row.fingerprint}
-                className="flex flex-wrap items-center gap-x-6 gap-y-2 py-3"
+                className="flex flex-wrap items-center gap-x-6 gap-y-2 px-5 py-3"
               >
                 <div className="min-w-0 flex-1 basis-60">
                   <p className="truncate font-medium">{row.merchant || row.description}</p>
@@ -468,7 +476,7 @@ function Preview({ preview, saving, error, onBack, onSave }: PreviewProps) {
 
 function Table({ headers, children }: { headers: string[]; children: ReactNode }) {
   return (
-    <div className="overflow-x-auto rounded-md border border-line bg-surface" tabIndex={0}>
+    <div className="figures card overflow-x-auto" tabIndex={0}>
       <table className="w-full text-left text-sm">
         <thead>
           <tr>

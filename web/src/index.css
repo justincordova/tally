@@ -1,71 +1,197 @@
 @import 'tailwindcss';
-@import '@fontsource-variable/schibsted-grotesk/wght.css';
+@import '@fontsource-variable/onest/wght.css';
 
-@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+/* Every color holds its light and dark value. color-scheme picks one, from the device or the setting. */
+@theme static {
+  --font-sans: 'Onest Variable', ui-sans-serif, system-ui, sans-serif;
 
-:root {
-  color-scheme: light;
-  --canvas: #f3f6f8;
-  --surface: #ffffff;
-  --ink: #17212b;
-  --muted: #566472;
-  --line: #d5dde4;
-  --control: #7f8d9a;
-  --accent: #2f4bc7;
-  --on-accent: #ffffff;
-  --positive: #1b7552;
-  --warning: #8a5a00;
-  --over: #b23a48;
+  --color-canvas: light-dark(#f5f7f5, #0d100e);
+  --color-surface: light-dark(#ffffff, #151917);
+  --color-raised: light-dark(#edf0ed, #212623);
+  --color-line: light-dark(#e3e7e4, #252b28);
+  --color-control: light-dark(#c9d0cb, #3b443f);
+  --color-field: light-dark(#87918b, #66716b);
+  --color-ink: light-dark(#171a18, #eff3f0);
+  --color-muted: light-dark(#59615c, #a0aaa4);
+
+  --color-accent: light-dark(#0f6b4f, #5cc79a);
+  --color-on-accent: light-dark(#ffffff, #06120d);
+  --color-accent-soft: light-dark(#0f6b4f17, #5cc79a24);
+  --color-positive: light-dark(#0f7350, #6fd3a8);
+  --color-warning: light-dark(#8a5700, #efbd68);
+  --color-over: light-dark(#b8323f, #ff939a);
+
+  --radius-sm: 0.3125rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.625rem;
+  --radius-xl: 0.875rem;
+  --radius-2xl: 1.25rem;
+
+  /* Cards lift off a light canvas. On a dark one their lighter fill does it. */
+  --shadow-card:
+    0 1px 2px light-dark(#14231b0d, #0000), 0 4px 16px -6px light-dark(#14231b14, #0000);
+  --shadow-pop: 0 12px 32px -8px light-dark(#14231b33, #000000a6);
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+
+  /* backwards, not both: a held transform would trap fixed elements inside the page */
+  --animate-page: page 260ms var(--ease-out) backwards;
+  --animate-rise: rise 320ms var(--ease-out) backwards;
+  --animate-fade-in: fade-in 180ms var(--ease-out) both;
+  --animate-fade-out: fade-out 140ms ease both;
+  --animate-pop-in: pop-in 180ms var(--ease-out) both;
+  --animate-pop-out: pop-out 120ms ease both;
+  --animate-sheet-in: sheet-in 320ms var(--ease-out) both;
+  --animate-sheet-out: sheet-out 200ms ease both;
+  --animate-panel-in: panel-in 280ms var(--ease-out) both;
+  --animate-panel-out: panel-out 180ms ease both;
+  --animate-spin: spin 0.7s linear infinite;
+
+  @keyframes page {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes fade-out {
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes pop-in {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+  }
+  @keyframes pop-out {
+    to {
+      opacity: 0;
+      transform: scale(0.98);
+    }
+  }
+  @keyframes sheet-in {
+    from {
+      transform: translateY(100%);
+    }
+  }
+  @keyframes sheet-out {
+    to {
+      transform: translateY(100%);
+    }
+  }
+  @keyframes panel-in {
+    from {
+      opacity: 0;
+      transform: translateX(32px);
+    }
+  }
+  @keyframes panel-out {
+    to {
+      opacity: 0;
+      transform: translateX(24px);
+    }
+  }
 }
 
-[data-theme='dark'] {
-  color-scheme: dark;
-  --canvas: #141c26;
-  --surface: #1c2632;
-  --ink: #eaf0f5;
-  --muted: #a3b1bf;
-  --line: #33414f;
-  --control: #708294;
-  --accent: #93a8ff;
-  --on-accent: #141c26;
-  --positive: #69c79c;
-  --warning: #e3b45c;
-  --over: #f28b95;
+@utility card {
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-xl);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-card);
 }
 
-@theme inline {
-  --color-canvas: var(--canvas);
-  --color-surface: var(--surface);
-  --color-ink: var(--ink);
-  --color-muted: var(--muted);
-  --color-line: var(--line);
-  --color-control: var(--control);
-  --color-accent: var(--accent);
-  --color-on-accent: var(--on-accent);
-  --color-positive: var(--positive);
-  --color-warning: var(--warning);
-  --color-over: var(--over);
-  --font-sans: 'Schibsted Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
+/* Lines up digits in columns and keeps changing figures from jittering */
+@utility figures {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Cards on a page arrive one after another: set --index on each */
+@utility stagger {
+  animation: var(--animate-rise);
+  animation-delay: calc(var(--index, 0) * 45ms);
 }
 
 @layer base {
+  :root {
+    /* What the app's own bars take up: tabs along the bottom on phones, a sidebar on wide screens */
+    --dock: calc(3.75rem + env(safe-area-inset-bottom, 0px));
+    --side: 0px;
+
+    @media (width >= 64rem) {
+      --dock: env(safe-area-inset-bottom, 0px);
+      --side: 14.5rem;
+
+      &[data-sidebar='mini'] {
+        /* Exactly an icon and its padding, so the icons stay put as it folds */
+        --side: 3.9375rem;
+      }
+    }
+  }
+
+  html {
+    color-scheme: light dark;
+    background: var(--color-canvas);
+    scrollbar-gutter: stable;
+    scrollbar-color: var(--color-control) transparent;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  html[data-theme='light'] {
+    color-scheme: light;
+  }
+
+  html[data-theme='dark'] {
+    color-scheme: dark;
+  }
+
   * {
-    border-color: var(--line);
+    border-color: var(--color-line);
   }
 
   body {
     @apply bg-canvas font-sans text-ink antialiased;
-    font-variant-numeric: tabular-nums;
+    min-height: 100dvh;
+    caret-color: var(--color-accent);
+  }
+
+  ::selection {
+    background: var(--color-accent);
+    color: var(--color-on-accent);
   }
 
   :focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--color-accent);
     outline-offset: 2px;
   }
 
-  button:not(:disabled),
+  a,
+  button,
   [role='button'] {
+    touch-action: manipulation;
+  }
+
+  button:not(:disabled),
+  [role='button'],
+  select {
     cursor: pointer;
+  }
+
+  button {
+    user-select: none;
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -76,43 +202,125 @@
       animation-delay: 0ms !important;
       animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
+      transition-delay: 0ms !important;
     }
   }
 }
 
 @layer components {
-  .dialog-overlay[data-state='open'] {
-    animation: fade-in 150ms ease-out;
-  }
-
-  .dialog-content[data-state='open'] {
-    animation: sheet-in 200ms cubic-bezier(0.23, 1, 0.32, 1);
-  }
-
   .strip-stroke {
     transform-origin: bottom;
   }
 
   .strip-drawing .strip-stroke {
-    animation: draw-stroke 320ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
-    animation-delay: calc(var(--index) * 14ms);
+    animation: grow-up 480ms var(--ease-out) backwards;
+    animation-delay: calc(var(--index) * 12ms);
+  }
+
+  .bar-fill {
+    transition: transform 500ms var(--ease-out);
+
+    @starting-style {
+      transform: translateX(-100%);
+    }
+  }
+
+  /* Each digit is a column of 0 to 9, moved until the right one shows */
+  .digit {
+    transform: translateY(calc(var(--digit) * -10%));
+    transition: transform 600ms var(--ease-out);
+
+    @starting-style {
+      transform: none;
+    }
+  }
+
+  .toast {
+    transition:
+      opacity 200ms ease,
+      transform 260ms var(--ease-out);
+
+    @starting-style {
+      opacity: 0;
+      transform: translateY(12px) scale(0.98);
+    }
+  }
+
+  /* Browsers that can style the list of a native select get one that matches the menus.
+     Others, and phones, show their own. */
+  @supports (appearance: base-select) {
+    @media (hover: hover) and (pointer: fine) {
+      .select,
+      .select::picker(select) {
+        appearance: base-select;
+      }
+
+      .select {
+        display: flex;
+        align-items: center;
+      }
+
+      .select::picker-icon {
+        display: none;
+      }
+
+      .select::picker(select) {
+        margin-block: 6px;
+        max-height: 20rem;
+        padding: 4px;
+        border: 1px solid var(--color-control);
+        border-radius: var(--radius-lg);
+        background: var(--color-surface);
+        color: var(--color-ink);
+        box-shadow: var(--shadow-pop);
+        opacity: 0;
+        transform: translateY(-4px);
+        transition:
+          opacity 140ms ease,
+          transform 180ms var(--ease-out),
+          display 140ms allow-discrete,
+          overlay 140ms allow-discrete;
+      }
+
+      .select:open::picker(select) {
+        opacity: 1;
+        transform: none;
+
+        @starting-style {
+          opacity: 0;
+          transform: translateY(-4px);
+        }
+      }
+
+      .select option {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 10px;
+        border-radius: var(--radius-md);
+        font-size: 0.875rem;
+      }
+
+      .select option:is(:hover, :focus-visible) {
+        outline: none;
+        background: var(--color-raised);
+      }
+
+      .select option:checked {
+        font-weight: 500;
+        color: var(--color-accent);
+      }
+
+      .select option::checkmark {
+        order: 1;
+        margin-left: auto;
+        color: var(--color-accent);
+      }
+    }
   }
 }
 
-@keyframes fade-in {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes sheet-in {
-  from {
-    opacity: 0;
-    margin-bottom: -12px;
-  }
-}
-
-@keyframes draw-stroke {
+@keyframes grow-up {
   from {
     transform: scaleY(0);
   }

@@ -1,19 +1,22 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type CSSProperties, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
 import { budgetsQuery, useSetBudget, useSetRollover } from '@/api/queries'
 import { useSession } from '@/api/session'
 import type { BudgetMonth, CategoryBudget } from '@/api/types'
-import { BudgetBar, BudgetStatus } from '@/components/BudgetBar'
-import { CategoryIcon } from '@/components/CategoryIcon'
+import { BudgetBar, BudgetStatus, Meter } from '@/components/BudgetBar'
+import { Card } from '@/components/Card'
+import { CategoryTile } from '@/components/CategoryIcon'
 import { MoneyInput } from '@/components/MoneyInput'
 import { MonthNav } from '@/components/MonthNav'
 import { PageHeader } from '@/components/PageHeader'
 import { QueryState } from '@/components/QueryState'
+import { RollingMoney } from '@/components/RollingMoney'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/field'
 import { Switch } from '@/components/ui/switch'
+import { cn } from '@/lib/cn'
 import { addMonths, formatMonth, formatMonthName, monthOf, monthRange } from '@/lib/dates'
 import { formatMoney, isNegative, isZero, parseAmount } from '@/lib/money'
 
@@ -48,17 +51,36 @@ function Budgets({ data, isLatest }: { data: BudgetMonth; isLatest: boolean }) {
   const over = isNegative(data.left)
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-4">
       {budgeted.length > 0 ? (
         <>
-          <p className="text-lg">
-            <span className="font-semibold">{formatMoney(data.net_spending)}</span> spent of{' '}
-            {formatMoney(data.available)},{' '}
-            <span className={over ? 'text-over' : undefined}>
-              {formatMoney(data.left, { absolute: true })} {over ? 'over' : 'left'}
-            </span>
-          </p>
-          <ul className="divide-y divide-line border-y border-line">
+          <Card index={0}>
+            <p className="flex flex-wrap items-baseline gap-x-3">
+              <RollingMoney
+                amount={data.left}
+                absolute
+                className={cn(
+                  'text-[2.5rem] font-semibold tracking-[-0.03em]',
+                  over && 'text-over',
+                )}
+              />
+              <span className="text-lg text-muted">
+                {over ? 'over your budgets' : 'left in your budgets'}
+              </span>
+            </p>
+            <Meter
+              className="mt-3 h-2"
+              share={over ? 1 : Number(data.net_spending) / (Number(data.available) || 1)}
+              status={over ? 'over' : 'on_track'}
+            />
+            <p className="figures mt-3 text-sm text-muted">
+              {formatMoney(data.net_spending)} spent of {formatMoney(data.available)}
+            </p>
+          </Card>
+          <ul
+            className="card stagger divide-y divide-line overflow-hidden"
+            style={{ '--index': 1 } as CSSProperties}
+          >
             {budgeted.map((row) => (
               <li key={row.category_id}>
                 <BudgetRow
@@ -78,26 +100,25 @@ function Budgets({ data, isLatest }: { data: BudgetMonth; isLatest: boolean }) {
       )}
 
       {others.length > 0 && (
-        <section>
-          <h2 className="mb-1 font-semibold">Without a budget</h2>
+        <Card title="Without a budget" index={2}>
           <p className="mb-3 text-sm text-muted">
             {formatMoney(data.unbudgeted_spending)} spent, including anything uncategorized.
           </p>
-          <ul className="grid gap-x-14 md:grid-cols-2">
+          <ul className="grid gap-x-10 md:grid-cols-2">
             {others.map((row) => (
               <li
                 key={row.category_id}
-                className="flex items-center gap-3 border-b border-line py-2 text-sm"
+                className="flex items-center gap-3 border-t border-line py-2 text-sm"
               >
-                <CategoryIcon icon={row.icon} />
+                <CategoryTile icon={row.icon} />
                 <span className="min-w-0 flex-1 truncate">{row.name}</span>
                 {!isZero(row.net_spending) && (
-                  <span className="text-muted">{formatMoney(row.net_spending)}</span>
+                  <span className="figures text-muted">{formatMoney(row.net_spending)}</span>
                 )}
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="text-accent"
+                  className="text-accent hover:text-accent"
                   aria-label={`Set a budget for ${row.name}`}
                   onClick={() => setEditingId(row.category_id)}
                 >
@@ -106,7 +127,7 @@ function Budgets({ data, isLatest }: { data: BudgetMonth; isLatest: boolean }) {
               </li>
             ))}
           </ul>
-        </section>
+        </Card>
       )}
 
       {editing && (
@@ -133,18 +154,20 @@ function BudgetRow({ row, month, onEdit }: BudgetRowProps) {
     <button
       type="button"
       onClick={onEdit}
-      className="block w-full space-y-2 rounded-md px-2 py-3 text-left hover:bg-line/40"
+      className="flex w-full items-center gap-4 px-5 py-4 text-left -outline-offset-2 transition-colors duration-100 hover:bg-raised/60"
     >
-      <span className="flex items-center gap-3">
-        <CategoryIcon icon={row.icon} />
-        <span className="min-w-0 flex-1 truncate font-medium">{row.name}</span>
-        <BudgetStatus row={row} className="font-medium" />
-      </span>
-      <BudgetBar row={row} />
-      <span className="block text-sm text-muted">
-        {formatMoney(row.net_spending)} of {formatMoney(row.available ?? '0')}
-        {carry &&
-          `, including ${formatMoney(carry, { absolute: true })} ${isNegative(carry) ? 'overspent' : 'left over'} from ${formatMonthName(addMonths(month, -1))}`}
+      <CategoryTile icon={row.icon} className="size-10" />
+      <span className="min-w-0 flex-1 space-y-2">
+        <span className="flex items-center gap-3">
+          <span className="min-w-0 flex-1 truncate font-medium">{row.name}</span>
+          <BudgetStatus row={row} className="font-medium" />
+        </span>
+        <BudgetBar row={row} />
+        <span className="figures block text-sm text-muted">
+          {formatMoney(row.net_spending)} of {formatMoney(row.available ?? '0')}
+          {carry &&
+            `, including ${formatMoney(carry, { absolute: true })} ${isNegative(carry) ? 'overspent' : 'left over'} from ${formatMonthName(addMonths(month, -1))}`}
+        </span>
       </span>
     </button>
   )

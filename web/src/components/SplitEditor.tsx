@@ -79,7 +79,7 @@ export function SplitEditor({ transaction, onSaved, onCancel }: SplitEditorProps
       <p className="text-sm">Divide {money(total)} between categories.</p>
       <ul className="space-y-4">
         {parts.map((part, index) => (
-          <li key={part.key} className="grid grid-cols-[minmax(0,1fr)_7rem_2.5rem] gap-2">
+          <li key={part.key} className="grid grid-cols-[minmax(0,1fr)_7rem_2.25rem] gap-2">
             <CategoryPicker
               label={`Category for part ${index + 1}`}
               value={part.category_id}
@@ -89,7 +89,7 @@ export function SplitEditor({ transaction, onSaved, onCancel }: SplitEditorProps
             <Input
               aria-label={`Amount for part ${index + 1}`}
               inputMode="decimal"
-              className="text-right"
+              className="figures text-right"
               value={part.amount}
               aria-invalid={!isValid(part.amount)}
               aria-describedby={statusId}

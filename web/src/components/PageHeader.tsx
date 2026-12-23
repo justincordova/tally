@@ -1,13 +1,21 @@
-import type { ReactNode } from 'react'
-import { useEffect } from 'react'
+import { useEffect, type ReactNode } from 'react'
 
-export function PageHeader({ title, children }: { title: string; children?: ReactNode }) {
+interface PageHeaderProps {
+  title: string
+  description?: ReactNode
+  children?: ReactNode
+}
+
+export function PageHeader({ title, description, children }: PageHeaderProps) {
   useEffect(() => {
     document.title = `${title} - Tally`
   }, [title])
   return (
-    <header className="mb-6 flex min-h-10 flex-wrap items-center justify-between gap-3">
-      <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+    <header className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+      <div className="min-w-0">
+        <h1 className="text-[1.625rem] leading-tight font-semibold tracking-[-0.025em]">{title}</h1>
+        {description && <p className="mt-1 max-w-prose text-sm text-muted">{description}</p>}
+      </div>
       {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
     </header>
   )

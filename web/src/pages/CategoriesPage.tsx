@@ -12,7 +12,7 @@ import {
   useSaveRule,
 } from '@/api/queries'
 import type { Category, CategoryKind, Rule } from '@/api/types'
-import { CategoryIcon } from '@/components/CategoryIcon'
+import { CategoryIcon, CategoryTile } from '@/components/CategoryIcon'
 import { CategoryPicker } from '@/components/CategoryPicker'
 import { PageHeader } from '@/components/PageHeader'
 import { QueryState } from '@/components/QueryState'
@@ -54,7 +54,7 @@ export function CategoriesPage() {
       </PageHeader>
       <QueryState query={categories}>
         {(rows) => (
-          <div className="space-y-12">
+          <div className="space-y-10">
             <CategoryGroups categories={rows} onEdit={setEditing} />
             <section>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -102,10 +102,10 @@ function CategoryGroups({
 }) {
   const groups = [...new Set(categories.map(({ group }) => group))]
   return (
-    <div className="columns-1 gap-14 sm:columns-2 lg:columns-3">
+    <div className="columns-1 gap-4 sm:columns-2 lg:columns-3">
       {groups.map((group) => (
-        <section key={group} className="mb-8 break-inside-avoid">
-          <h2 className="mb-1 border-b border-line pb-1.5 text-sm font-semibold">{group}</h2>
+        <section key={group} className="card mb-4 break-inside-avoid p-2">
+          <h2 className="px-2 pt-1.5 pb-1 text-sm font-semibold">{group}</h2>
           <ul>
             {categories
               .filter((category) => category.group === group)
@@ -114,9 +114,9 @@ function CategoryGroups({
                   <button
                     type="button"
                     onClick={() => onEdit(category)}
-                    className="flex h-10 w-full items-center gap-3 rounded-md px-2 text-left text-sm hover:bg-line/50"
+                    className="flex h-12 w-full items-center gap-3 rounded-lg px-2 text-left text-sm transition-colors duration-100 hover:bg-raised"
                   >
-                    <CategoryIcon icon={category.icon} />
+                    <CategoryTile icon={category.icon} />
                     <span className="truncate">{category.name}</span>
                   </button>
                 </li>
@@ -192,8 +192,8 @@ function EditCategory({ category, categories, onClose }: EditCategoryProps) {
               <label
                 key={option}
                 className={cn(
-                  'grid size-9 cursor-pointer place-items-center rounded-md border border-transparent hover:bg-line/50 has-focus-visible:outline-2 has-focus-visible:outline-accent',
-                  icon === option && 'border-accent',
+                  'grid size-9 cursor-pointer place-items-center rounded-md border border-transparent transition-colors hover:bg-raised has-focus-visible:outline-2 has-focus-visible:outline-accent',
+                  icon === option && 'border-accent bg-accent-soft',
                 )}
               >
                 <input
@@ -205,7 +205,7 @@ function EditCategory({ category, categories, onClose }: EditCategoryProps) {
                   aria-label={option.replaceAll('-', ' ')}
                   className="sr-only"
                 />
-                <CategoryIcon icon={option} className={cn(icon === option && 'text-accent')} />
+                <CategoryIcon icon={option} />
               </label>
             ))}
           </div>
@@ -290,16 +290,16 @@ function RuleList({ rules, categories, onEdit }: RuleListProps) {
   }
   return (
     <>
-      <ol className="divide-y divide-line border-y border-line text-sm">
+      <ol className="card divide-y divide-line overflow-hidden text-sm">
         {rules.map((rule, index) => {
           const category = categories.find(({ id }) => id === rule.category_id)
           const text = describeRule(rule)
           return (
-            <li key={rule.id} className="flex items-center gap-1 py-1.5">
+            <li key={rule.id} className="flex items-center gap-1 bg-surface py-1.5 pr-2 pl-2">
               <button
                 type="button"
                 onClick={() => onEdit(rule)}
-                className="flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-1 rounded-md px-2 py-2 text-left hover:bg-line/50"
+                className="flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-1 rounded-md px-2 py-2 text-left transition-colors duration-100 hover:bg-raised"
               >
                 <span className="min-w-0 flex-1 basis-56 break-words">{text}</span>
                 <span className="flex items-center gap-2">

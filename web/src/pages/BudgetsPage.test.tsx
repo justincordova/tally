@@ -19,7 +19,9 @@ it('says in words how much is left or over', async () => {
   expect(groceries).toHaveTextContent('$92.00 left')
   expect(groceries).toHaveTextContent('$358.00 of $450.00, including $50.00 left over')
   expect(main().getByRole('button', { name: /^Dining out/ })).toHaveTextContent('$18.00 over')
-  expect(main().getByText(/spent of/)).toHaveTextContent('$476.00 spent of $500.00, $24.00 left')
+  expect(main().getByText(/spent of/)).toHaveTextContent('$476.00 spent of $500.00')
+  expect(main().getByText('$24.00')).toBeInTheDocument()
+  expect(main().getByText('left in your budgets')).toBeVisible()
   expect(main().getByText('Rent').closest('li')).toHaveTextContent('$1,450.00')
 })
 

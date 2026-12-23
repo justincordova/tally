@@ -1,127 +1,240 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link, Outlet } from '@tanstack/react-router'
-import { DropdownMenu } from 'radix-ui'
-import {
-  CalendarClock,
-  ChartNoAxesColumn,
-  Ellipsis,
-  Inbox,
-  Landmark,
-  List,
-  LogOut,
-  Moon,
-  Sun,
-  Tags,
-  Target,
-  type LucideIcon,
-} from 'lucide-react'
+import { Link, Outlet, useLocation } from '@tanstack/react-router'
+import { ChevronsUpDown, Ellipsis, FlaskConical, PanelLeft, Search } from 'lucide-react'
 import { plaidItemsQuery, reviewCountQuery } from '@/api/queries'
-import { useLogout, useSession } from '@/api/session'
+import { useSession } from '@/api/session'
+import { Avatar } from '@/components/Avatar'
+import { CommandMenu } from '@/components/CommandMenu'
 import { Logo } from '@/components/Logo'
 import { NoticeBar } from '@/components/NoticeBar'
+import { ProfileMenu } from '@/components/ProfileMenu'
+import { Button } from '@/components/ui/button'
+import { Dialog } from '@/components/ui/dialog'
+import { Kbd } from '@/components/ui/kbd'
 import { cn } from '@/lib/cn'
 import { formatTime } from '@/lib/dates'
 import { IS_STATIC_DEMO, REPO_URL } from '@/lib/demo'
-import { currentTheme, saveTheme } from '@/lib/theme'
-
-interface Page {
-  to: '/' | '/review' | '/activity' | '/budgets' | '/recurring' | '/accounts' | '/categories'
-  label: string
-  icon: LucideIcon
-}
-
-const MAIN_PAGES: Page[] = [
-  { to: '/', label: 'Overview', icon: ChartNoAxesColumn },
-  { to: '/review', label: 'Review', icon: Inbox },
-  { to: '/activity', label: 'Activity', icon: List },
-  { to: '/budgets', label: 'Budgets', icon: Target },
-]
-const MORE_PAGES: Page[] = [
-  { to: '/recurring', label: 'Recurring', icon: CalendarClock },
-  { to: '/accounts', label: 'Accounts', icon: Landmark },
-  { to: '/categories', label: 'Categories', icon: Tags },
-]
+import { MAIN_PAGES, MORE_PAGES, type Page } from '@/lib/pages'
+import { toggleSidebar, useSidebarFolded } from '@/lib/preferences'
 
 function useReviewCount(): number {
   return useQuery(reviewCountQuery).data?.count ?? 0
 }
 
-function useTheme() {
-  const [theme, setTheme] = useState(currentTheme)
-  const next = theme === 'dark' ? 'light' : 'dark'
-  return {
-    label: next === 'dark' ? 'Dark theme' : 'Light theme',
-    Icon: next === 'dark' ? Moon : Sun,
-    toggle: () => {
-      saveTheme(next)
-      setTheme(next)
-    },
-  }
+function useShortcuts(openCommands: () => void) {
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.repeat || event.altKey) return
+      const command = event.metaKey || event.ctrlKey
+      if (command && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        openCommands()
+        return
+      }
+      const busy =
+        event.target instanceof Element &&
+        event.target.closest('input, textarea, select, [role="dialog"], [role="menu"]')
+      if (event.key === '[' && !command && !busy) toggleSidebar()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [openCommands])
 }
 
-const sideItem =
-  'flex h-10 w-full items-center gap-3 rounded-md px-3 text-sm font-medium text-muted hover:bg-line/50 hover:text-ink'
+/** Labels stay where they are and fade as the sidebar's edge passes over them. */
+const labelFade = (folded: boolean) =>
+  cn(
+    'min-w-0 truncate transition-opacity ease-(--ease-out)',
+    folded ? 'opacity-0 duration-120' : 'opacity-100 delay-60 duration-200',
+  )
 
-function Sidebar() {
-  const reviewCount = useReviewCount()
-  const theme = useTheme()
-  const logout = useLogout()
+const sideItem =
+  'flex h-9 w-full shrink-0 items-center gap-2.5 overflow-hidden rounded-md px-2.5 text-sm font-medium text-muted transition-colors duration-150 hover:bg-raised hover:text-ink pointer-coarse:h-11 data-[status=active]:bg-accent-soft! data-[status=active]:text-accent!'
+
+function SideLink({ page, folded, badge }: { page: Page; folded: boolean; badge?: number }) {
+  const { to, label, icon: Icon } = page
   return (
-    <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col border-r border-line px-3 py-5 md:flex">
-      <Link to="/" className="mb-6 flex items-center gap-2.5 px-3 text-lg font-semibold">
-        <Logo className="size-6 text-accent" />
-        Tally
-      </Link>
-      <nav aria-label="Main" className="space-y-0.5">
-        {[...MAIN_PAGES, ...MORE_PAGES].map(({ to, label, icon: Icon }) => (
-          <Link
-            key={to}
-            to={to}
-            activeOptions={{ exact: to === '/', includeSearch: false }}
-            className={sideItem}
-            activeProps={{ className: 'bg-line/60 text-ink' }}
-          >
-            <Icon className="size-4" aria-hidden />
-            <span className="flex-1">{label}</span>
-            {to === '/review' && reviewCount > 0 && (
-              <span className="text-accent">
-                {reviewCount}
-                <span className="sr-only"> to review</span>
-              </span>
+    <Link
+      to={to}
+      activeOptions={{ exact: to === '/', includeSearch: false }}
+      title={folded ? label : undefined}
+      className={cn(sideItem, 'relative')}
+    >
+      <Icon className="size-[1.125rem] shrink-0" aria-hidden />
+      <span className={cn('flex-1', labelFade(folded))}>{label}</span>
+      {badge ? (
+        <>
+          <span className={cn('figures text-xs', labelFade(folded))}>
+            {badge}
+            <span className="sr-only"> to review</span>
+          </span>
+          <span
+            aria-hidden
+            className={cn(
+              'absolute top-1.5 left-6 size-2 rounded-full bg-accent ring-2 ring-canvas transition-opacity duration-200',
+              !folded && 'opacity-0',
             )}
-          </Link>
+          />
+        </>
+      ) : null}
+    </Link>
+  )
+}
+
+function Sidebar({ onSearch }: { onSearch: () => void }) {
+  const reviewCount = useReviewCount()
+  const folded = useSidebarFolded()
+  const { name, email } = useSession()
+  return (
+    <aside className="fixed inset-y-0 left-0 z-30 flex w-(--side) flex-col overflow-x-hidden overflow-y-auto border-r border-line px-3 py-4 transition-[width] duration-280 ease-(--ease-out) max-lg:hidden">
+      <div
+        className={cn(
+          'relative mb-4 shrink-0 transition-[height] duration-280 ease-(--ease-out)',
+          folded ? 'h-17' : 'h-8',
+        )}
+      >
+        <Link to="/" className="flex h-8 items-center gap-2.5 rounded-md pl-1.5" aria-label="Tally">
+          <Logo className="size-7 shrink-0 text-accent" />
+          <span className={cn('text-lg font-semibold tracking-[-0.03em]', labelFade(folded))}>
+            Tally
+          </span>
+        </Link>
+        <button
+          type="button"
+          onClick={toggleSidebar}
+          aria-expanded={!folded}
+          aria-label={folded ? 'Unfold the sidebar' : 'Fold the sidebar'}
+          title={`${folded ? 'Unfold' : 'Fold'} the sidebar ( [ )`}
+          className={cn(
+            'absolute top-0 right-[3px] grid size-8 place-items-center rounded-md text-muted transition-[translate,background-color,color] duration-280 ease-(--ease-out) hover:bg-raised hover:text-ink',
+            folded && 'translate-y-9',
+          )}
+        >
+          <PanelLeft className="size-[1.125rem]" aria-hidden />
+        </button>
+      </div>
+      <button
+        type="button"
+        onClick={onSearch}
+        aria-label="Search"
+        title={folded ? 'Search' : undefined}
+        className={cn(sideItem, 'mb-3 border border-line bg-surface px-[9px]')}
+      >
+        <Search className="size-[1.125rem] shrink-0" aria-hidden />
+        <span className={cn('flex-1 text-left font-normal', labelFade(folded))}>Search</span>
+        <span className={labelFade(folded)} aria-hidden>
+          <Kbd>{/Mac|iP/.test(navigator.userAgent) ? '⌘K' : 'Ctrl K'}</Kbd>
+        </span>
+      </button>
+      <nav aria-label="Main" className="flex flex-col gap-0.5">
+        {MAIN_PAGES.map((page) => (
+          <SideLink
+            key={page.to}
+            page={page}
+            folded={folded}
+            badge={page.to === '/review' ? reviewCount : undefined}
+          />
+        ))}
+        <hr className="mx-2 my-2.5" />
+        {MORE_PAGES.map((page) => (
+          <SideLink key={page.to} page={page} folded={folded} />
         ))}
       </nav>
-      <div className="mt-auto space-y-0.5">
-        <button type="button" className={sideItem} onClick={theme.toggle}>
-          <theme.Icon className="size-4" aria-hidden />
-          {theme.label}
-        </button>
-        {!IS_STATIC_DEMO && (
-          <button type="button" className={sideItem} onClick={() => logout.mutate()}>
-            <LogOut className="size-4" aria-hidden />
-            Log out
+      <div className="mt-auto space-y-2 pt-4">
+        <DataNote folded={folded} />
+        <ProfileMenu>
+          <button
+            type="button"
+            aria-label="Your account"
+            className="flex h-11 w-full items-center gap-2.5 overflow-hidden rounded-lg px-[3px] text-left text-sm transition-colors duration-150 hover:bg-raised data-[state=open]:bg-raised"
+          >
+            <Avatar name={name} />
+            <span className={cn('flex-1 font-medium', labelFade(folded))}>{name || email}</span>
+            <ChevronsUpDown
+              className={cn('mr-2 size-4 shrink-0 text-muted', labelFade(folded))}
+              aria-hidden
+            />
           </button>
-        )}
+        </ProfileMenu>
       </div>
     </aside>
   )
 }
 
+/** Says when the numbers on screen aren't the reader's own. */
+function DataNote({ folded }: { folded?: boolean }) {
+  const { mode } = useSession()
+  if (mode === 'production') return null
+  const isDemo = IS_STATIC_DEMO || mode === 'demo'
+  const label = isDemo ? 'Demo data' : 'Sandbox'
+  const detail = IS_STATIC_DEMO
+    ? "This data is generated, and changes can't be saved here."
+    : isDemo
+      ? 'This data is generated, so change anything you like.'
+      : "These are Plaid's test banks, not real accounts."
+  const pill = 'rounded-md bg-warning/10 text-xs font-medium text-warning'
+  if (folded === undefined) {
+    return IS_STATIC_DEMO ? (
+      <a href={REPO_URL} className={cn(pill, 'px-2 py-1.5 underline underline-offset-2')}>
+        Demo, run it yourself
+      </a>
+    ) : (
+      <span className={cn(pill, 'px-2 py-1')} title={detail}>
+        {label}
+      </span>
+    )
+  }
+  return (
+    <div className={cn(pill, 'flex gap-2.5 overflow-hidden px-2.5 py-2')} title={detail}>
+      <FlaskConical className="size-[1.125rem] shrink-0" aria-hidden />
+      <span className={cn('whitespace-nowrap', labelFade(folded))}>
+        {IS_STATIC_DEMO ? (
+          <a href={REPO_URL} className="underline underline-offset-2">
+            Demo, run it yourself
+          </a>
+        ) : (
+          label
+        )}
+        <span className="sr-only">. {detail}</span>
+      </span>
+    </div>
+  )
+}
+
+function TopBar({ onSearch }: { onSearch: () => void }) {
+  const { name } = useSession()
+  return (
+    <header className="sticky top-0 z-30 flex h-[calc(3.25rem+env(safe-area-inset-top))] items-center gap-2 bg-canvas/85 pt-[env(safe-area-inset-top)] pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] backdrop-blur-xl lg:hidden">
+      <Link to="/" className="mr-auto flex items-center gap-2 text-lg font-semibold tracking-tight">
+        <Logo className="size-6 text-accent" />
+        Tally
+      </Link>
+      <DataNote />
+      <Button variant="ghost" size="icon" aria-label="Search" onClick={onSearch}>
+        <Search />
+      </Button>
+      <ProfileMenu align="end">
+        <button type="button" aria-label="Your account" className="rounded-full p-1">
+          <Avatar name={name} />
+        </button>
+      </ProfileMenu>
+    </header>
+  )
+}
+
 const tab =
-  'relative flex h-14 flex-1 flex-col items-center justify-center gap-1 text-xs font-medium text-muted'
-const menuItem =
-  'flex h-11 items-center gap-3 rounded px-3 text-sm outline-none data-[highlighted]:bg-line/60'
+  'relative flex flex-1 flex-col items-center justify-center gap-1 text-[0.6875rem] leading-none font-medium text-muted transition-colors duration-150 data-[status=active]:text-accent!'
 
 function BottomNav() {
   const reviewCount = useReviewCount()
-  const theme = useTheme()
-  const logout = useLogout()
+  const { pathname } = useLocation()
+  const [open, setOpen] = useState(false)
+  const inMore = MORE_PAGES.some(({ to }) => pathname.startsWith(to))
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-surface pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] md:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 flex h-(--dock) border-t border-line bg-surface/90 pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] backdrop-blur-xl lg:hidden"
     >
       {MAIN_PAGES.map(({ to, label, icon: Icon }) => (
         <Link
@@ -129,66 +242,52 @@ function BottomNav() {
           to={to}
           activeOptions={{ exact: to === '/', includeSearch: false }}
           className={tab}
-          activeProps={{ className: 'text-accent' }}
         >
-          <Icon className="size-5" aria-hidden />
+          <Icon className="size-[1.375rem]" aria-hidden />
           {label}
           {to === '/review' && reviewCount > 0 && (
-            <span className="absolute top-1 left-1/2 ml-2 min-w-4 rounded-full bg-accent px-1 text-center text-[0.6875rem] leading-4 text-on-accent">
+            <span className="figures absolute top-1.5 left-1/2 ml-1.5 min-w-4 rounded-full bg-accent px-1 text-center text-[0.625rem] leading-4 text-on-accent">
               {reviewCount > 99 ? '99+' : reviewCount}
               <span className="sr-only"> to review</span>
             </span>
           )}
         </Link>
       ))}
-      <DropdownMenu.Root>
-        <DropdownMenu.Trigger className={tab}>
-          <Ellipsis className="size-5" aria-hidden />
-          More
-        </DropdownMenu.Trigger>
-        <DropdownMenu.Portal>
-          <DropdownMenu.Content
-            align="end"
-            sideOffset={8}
-            collisionPadding={12}
-            className="z-40 w-52 rounded-lg border border-line bg-surface p-1 shadow-lg"
-          >
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        className={cn(tab, inMore && 'text-accent')}
+        onClick={() => setOpen(true)}
+      >
+        <Ellipsis className="size-[1.375rem]" aria-hidden />
+        More
+      </button>
+      {open && (
+        <Dialog open onClose={() => setOpen(false)} title="More">
+          <ul className="-mx-2">
             {MORE_PAGES.map(({ to, label, icon: Icon }) => (
-              <DropdownMenu.Item key={to} asChild>
-                <Link to={to} className={menuItem}>
-                  <Icon className="size-4 text-muted" aria-hidden />
+              <li key={to}>
+                <Link
+                  to={to}
+                  onClick={() => setOpen(false)}
+                  className="flex h-13 items-center gap-3.5 rounded-lg px-3 font-medium active:bg-raised"
+                >
+                  <Icon className="size-5 text-accent" aria-hidden />
                   {label}
                 </Link>
-              </DropdownMenu.Item>
+              </li>
             ))}
-            <DropdownMenu.Separator className="my-1 h-px bg-line" />
-            <DropdownMenu.Item className={menuItem} onSelect={theme.toggle}>
-              <theme.Icon className="size-4 text-muted" aria-hidden />
-              {theme.label}
-            </DropdownMenu.Item>
-            {!IS_STATIC_DEMO && (
-              <DropdownMenu.Item className={menuItem} onSelect={() => logout.mutate()}>
-                <LogOut className="size-4 text-muted" aria-hidden />
-                Log out
-              </DropdownMenu.Item>
-            )}
-          </DropdownMenu.Content>
-        </DropdownMenu.Portal>
-      </DropdownMenu.Root>
+          </ul>
+        </Dialog>
+      )}
     </nav>
   )
 }
 
-function Banner({ children, warning }: { children: ReactNode; warning?: boolean }) {
+function Alert({ children }: { children: ReactNode }) {
   return (
-    <div
-      className={cn(
-        'border-b border-line bg-surface px-5 py-2.5 text-sm md:px-10',
-        warning && 'text-warning',
-      )}
-    >
-      {children}
-    </div>
+    <div className="mb-3 rounded-lg bg-warning/10 px-4 py-2.5 text-sm text-warning">{children}</div>
   )
 }
 
@@ -199,7 +298,7 @@ function BankProblems() {
     (item) => item.status === 'login_required' || item.status === 'error',
   )
   return broken?.map((item) => (
-    <Banner key={item.id} warning>
+    <Alert key={item.id}>
       {item.institution_name}{' '}
       {item.status === 'login_required' ? 'needs you to log in again' : "couldn't update"}.{' '}
       {item.last_synced_at
@@ -208,14 +307,17 @@ function BankProblems() {
       <Link to="/accounts" className="font-medium underline underline-offset-2">
         Fix it in Accounts
       </Link>
-    </Banner>
+    </Alert>
   ))
 }
 
 export function AppShell() {
   const { mode } = useSession()
+  const { pathname } = useLocation()
+  const [searching, setSearching] = useState(false)
+  useShortcuts(() => setSearching(true))
   return (
-    <div className="flex min-h-dvh pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
+    <div className="min-h-dvh pb-[calc(var(--dock)+1.5rem)] pl-(--side) transition-[padding-left] duration-280 ease-(--ease-out)">
       <a
         href="#content"
         onClick={(event) => {
@@ -227,36 +329,21 @@ export function AppShell() {
       >
         Skip to content
       </a>
-      <Sidebar />
-      <div className="min-w-0 flex-1 pb-24 md:pb-10">
-        {IS_STATIC_DEMO ? (
-          <Banner>
-            You're browsing generated data, and changes are turned off.{' '}
-            <a href={REPO_URL} className="font-medium text-accent underline underline-offset-2">
-              Run Tally yourself
-            </a>{' '}
-            to use everything.
-          </Banner>
-        ) : (
-          mode !== 'production' && (
-            <Banner>
-              {mode === 'demo'
-                ? 'Demo mode: this data is generated, so change anything you like.'
-                : "Sandbox mode: these are Plaid's test banks, not real accounts."}
-            </Banner>
-          )
-        )}
+      <Sidebar onSearch={() => setSearching(true)} />
+      <TopBar onSearch={() => setSearching(true)} />
+      <main
+        id="content"
+        tabIndex={-1}
+        className="mx-auto max-w-[76rem] pt-4 pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] outline-none lg:px-8 lg:pt-8"
+      >
         {mode !== 'demo' && <BankProblems />}
-        <main
-          id="content"
-          tabIndex={-1}
-          className="mx-auto max-w-5xl px-5 py-6 outline-none md:px-10 md:py-8"
-        >
+        <div key={pathname} className="animate-page">
           <Outlet />
-        </main>
-      </div>
+        </div>
+      </main>
       <BottomNav />
       <NoticeBar />
+      <CommandMenu open={searching} onClose={() => setSearching(false)} />
     </div>
   )
 }

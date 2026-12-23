@@ -17,7 +17,7 @@ import { formatMoney } from '@/lib/money'
 const axis = {
   tickLine: false,
   axisLine: false,
-  tick: { fill: 'var(--muted)', fontSize: 12 },
+  tick: { fill: 'var(--color-muted)', fontSize: 12 },
 } as const
 
 /** Values are numbers only to set the size of each mark. Text always uses the exact strings. */
@@ -31,7 +31,7 @@ const compact = (value: number) =>
 
 function TooltipBox({ children }: { children: ReactNode }) {
   return (
-    <div className="rounded-md border border-line bg-surface px-3 py-2 text-sm shadow-md">
+    <div className="figures rounded-lg border border-control bg-surface px-3 py-2 text-sm shadow-pop">
       {children}
     </div>
   )
@@ -56,7 +56,7 @@ export function CashFlowChart({ months }: { months: Dashboard['cash_flow'] }) {
             <XAxis dataKey="month" tickFormatter={formatShortMonth} {...axis} />
             <YAxis width={48} tickCount={4} tickFormatter={compact} {...axis} />
             <Tooltip
-              cursor={{ fill: 'var(--line)', opacity: 0.4 }}
+              cursor={{ fill: 'var(--color-line)', opacity: 0.4 }}
               isAnimationActive={false}
               content={({ payload }: TooltipContentProps) => {
                 const flow = payload?.[0]?.payload as (typeof data)[number] | undefined
@@ -72,16 +72,16 @@ export function CashFlowChart({ months }: { months: Dashboard['cash_flow'] }) {
             />
             <Bar
               dataKey="in"
-              fill="var(--positive)"
-              radius={[2, 2, 0, 0]}
-              maxBarSize={18}
+              fill="var(--color-positive)"
+              radius={[4, 4, 0, 0]}
+              maxBarSize={20}
               isAnimationActive={false}
             />
             <Bar
               dataKey="out"
-              fill="var(--ink)"
-              radius={[2, 2, 0, 0]}
-              maxBarSize={18}
+              fill="var(--color-ink)"
+              radius={[4, 4, 0, 0]}
+              maxBarSize={20}
               isAnimationActive={false}
             />
           </BarChart>
@@ -155,7 +155,7 @@ export function NetWorthChart({ points }: { points: Dashboard['net_worth_history
             />
             <Tooltip
               isAnimationActive={false}
-              cursor={{ stroke: 'var(--control)' }}
+              cursor={{ stroke: 'var(--color-control)' }}
               content={({ payload }: TooltipContentProps) => {
                 const point = payload?.[0]?.payload as (typeof data)[number] | undefined
                 if (!point) return null
@@ -170,9 +170,9 @@ export function NetWorthChart({ points }: { points: Dashboard['net_worth_history
             <Area
               dataKey="value"
               baseValue="dataMin"
-              stroke="var(--accent)"
+              stroke="var(--color-accent)"
               strokeWidth={2}
-              fill="var(--accent)"
+              fill="var(--color-accent)"
               fillOpacity={0.08}
               isAnimationActive={false}
             />

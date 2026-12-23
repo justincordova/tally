@@ -228,12 +228,12 @@ The displayed category is the first one present: user, rule, Plaid, then uncateg
 
 ### Interface
 
-The look is **ballpoint on ledger paper**: calm, precise, and light on decoration. Spend boldness on one element, the month strip, and keep everything around it quiet.
+The look is calm, precise, and soft: quiet pine green on near-white or near-black, rounded cards, and smooth, short motion. The largest figure on a page answers its main question, and everything around it stays quiet.
 
 **Dashboard, in reading order**
 
-1. **Left to spend** this month: one large figure, with a sentence comparing spending to the expected pace. The label says upcoming bills are not deducted, and unbudgeted spending is shown separately. With no budgets set, show spending so far and an invitation to set one.
-2. **Month strip**: one vertical stroke per day, like tally marks. Height is that day's net spending, including unbudgeted and uncategorized spending, with a minimum of zero. It uses a square-root scale relative to the month's largest day, so rent does not flatten everything else. Today is marked, future days are faint, and bills appear on every remaining due date this month, projected from next date and cadence. Overdue bills appear on today. Selecting a day opens its transactions.
+1. **Left to spend** this month: one large figure, a bar of how much is used with the expected pace marked on it, and a sentence comparing spending to the expected pace. The label says upcoming bills are not deducted, and unbudgeted spending is shown separately. With no budgets set, show spending so far and an invitation to set one.
+2. **Month strip**: one bar per day. Height is that day's net spending, including unbudgeted and uncategorized spending, with a minimum of zero. It uses a square-root scale relative to the month's largest day, so rent does not flatten everything else. Today is marked, future days are faint, and bills appear on every remaining due date this month, projected from next date and cadence. Overdue bills appear on today. Selecting a day opens its transactions.
 3. **What changed**: up to three plain sentences, such as a category ahead of the same days last month, a price increase dated this month, or items to review.
 4. Upcoming bills, then budgets closest to their limit
 5. Cash flow, then net worth
@@ -251,44 +251,52 @@ These are calculated in Python and cover only categories budgeted this month.
 Example: $3,000 is available, $1,450 rent is due on the 28th, and $1,200 is spent by the 23rd of a 31-day month. Expected pace is $1,550 × 23 ÷ 31 = $1,150, so spending is $50 over pace.
 
 ```text
-┌──────────┬─────────────────────────────────────────────┐
-│ Tally    │ December                        Sync now    │
-│          │ $1,284.20 left to spend                     │
-│ Overview │ $96 under expected pace, 8 days to go       │
-│ Review 4 │ ╷ │ ╷ ╷ ┃ ╷ │ ╷ ╷ │ ┃ ╷ ╷ │ ╷ ▏ · · · · · · │
-│ Activity │                                             │
-│ Budgets  │ What changed            Upcoming            │
-│ Recurring│ Dining is $90 ahead…    Rent       $1,450   │
-│ Accounts │ Budgets                 Cash flow           │
-└──────────┴─────────────────────────────────────────────┘
+┌───────────┬──────────────────────────────┬───────────────┐
+│ Tally   ▯ │ $1,284.20 left to spend      │ What changed  │
+│ Search ⌘K │ ━━━━━━━━━━━━━━┿━━━━──────    │ Dining is $90 │
+│ Overview  │ $96 under expected pace      │ ahead…        │
+│ Review  4 │                              ├───────────────┤
+│ Activity  │ ▇ ▂ ▃ ▁ ▄ ▃ ▂ ▅ ▂ ▃ ▆ ▁ ▁ ▁  │ Still due     │
+│ Budgets   ├───────────────┬──────────────┼───────────────┤
+│ …         │ Budgets       │ Cash flow    │ Net worth     │
+│ ◉ Account │               │              │               │
+└───────────┴───────────────┴──────────────┴───────────────┘
 ```
 
-**Color.** Measured contrast is at least 4.5:1 for all text colors and 3:1 for control borders, on both canvas and surface.
+**Navigation.** The sidebar folds to icons with a button or `[`, and the browser remembers it. The account button at its foot opens a menu with the profile, settings, theme, and logging out. Phones get a top bar and bottom tabs. Cmd+K or Ctrl+K opens a menu that jumps to a page or searches transactions.
+
+**Settings.** Four sections: profile (name, email, password, other devices), appearance (theme, sidebar), data (accounts, categories, backups), and shortcuts. Changing the email or password needs the current password. Changing the password logs out every other device. The theme follows the device unless the user picks one, and it applies before the first paint.
+
+**Color.** Measured contrast is at least 4.5:1 for all text colors and 3:1 for form field outlines, on both canvas and surface.
 
 | Token | Light | Dark | Use |
 |-------|-------|------|-----|
-| Canvas | `#F3F6F8` | `#141C26` | Page background |
-| Surface | `#FFFFFF` | `#1C2632` | Tables, dialogs, popovers |
-| Ink | `#17212B` | `#EAF0F5` | Main text and amounts |
-| Muted | `#566472` | `#A3B1BF` | Secondary text |
-| Line | `#D5DDE4` | `#33414F` | Decorative dividers only |
-| Control | `#7F8D9A` | `#708294` | Input and control borders |
-| Accent | `#2F4BC7` | `#93A8FF` | Main action, selection, strip |
-| Positive | `#1B7552` | `#69C79C` | Money in |
-| Warning | `#8A5A00` | `#E3B45C` | Close to a limit |
-| Over | `#B23A48` | `#F28B95` | Over budget or failed |
+| Canvas | `#F5F7F5` | `#0D100E` | Page background |
+| Surface | `#FFFFFF` | `#151917` | Cards, dialogs, popovers |
+| Raised | `#EDF0ED` | `#212623` | Hover, tracks, small labels |
+| Ink | `#171A18` | `#EFF3F0` | Main text and amounts |
+| Muted | `#59615C` | `#A0AAA4` | Secondary text |
+| Line | `#E3E7E4` | `#252B28` | Card edges and dividers |
+| Control | `#C9D0CB` | `#3B443F` | Button and popover edges |
+| Field | `#87918B` | `#66716B` | Form field outlines and switches |
+| Accent | `#0F6B4F` | `#5CC79A` | Main action, selection, charts |
+| Positive | `#0F7350` | `#6FD3A8` | Money in |
+| Warning | `#8A5700` | `#EFBD68` | Close to a limit |
+| Over | `#B8323F` | `#FF939A` | Over budget or failed |
 
 - Ordinary spending uses ink, not red. Red means something needs attention.
-- Categories use an icon and name rather than a rainbow of colors.
+- Category icons sit on a small tinted tile, in one of seven soft tones. The tone helps scanning and never carries meaning, because the name is always there.
 - Meaning is never shown by color alone. Money in has a plus sign, and budgets say "$42 left" or "$18 over".
 
-**Type.** Schibsted Grotesk, self-hosted, with system sans-serif fallbacks. Every amount uses tabular figures, and amount columns are right-aligned. Sentence case throughout.
+**Type.** Onest, self-hosted, with system sans-serif fallbacks. Amounts use tabular figures, body text does not, and amount columns are right-aligned. Sentence case throughout.
 
-**Layout.** Group with spacing, alignment, and dividers instead of wrapping everything in cards. The transaction list is denser than the dashboard. On phones, navigation moves to the bottom and the dashboard becomes one column in the same order.
+**Layout.** Cards group related things and never nest. The transaction list is denser than the dashboard. On phones the dashboard becomes one column in the same order, and dialogs become sheets that can be dragged away. On larger screens, transaction details open in a side panel, so the list stays in place.
+
+**Dates.** Activity filters by ready-made ranges or by two days picked on a calendar, which also works by keyboard. Months are picked from a grid of twelve.
 
 **Charts.** Each chart answers one question, uses direct labels where possible, and has a text or table equivalent. No pie or donut charts.
 
-**Motion.** Limited to feedback, plus one brief drawing of the month strip on first load. Reduced-motion settings turn it off.
+**Motion.** Every movement shows where something came from or that an action worked: pages and cards rise in, popovers grow from their button, amounts roll, and rows slide up when one is reviewed. Interface motion stays under 300 ms and uses only CSS and browser features. The command menu never animates. Reduced-motion settings turn movement off.
 
 **Behavior**
 

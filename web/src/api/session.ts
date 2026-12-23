@@ -1,6 +1,6 @@
 import { queryOptions, useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { ApiError, request, setCsrfToken } from '@/api/client'
-import type { SessionInfo } from '@/api/types'
+import type { ProfileEdit, SessionInfo } from '@/api/types'
 
 export const sessionQuery = queryOptions({
   queryKey: ['session'],
@@ -41,6 +41,18 @@ export function useLogin() {
     },
   })
 }
+
+export function useEditProfile() {
+  const client = useQueryClient()
+  return useMutation({
+    meta: { showsOwnError: true },
+    mutationFn: (body: ProfileEdit) => request<SessionInfo>('PATCH', '/auth/profile', { body }),
+    onSuccess: (session) => client.setQueryData(sessionQuery.queryKey, session),
+  })
+}
+
+export const useLogoutOthers = () =>
+  useMutation({ mutationFn: () => request<void>('POST', '/auth/logout-others') })
 
 export function useLogout() {
   const client = useQueryClient()

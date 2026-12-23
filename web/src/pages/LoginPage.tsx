@@ -15,7 +15,7 @@ export function LoginPage() {
 
   return (
     <main className="grid min-h-dvh place-items-center px-6 py-12">
-      <form onSubmit={submit} className="w-full max-w-sm space-y-5">
+      <form onSubmit={submit} className="card stagger w-full max-w-sm space-y-5 p-8">
         <Logo className="size-10 text-accent" />
         <h1 className="text-2xl font-semibold tracking-tight">Log in to Tally</h1>
         <label className="block space-y-1.5 text-sm font-medium">

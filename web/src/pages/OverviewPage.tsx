@@ -1,15 +1,18 @@
-import { lazy, Suspense, type ReactNode } from 'react'
+import { lazy, Suspense } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
-import { RefreshCw } from 'lucide-react'
+import { ChevronRight, Inbox, Landmark, RefreshCw, Repeat, TrendingUp } from 'lucide-react'
 import { dashboardQuery, plaidItemsQuery, useSync } from '@/api/queries'
 import { useSession } from '@/api/session'
 import type { Dashboard } from '@/api/types'
-import { BudgetBar, BudgetStatus } from '@/components/BudgetBar'
+import { BudgetBar, BudgetStatus, Meter } from '@/components/BudgetBar'
+import { Card } from '@/components/Card'
+import { CategoryTile } from '@/components/CategoryIcon'
 import { MonthNav } from '@/components/MonthNav'
 import { MonthStrip } from '@/components/MonthStrip'
 import { PageHeader } from '@/components/PageHeader'
 import { Empty, QueryState } from '@/components/QueryState'
+import { RollingMoney } from '@/components/RollingMoney'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/cn'
 import {
@@ -66,7 +69,7 @@ function SyncButton() {
   const sync = useSync()
   if (!data?.items.length) return null
   return (
-    <Button variant="outline" size="sm" disabled={sync.isPending} onClick={() => sync.mutate()}>
+    <Button variant="outline" disabled={sync.isPending} onClick={() => sync.mutate()}>
       <RefreshCw className={cn(sync.isPending && 'animate-spin')} />
       {sync.isPending ? 'Syncing' : 'Sync now'}
     </Button>
@@ -75,7 +78,7 @@ function SyncButton() {
 
 function FirstRun() {
   return (
-    <Empty title="Add an account to get started">
+    <Empty icon={Landmark} title="Add an account to get started">
       <p>
         Connect a bank or import a CSV file. Your spending, bills, and budgets will show up here.
       </p>
@@ -87,39 +90,94 @@ function FirstRun() {
 }
 
 function Report({ data }: { data: Dashboard }) {
+  const hasChanges = data.changes.length > 0
+  const hasAside = hasChanges || data.is_current
   return (
-    <div className="space-y-10">
-      <Headline data={data} />
-      <MonthStrip key={data.month} {...data} />
-      <div className="grid gap-x-14 gap-y-10 md:grid-cols-2">
-        {data.changes.length > 0 && (
-          <Section title="What changed" className="md:col-span-2">
-            <ul className="space-y-1.5">
-              {data.changes.map((change, index) => (
-                <li key={index}>
-                  <Change change={change} month={data.month} isCurrent={data.is_current} />
-                </li>
-              ))}
-            </ul>
-          </Section>
-        )}
-        {data.is_current && <UpcomingBills bills={data.bills_due} />}
-        <ClosestBudgets data={data} />
-        <Section title="Cash flow">
+    <div className="grid gap-4 lg:grid-cols-6">
+      <Card index={0} className={hasAside ? 'lg:col-span-4' : 'lg:col-span-6'}>
+        <Headline data={data} />
+        <div className="mt-7">
+          <MonthStrip key={data.month} {...data} />
+        </div>
+      </Card>
+      {hasAside && (
+        <div className="flex min-w-0 flex-col gap-4 lg:col-span-2">
+          {hasChanges && (
+            <Card title="What changed" index={1}>
+              <ul className="space-y-4 text-sm">
+                {data.changes.map((change, index) => (
+                  <li key={index} className="flex gap-3">
+                    <ChangeMark type={change.type} />
+                    <p className="min-w-0 pt-1.5">
+                      <Change change={change} month={data.month} isCurrent={data.is_current} />
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+          {data.is_current && <UpcomingBills bills={data.bills_due} />}
+        </div>
+      )}
+      <ClosestBudgets data={data} />
+      <Card title="Cash flow" index={4} className="lg:col-span-3 xl:col-span-2">
+        <Suspense fallback={<div className="h-48" />}>
+          <CashFlowChart months={data.cash_flow} />
+        </Suspense>
+      </Card>
+      {data.net_worth !== null && (
+        <Card
+          title="Net worth today"
+          action={<MoreLink to="/accounts">Accounts</MoreLink>}
+          index={5}
+          className="lg:col-span-6 xl:col-span-2"
+        >
+          <RollingMoney
+            amount={data.net_worth}
+            className="mb-2 text-2xl font-semibold tracking-tight"
+          />
           <Suspense fallback={<div className="h-48" />}>
-            <CashFlowChart months={data.cash_flow} />
+            <NetWorthChart points={data.net_worth_history} />
           </Suspense>
-        </Section>
-        {data.net_worth !== null && (
-          <Section title="Net worth today">
-            <p className="text-xl font-semibold">{formatMoney(data.net_worth)}</p>
-            <Suspense fallback={<div className="h-48" />}>
-              <NetWorthChart points={data.net_worth_history} />
-            </Suspense>
-          </Section>
-        )}
-      </div>
+        </Card>
+      )}
     </div>
+  )
+}
+
+function MoreLink({
+  to,
+  children,
+}: {
+  to: '/recurring' | '/budgets' | '/accounts'
+  children: string
+}) {
+  return (
+    <Link
+      to={to}
+      className="group -mr-2 flex h-8 items-center gap-0.5 rounded-md pr-1 pl-2 text-sm text-muted transition-colors duration-150 hover:bg-raised hover:text-ink"
+    >
+      {children}
+      <ChevronRight
+        className="size-4 transition-transform duration-150 group-hover:translate-x-0.5"
+        aria-hidden
+      />
+    </Link>
+  )
+}
+
+const CHANGE_MARKS = {
+  category_ahead: { icon: TrendingUp, tone: 'bg-warning/10 text-warning' },
+  price_increase: { icon: Repeat, tone: 'bg-warning/10 text-warning' },
+  to_review: { icon: Inbox, tone: 'bg-accent-soft text-accent' },
+}
+
+function ChangeMark({ type }: { type: keyof typeof CHANGE_MARKS }) {
+  const { icon: Icon, tone } = CHANGE_MARKS[type]
+  return (
+    <span className={cn('grid size-8 shrink-0 place-items-center rounded-lg', tone)} aria-hidden>
+      <Icon className="size-4" />
+    </span>
   )
 }
 
@@ -153,7 +211,8 @@ function Headline({ data }: { data: Dashboard }) {
   return (
     <section>
       <Figure amount={left} label={label} over={over} />
-      <p className="mt-2">
+      <BudgetMeter data={data} over={over} />
+      <p className="mt-4">
         {is_current ? (
           <Pace data={data} />
         ) : (
@@ -177,16 +236,32 @@ function Headline({ data }: { data: Dashboard }) {
 function Figure({ amount, label, over }: { amount: string; label: string; over?: boolean }) {
   return (
     <p className="flex flex-wrap items-baseline gap-x-3">
-      <span
+      <RollingMoney
+        amount={amount}
+        absolute={over}
         className={cn(
-          'text-[clamp(2.5rem,9vw,4rem)] leading-tight font-semibold tracking-tight',
+          'text-[clamp(2.5rem,8vw,3.5rem)] font-semibold tracking-[-0.035em]',
           over && 'text-over',
         )}
-      >
-        {formatMoney(amount, { absolute: over })}
-      </span>
+      />
       <span className="text-lg text-muted">{label}</span>
     </p>
+  )
+}
+
+/** How much of the budgets is used, with a mark where spending is expected to be today. */
+function BudgetMeter({ data, over }: { data: Dashboard; over: boolean }) {
+  const spent = Number(data.budgeted_spending)
+  const total = spent + Number(data.left_to_spend)
+  if (total <= 0) return null
+  const { pace_difference: difference } = data
+  return (
+    <Meter
+      className="mt-4 h-2"
+      share={spent / total}
+      status={over ? 'over' : 'on_track'}
+      expected={difference === null ? null : (spent + Number(difference)) / total}
+    />
   )
 }
 
@@ -250,74 +325,66 @@ function Change({ change, month, isCurrent }: ChangeProps) {
 
 function UpcomingBills({ bills }: { bills: Dashboard['bills_due'] }) {
   return (
-    <Section title="Still due this month">
+    <Card
+      title="Still due this month"
+      action={<MoreLink to="/recurring">Recurring</MoreLink>}
+      index={2}
+      className="flex-1"
+    >
       {bills.length === 0 ? (
-        <p className="text-muted">No more bills expected this month.</p>
+        <p className="text-sm text-muted">No more bills expected this month.</p>
       ) : (
         <ul className="divide-y divide-line">
           {bills.map((bill) => (
             <li
               key={`${bill.series_id}-${bill.expected_on}`}
-              className="flex items-baseline justify-between gap-4 py-2.5"
+              className="flex items-center justify-between gap-4 py-2.5 last:pb-0"
             >
               <span className="min-w-0">
-                <span className="block truncate">{bill.merchant}</span>
+                <span className="block truncate text-sm font-medium">{bill.merchant}</span>
                 <span className={cn('text-sm text-muted', bill.overdue && 'text-warning')}>
                   {bill.overdue ? 'Expected ' : ''}
                   {formatDay(bill.expected_on)}
                   {bill.overdue ? ', not seen yet' : ''}
                 </span>
               </span>
-              <span className="whitespace-nowrap">
+              <span className="figures font-medium whitespace-nowrap">
                 {formatMoney(bill.amount, { absolute: true })}
               </span>
             </li>
           ))}
         </ul>
       )}
-    </Section>
+    </Card>
   )
 }
 
 function ClosestBudgets({ data }: { data: Dashboard }) {
   return (
-    <Section title="Budgets closest to their limit">
+    <Card
+      title="Budgets closest to their limit"
+      action={<MoreLink to="/budgets">Budgets</MoreLink>}
+      index={3}
+      className="lg:col-span-3 xl:col-span-2"
+    >
       {data.closest_budgets.length === 0 ? (
-        <p className="text-muted">
-          {data.has_budgets
-            ? 'Nothing spent from your budgets yet.'
-            : `No budgets for ${formatMonth(data.month)}.`}
-        </p>
+        <p className="text-sm text-muted">No budgets for {formatMonth(data.month)}.</p>
       ) : (
-        <ul className="space-y-4">
+        <ul className="space-y-4 pt-1">
           {data.closest_budgets.map((row) => (
-            <li key={row.category_id} className="space-y-1.5">
-              <p className="flex justify-between gap-4">
-                <span className="truncate">{row.name}</span>
-                <BudgetStatus row={row} />
-              </p>
-              <BudgetBar row={row} />
+            <li key={row.category_id} className="flex items-center gap-3">
+              <CategoryTile icon={row.icon} />
+              <div className="min-w-0 flex-1 space-y-2">
+                <p className="flex justify-between gap-4 text-sm">
+                  <span className="truncate font-medium">{row.name}</span>
+                  <BudgetStatus row={row} />
+                </p>
+                <BudgetBar row={row} />
+              </div>
             </li>
           ))}
         </ul>
       )}
-    </Section>
-  )
-}
-
-function Section({
-  title,
-  className,
-  children,
-}: {
-  title: string
-  className?: string
-  children: ReactNode
-}) {
-  return (
-    <section className={cn('min-w-0', className)}>
-      <h2 className="mb-3 text-base font-semibold">{title}</h2>
-      {children}
-    </section>
+    </Card>
   )
 }

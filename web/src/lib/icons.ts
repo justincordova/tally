@@ -71,3 +71,46 @@ export const ICONS: Record<string, LucideIcon> = {
   'gamepad-2': Gamepad2,
   'piggy-bank': PiggyBank,
 }
+
+const TONES = {
+  green: 'light-dark(#0f7350, #6fd3a8)',
+  teal: 'light-dark(#0b6f7a, #6bcbd6)',
+  blue: 'light-dark(#2a5fb8, #8fb8f7)',
+  violet: 'light-dark(#6a4bb8, #b9a4f5)',
+  rose: 'light-dark(#ad3b6b, #f29bbf)',
+  amber: 'light-dark(#925700, #edb869)',
+  slate: 'var(--color-muted)',
+}
+
+const ICON_TONES: Record<string, keyof typeof TONES> = {
+  briefcase: 'green',
+  percent: 'green',
+  'circle-plus': 'green',
+  'piggy-bank': 'green',
+  'shopping-basket': 'green',
+  house: 'blue',
+  sofa: 'blue',
+  plug: 'teal',
+  repeat: 'teal',
+  wrench: 'teal',
+  utensils: 'amber',
+  coffee: 'amber',
+  fuel: 'amber',
+  gift: 'rose',
+  'shopping-bag': 'rose',
+  'heart-pulse': 'rose',
+  baby: 'rose',
+  dumbbell: 'rose',
+  ticket: 'violet',
+  sparkles: 'violet',
+  'gamepad-2': 'violet',
+  'book-open': 'violet',
+  'graduation-cap': 'violet',
+  'paw-print': 'amber',
+  plane: 'blue',
+  'train-front': 'blue',
+  car: 'blue',
+}
+
+/** Related categories share a color, so a list can be scanned without reading every name. */
+export const toneOf = (icon: string | null) => TONES[ICON_TONES[icon ?? ''] ?? 'slate']

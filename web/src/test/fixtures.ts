@@ -17,6 +17,7 @@ import type {
 export const TODAY = '2026-12-23'
 
 export const session: SessionInfo = {
+  name: 'Test Person',
   email: 'me@example.com',
   csrf_token: 'csrf-token',
   mode: 'sandbox',

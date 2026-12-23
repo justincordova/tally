@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { UseQueryResult } from '@tanstack/react-query'
+import type { LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
 type QueryLike<T> = Pick<UseQueryResult<T>, 'data' | 'error' | 'refetch' | 'isFetching'>
@@ -41,20 +42,33 @@ export function QueryState<T>({ query, children }: QueryStateProps<T>) {
 
 function Loading() {
   return (
-    <div role="status" className="space-y-4 py-2">
+    <div role="status" className="space-y-4">
       <span className="sr-only">Loading</span>
-      {['w-2/5', 'w-full', 'w-4/5', 'w-3/5'].map((width) => (
-        <div key={width} className={`h-5 rounded bg-line/60 ${width}`} />
-      ))}
+      <div className="h-48 animate-pulse rounded-xl bg-raised" />
+      <div className="grid gap-4 md:grid-cols-2">
+        <div className="h-36 animate-pulse rounded-xl bg-raised" />
+        <div className="h-36 animate-pulse rounded-xl bg-raised" />
+      </div>
     </div>
   )
 }
 
-export function Empty({ title, children }: { title: string; children?: ReactNode }) {
+interface EmptyProps {
+  title: string
+  icon?: LucideIcon
+  children?: ReactNode
+}
+
+export function Empty({ title, icon: Icon, children }: EmptyProps) {
   return (
-    <div className="max-w-prose space-y-3 py-10">
-      <h2 className="text-lg font-semibold">{title}</h2>
-      <div className="space-y-4 text-muted">{children}</div>
+    <div className="card flex flex-col items-center px-6 py-14 text-center">
+      {Icon && (
+        <span className="mb-4 grid size-12 place-items-center rounded-xl bg-accent-soft text-accent">
+          <Icon className="size-6" aria-hidden />
+        </span>
+      )}
+      <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
+      <div className="mt-1.5 max-w-prose space-y-4 text-sm text-muted">{children}</div>
     </div>
   )
 }

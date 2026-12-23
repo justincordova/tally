@@ -1,7 +1,7 @@
 import { Repeat, Split } from 'lucide-react'
 import type { Transaction } from '@/api/types'
 import { Amount } from '@/components/Amount'
-import { CategoryIcon } from '@/components/CategoryIcon'
+import { CategoryTile } from '@/components/CategoryIcon'
 import { cn } from '@/lib/cn'
 import { categoryLabel, nameOf } from '@/lib/transactions'
 
@@ -14,21 +14,18 @@ export function TransactionRow({
   onOpen: () => void
 }) {
   const label = categoryLabel(transaction)
-  const flags = [
-    transaction.pending && 'Pending',
-    transaction.excluded && 'Excluded',
-    !transaction.reviewed && 'Not reviewed',
-  ].filter(Boolean)
   return (
     <button
       type="button"
       onClick={onOpen}
-      className="grid min-h-12 w-full grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-3 rounded-md px-2 py-1.5 text-left text-sm hover:bg-line/40 md:grid-cols-[1rem_minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_7.5rem]"
+      className="grid w-full grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-2.5 text-left text-sm -outline-offset-2 transition-colors duration-100 hover:bg-raised/60 md:grid-cols-[2.25rem_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_7.5rem]"
     >
       {transaction.splits.length > 0 ? (
-        <Split className="size-4 text-muted" aria-hidden />
+        <span className="grid size-9 place-items-center rounded-lg bg-raised" aria-hidden>
+          <Split className="size-[1.125rem] text-muted" />
+        </span>
       ) : (
-        <CategoryIcon icon={transaction.category?.icon ?? null} />
+        <CategoryTile icon={transaction.category?.icon ?? null} />
       )}
       <span className="min-w-0">
         <span className="flex items-center gap-1.5">
@@ -43,11 +40,15 @@ export function TransactionRow({
           {transaction.recurring_series_id !== null && (
             <Repeat className="size-3.5 shrink-0 text-muted" aria-label="Recurring" />
           )}
+          {transaction.pending && <Flag>Pending</Flag>}
+          {transaction.excluded && <Flag>Excluded</Flag>}
+          {!transaction.reviewed && (
+            <span className="size-1.5 shrink-0 rounded-full bg-accent" title="Not reviewed">
+              <span className="sr-only">Not reviewed</span>
+            </span>
+          )}
         </span>
         <span className="block truncate text-xs text-muted md:hidden">{label}</span>
-        {flags.length > 0 && (
-          <span className="block truncate text-xs text-muted">{flags.join(', ')}</span>
-        )}
       </span>
       <span className="hidden truncate text-muted md:block">{label}</span>
       <span className="hidden truncate text-muted md:block">{transaction.account_name}</span>
@@ -57,5 +58,13 @@ export function TransactionRow({
         className={cn('text-right font-medium', transaction.excluded && 'text-muted')}
       />
     </button>
+  )
+}
+
+function Flag({ children }: { children: string }) {
+  return (
+    <span className="shrink-0 rounded bg-raised px-1.5 py-0.5 text-[0.6875rem] leading-none font-medium text-muted">
+      {children}
+    </span>
   )
 }

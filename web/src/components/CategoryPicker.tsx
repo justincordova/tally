@@ -84,8 +84,8 @@ export function CategoryPicker(props: CategoryPickerProps) {
         type="button"
         aria-label={`${label}: ${selected?.name ?? clearLabel ?? 'none chosen'}`}
         className={cn(
-          'flex h-10 w-full min-w-0 items-center gap-2 rounded-md px-3 text-left text-sm',
-          quiet ? 'hover:bg-line/50' : 'border border-control bg-surface',
+          'flex h-9.5 w-full min-w-0 items-center gap-2 rounded-md px-3 text-left text-sm transition-colors duration-150 pointer-coarse:h-11',
+          quiet ? 'hover:bg-raised' : 'border border-field bg-surface hover:bg-raised',
         )}
       >
         <CategoryIcon icon={selected?.icon ?? null} />
@@ -105,7 +105,7 @@ export function CategoryPicker(props: CategoryPickerProps) {
             event.preventDefault()
             onCloseFocus()
           }}
-          className="z-60 w-64 rounded-lg border border-line bg-surface shadow-lg"
+          className="z-60 w-64 origin-(--radix-popover-content-transform-origin) rounded-xl border border-control bg-surface shadow-pop data-[state=closed]:animate-pop-out"
         >
           <input
             role="combobox"
@@ -122,7 +122,7 @@ export function CategoryPicker(props: CategoryPickerProps) {
             onKeyDown={onKeyDown}
             className="h-11 w-full border-b border-line bg-transparent px-3 text-base outline-none placeholder:text-muted sm:text-sm"
           />
-          <ul ref={list} id={listId} role="listbox" className="max-h-64 overflow-y-auto p-1">
+          <ul ref={list} id={listId} role="listbox" className="max-h-72 overflow-y-auto p-1.5">
             {options.map((option, index) => (
               <li
                 key={option.id ?? 'clear'}
@@ -132,8 +132,8 @@ export function CategoryPicker(props: CategoryPickerProps) {
                 onPointerMove={() => setActive(index)}
                 onClick={() => choose(option)}
                 className={cn(
-                  'flex cursor-pointer items-center gap-2 rounded px-2 py-2 text-sm',
-                  index === active && 'bg-line/60',
+                  'flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-sm',
+                  index === active && 'bg-raised',
                 )}
               >
                 <CategoryIcon icon={option.icon} />

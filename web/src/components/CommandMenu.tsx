@@ -1,0 +1,118 @@
+import { useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useNavigate } from '@tanstack/react-router'
+import { Moon, PanelLeft, Search, Sun, type LucideIcon } from 'lucide-react'
+import { Dialog as Radix } from 'radix-ui'
+import { cn } from '@/lib/cn'
+import { MAIN_PAGES, MORE_PAGES } from '@/lib/pages'
+import { setTheme, toggleSidebar } from '@/lib/preferences'
+
+interface Command {
+  label: string
+  icon: LucideIcon
+  run: () => void
+}
+
+/** Jump anywhere from the keyboard. It opens many times a day, so it never animates. */
+export function CommandMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
+  return (
+    <Radix.Root open={open} onOpenChange={(next) => !next && onClose()}>
+      <Radix.Portal>
+        <Radix.Overlay className="fixed inset-0 z-70 bg-black/40" />
+        <Radix.Content
+          aria-describedby={undefined}
+          className="fixed inset-x-4 top-[12dvh] z-70 mx-auto max-w-lg overflow-hidden rounded-2xl border border-control bg-surface shadow-pop outline-none"
+        >
+          <Radix.Title className="sr-only">Search and commands</Radix.Title>
+          <Commands onClose={onClose} />
+        </Radix.Content>
+      </Radix.Portal>
+    </Radix.Root>
+  )
+}
+
+function Commands({ onClose }: { onClose: () => void }) {
+  const navigate = useNavigate()
+  const [text, setText] = useState('')
+  const [active, setActive] = useState(0)
+  const list = useRef<HTMLUListElement>(null)
+  const listId = useId()
+  const term = text.trim()
+
+  const all: Command[] = [
+    ...[...MAIN_PAGES, ...MORE_PAGES].map(({ to, label, icon }) => ({
+      label,
+      icon,
+      run: () => void navigate({ to }),
+    })),
+    { label: 'Use the light theme', icon: Sun, run: () => setTheme('light') },
+    { label: 'Use the dark theme', icon: Moon, run: () => setTheme('dark') },
+    { label: 'Fold or unfold the sidebar', icon: PanelLeft, run: toggleSidebar },
+  ]
+  const commands = all.filter(({ label }) => label.toLowerCase().includes(term.toLowerCase()))
+  if (term) {
+    commands.push({
+      label: `Search activity for "${term}"`,
+      icon: Search,
+      run: () => void navigate({ to: '/activity', search: { q: term } }),
+    })
+  }
+
+  function run(command: Command | undefined) {
+    if (!command) return
+    onClose()
+    command.run()
+  }
+
+  function onKeyDown(event: KeyboardEvent) {
+    const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
+    if (event.key === 'Enter') run(commands[active])
+    else if (step) {
+      const next = (active + step + commands.length) % commands.length
+      setActive(next)
+      list.current?.children[next]?.scrollIntoView?.({ block: 'nearest' })
+    } else return
+    event.preventDefault()
+  }
+
+  return (
+    <>
+      <div className="flex items-center gap-3 border-b border-line px-4">
+        <Search className="size-4 shrink-0 text-muted" aria-hidden />
+        <input
+          role="combobox"
+          aria-expanded
+          aria-controls={listId}
+          aria-activedescendant={`${listId}-${active}`}
+          aria-label="Search transactions or go to a page"
+          placeholder="Search transactions or go to a page"
+          value={text}
+          onChange={(event) => {
+            setText(event.target.value)
+            setActive(0)
+          }}
+          onKeyDown={onKeyDown}
+          className="h-13 w-full bg-transparent text-base outline-none placeholder:text-muted"
+        />
+      </div>
+      <ul ref={list} id={listId} role="listbox" className="max-h-80 overflow-y-auto p-1.5">
+        {commands.map((command, index) => (
+          <li
+            key={command.label}
+            id={`${listId}-${index}`}
+            role="option"
+            aria-selected={index === active}
+            onPointerMove={() => setActive(index)}
+            onClick={() => run(command)}
+            className={cn(
+              'flex h-10 cursor-pointer items-center gap-3 rounded-lg px-3 text-sm',
+              index === active && 'bg-raised',
+            )}
+          >
+            <command.icon className="size-4 shrink-0 text-muted" aria-hidden />
+            <span className="truncate">{command.label}</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}

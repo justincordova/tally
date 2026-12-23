@@ -35,7 +35,7 @@ it("opens a day's transactions", async () => {
       date_to: '2026-12-22',
     }),
   )
-  expect(screen.getByLabelText('From')).toHaveValue('2026-12-22')
+  expect(screen.getByRole('button', { name: 'Dates: Dec 22, 2026' })).toBeVisible()
 })
 
 it('picks a day by touch, then opens it from a full-size link', async () => {

@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import { isMonth } from '@/lib/dates'
 import { IS_STATIC_DEMO } from '@/lib/demo'
 import { readActivitySearch } from '@/lib/filters'
+import { readSection, type SettingsSection } from '@/lib/settings'
 
 const root = createRootRoute({
   component: AppShell,
@@ -80,6 +81,16 @@ const categories = createRoute({
   component: lazyRouteComponent(() => import('@/pages/CategoriesPage'), 'CategoriesPage'),
 })
 
+const settings = createRoute({
+  getParentRoute: () => root,
+  path: '/settings',
+  validateSearch: (search: Record<string, unknown>): { section?: SettingsSection } => {
+    const section = readSection(search.section)
+    return section ? { section } : {}
+  },
+  component: lazyRouteComponent(() => import('@/pages/SettingsPage'), 'SettingsPage'),
+})
+
 const routeTree = root.addChildren([
   overview,
   review,
@@ -89,6 +100,7 @@ const routeTree = root.addChildren([
   accounts,
   importCsv,
   categories,
+  settings,
 ])
 
 export function createAppRouter(

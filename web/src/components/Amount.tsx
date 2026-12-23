@@ -11,7 +11,7 @@ interface AmountProps {
 export function Amount({ value, currency = 'USD', className }: AmountProps) {
   const moneyIn = !isNegative(value) && !isZero(value)
   return (
-    <span className={cn('whitespace-nowrap', moneyIn && 'text-positive', className)}>
+    <span className={cn('figures whitespace-nowrap', moneyIn && 'text-positive', className)}>
       {moneyIn
         ? formatMoney(value, { signed: true }, currency)
         : formatMoney(value, { absolute: true }, currency)}

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState, type FormEvent, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
+import { ChartLine, CreditCard, HandCoins, Landmark, Wallet, type LucideIcon } from 'lucide-react'
 import {
   accountsQuery,
   dashboardQuery,
@@ -14,8 +15,10 @@ import {
 import { useSession } from '@/api/session'
 import type { Account, AccountType, PlaidItem } from '@/api/types'
 import { MoneyInput } from '@/components/MoneyInput'
+import { Card } from '@/components/Card'
 import { PageHeader } from '@/components/PageHeader'
 import { Empty, QueryState } from '@/components/QueryState'
+import { RollingMoney } from '@/components/RollingMoney'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { Field, FormError } from '@/components/ui/field'
@@ -41,6 +44,14 @@ const TYPES: Record<AccountType, string> = {
   other: 'Other',
 }
 
+const TYPE_ICONS: Record<AccountType, LucideIcon> = {
+  depository: Landmark,
+  credit: CreditCard,
+  loan: HandCoins,
+  investment: ChartLine,
+  other: Wallet,
+}
+
 export function AccountsPage() {
   const { plaid_configured } = useSession()
   const accounts = useQuery(accountsQuery)
@@ -63,7 +74,7 @@ export function AccountsPage() {
       <QueryState query={accounts}>
         {(rows) =>
           rows.length === 0 ? (
-            <Empty title="No accounts yet">
+            <Empty icon={Landmark} title="No accounts yet">
               <p>
                 {plaid_configured
                   ? 'Connect a bank to sync it every day, or add an account and import CSV files.'
@@ -71,12 +82,17 @@ export function AccountsPage() {
               </p>
             </Empty>
           ) : (
-            <div className="space-y-10">
+            <div className="space-y-8">
               {dashboard?.net_worth != null && (
-                <p className="text-lg">
-                  <span className="font-semibold">{formatMoney(dashboard.net_worth)}</span> net
-                  worth
-                </p>
+                <Card index={0}>
+                  <p className="flex flex-wrap items-baseline gap-x-3">
+                    <RollingMoney
+                      amount={dashboard.net_worth}
+                      className="text-[2.5rem] font-semibold tracking-[-0.03em]"
+                    />
+                    <span className="text-lg text-muted">net worth</span>
+                  </p>
+                </Card>
               )}
               <AccountGroups accounts={rows} onEdit={setEditing} />
             </div>
@@ -110,8 +126,8 @@ function AccountGroups({
     ({ title, rows }) =>
       rows.length > 0 && (
         <section key={title}>
-          <h2 className="mb-3 font-semibold">{title}</h2>
-          <ul className="divide-y divide-line border-y border-line">
+          <h2 className="mb-2 px-1 font-semibold tracking-tight">{title}</h2>
+          <ul className="card divide-y divide-line overflow-hidden">
             {rows.map((account) => (
               <AccountRow key={account.id} account={account} onEdit={() => onEdit(account)} />
             ))}
@@ -123,6 +139,7 @@ function AccountGroups({
 
 function AccountRow({ account, onEdit }: { account: Account; onEdit: () => void }) {
   const isCsv = account.plaid_item_id === null
+  const Icon = TYPE_ICONS[account.type]
   const details = [
     account.institution_name,
     TYPES[account.type],
@@ -133,8 +150,14 @@ function AccountRow({ account, onEdit }: { account: Account; onEdit: () => void 
       : account.hidden && 'hidden from totals',
   ].filter(Boolean)
   return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
-      <div className="min-w-0 flex-1 basis-48">
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3.5">
+      <span
+        className="grid size-10 shrink-0 place-items-center rounded-lg bg-raised text-muted"
+        aria-hidden
+      >
+        <Icon className="size-5" />
+      </span>
+      <div className="min-w-0 flex-1 basis-40">
         {account.hidden ? (
           <p className="truncate font-medium">{account.name}</p>
         ) : (
@@ -148,7 +171,7 @@ function AccountRow({ account, onEdit }: { account: Account; onEdit: () => void 
         )}
         <p className="text-sm text-muted">{details.join(', ')}</p>
       </div>
-      <p className="font-medium">
+      <p className="figures font-medium">
         {account.current_balance === null
           ? 'No balance yet'
           : formatMoney(account.current_balance, {}, account.currency)}
@@ -158,7 +181,7 @@ function AccountRow({ account, onEdit }: { account: Account; onEdit: () => void 
           <Link
             to="/accounts/$accountId/import"
             params={{ accountId: String(account.id) }}
-            className="inline-flex h-8 items-center rounded-md px-3 text-sm font-medium text-accent hover:bg-line/50"
+            className="inline-flex h-8 items-center rounded-md px-3 text-sm font-medium text-accent transition-colors duration-150 hover:bg-accent-soft"
             aria-label={`Import a CSV file into ${account.name}`}
           >
             Import CSV
@@ -330,12 +353,15 @@ function Banks() {
             </Button>
           }
         >
-          <ul className="divide-y divide-line border-y border-line">
+          <ul className="card divide-y divide-line overflow-hidden">
             {items.map((item) => {
               const broken = item.status !== 'active'
               return (
-                <li key={item.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
-                  <div className="min-w-0 flex-1 basis-48">
+                <li
+                  key={item.id}
+                  className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5"
+                >
+                  <div className="min-w-0 flex-1 basis-40">
                     <p className="truncate font-medium">{item.institution_name}</p>
                     <p className={cn('text-sm', broken ? 'text-warning' : 'text-muted')}>
                       {ITEM_STATUS[item.status]}
@@ -420,9 +446,9 @@ function RecentRuns({ items }: { items: PlaidItem[] }) {
     items.find((item) => item.id === id)?.institution_name ?? null
   return (
     <Section title="Recent activity">
-      <ul className="divide-y divide-line border-y border-line text-sm">
+      <ul className="card divide-y divide-line overflow-hidden text-sm">
         {data.slice(0, 8).map((run) => (
-          <li key={run.id} className="flex flex-wrap justify-between gap-x-6 gap-y-0.5 py-2.5">
+          <li key={run.id} className="flex flex-wrap justify-between gap-x-6 gap-y-0.5 px-5 py-2.5">
             <span>{bankName(run.plaid_item_id) ?? RUN_KIND[run.kind]}</span>
             <span className={cn('flex-1', run.status === 'failed' ? 'text-over' : 'text-muted')}>
               {run.status === 'failed'

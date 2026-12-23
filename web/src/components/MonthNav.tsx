@@ -1,5 +1,9 @@
+import { useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { Popover } from 'radix-ui'
+import { MonthGrid } from '@/components/Calendar'
 import { Button } from '@/components/ui/button'
+import { PopoverContent } from '@/components/ui/popover'
 import { addMonths, formatMonth } from '@/lib/dates'
 
 interface MonthNavProps {
@@ -9,8 +13,9 @@ interface MonthNavProps {
 }
 
 export function MonthNav({ month, latest, onChange }: MonthNavProps) {
+  const [open, setOpen] = useState(false)
   return (
-    <div className="flex items-center gap-1">
+    <div className="flex h-9.5 items-center rounded-md border border-control bg-surface">
       <Button
         variant="ghost"
         size="icon"
@@ -19,9 +24,22 @@ export function MonthNav({ month, latest, onChange }: MonthNavProps) {
       >
         <ChevronLeft />
       </Button>
-      <span className="min-w-32 text-center font-medium" aria-live="polite">
-        {formatMonth(month)}
-      </span>
+      <Popover.Root open={open} onOpenChange={setOpen}>
+        <Popover.Trigger className="h-full min-w-32 rounded-md px-2 text-sm font-medium transition-colors duration-150 hover:bg-raised">
+          <span aria-live="polite">{formatMonth(month)}</span>
+          <span className="sr-only">, choose another month</span>
+        </Popover.Trigger>
+        <PopoverContent aria-label="Choose a month" className="p-3">
+          <MonthGrid
+            value={month}
+            latest={latest}
+            onPick={(next) => {
+              setOpen(false)
+              onChange(next)
+            }}
+          />
+        </PopoverContent>
+      </Popover.Root>
       <Button
         variant="ghost"
         size="icon"

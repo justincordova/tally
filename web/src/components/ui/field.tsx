@@ -12,7 +12,7 @@ interface FieldProps {
 export function Field({ label, hint, className, children }: FieldProps) {
   return (
     <label className={cn('block space-y-1.5 text-sm', className)}>
-      <span className="font-medium">{label}</span>
+      <span className="block font-medium">{label}</span>
       {children}
       {hint && <span className="block text-muted">{hint}</span>}
     </label>

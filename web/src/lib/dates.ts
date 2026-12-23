@@ -42,6 +42,10 @@ export function monthRange(month: string): { from: string; to: string } {
   return { from: `${month}-01`, to: end.toISOString().slice(0, 10) }
 }
 
+export function addDays(day: string, count: number): string {
+  return new Date(Date.parse(day) + count * 86_400_000).toISOString().slice(0, 10)
+}
+
 /** 0 is Sunday. */
 export const weekday = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay()
 

@@ -1,0 +1,51 @@
+import type { CSSProperties } from 'react'
+import { cn } from '@/lib/cn'
+import { formatMoney } from '@/lib/money'
+
+const DIGITS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+
+/** A large figure whose digits roll to the new amount when it changes. */
+export function RollingMoney({
+  amount,
+  absolute,
+  className,
+}: {
+  amount: string
+  absolute?: boolean
+  className?: string
+}) {
+  const text = formatMoney(amount, { absolute })
+  const characters = [...text]
+  const cents = text.lastIndexOf('.')
+  return (
+    <span className={cn('figures inline-block', className)}>
+      <span className="sr-only">{text}</span>
+      <span aria-hidden className="inline-flex leading-[1.15]">
+        {characters.map((character, index) => {
+          // Counted from the right, so the cents stay the cents when a digit is added in front.
+          const key = characters.length - index
+          const quiet = character === '$' || index >= cents
+          if (!/\d/.test(character)) {
+            return (
+              <span key={key} className={cn(quiet && 'text-muted')}>
+                {character}
+              </span>
+            )
+          }
+          return (
+            <span key={key} className={cn('h-[1.15em] overflow-hidden', quiet && 'text-muted')}>
+              <span
+                className="digit flex flex-col"
+                style={{ '--digit': character } as CSSProperties}
+              >
+                {DIGITS.map((digit) => (
+                  <span key={digit}>{digit}</span>
+                ))}
+              </span>
+            </span>
+          )
+        })}
+      </span>
+    </span>
+  )
+}

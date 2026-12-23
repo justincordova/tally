@@ -30,7 +30,7 @@ function describe({ date, amount, bills, future }: StripDay): string {
 let drawn = false
 
 /**
- * One stroke per day, like tally marks grouped into weeks. Heights use a square root so one
+ * One bar per day, grouped into weeks. Heights use a square root so one
  * large bill doesn't flatten every other day.
  */
 export function MonthStrip({ daily, bills_due, today }: StripData) {
@@ -75,7 +75,7 @@ export function MonthStrip({ daily, bills_due, today }: StripData) {
   return (
     <section aria-label="Spending by day">
       <ol
-        className={cn('flex h-32 touch-pan-y items-stretch', firstDraw && 'strip-drawing')}
+        className={cn('flex h-36 touch-pan-y items-stretch', firstDraw && 'strip-drawing')}
         onAnimationEnd={() => (drawn = true)}
         onPointerDown={selectUnderFinger}
         onPointerMove={selectUnderFinger}
@@ -92,7 +92,7 @@ export function MonthStrip({ daily, bills_due, today }: StripData) {
             <li
               key={day.date}
               data-day={day.date}
-              className={cn('flex-1', index > 0 && weekday(day.date) === 0 && 'ml-1.5 sm:ml-3')}
+              className={cn('flex-1', index > 0 && weekday(day.date) === 0 && 'ml-1 sm:ml-2.5')}
             >
               <Link
                 to="/activity"
@@ -105,12 +105,16 @@ export function MonthStrip({ daily, bills_due, today }: StripData) {
                 onBlur={() => !touching && setSelected(null)}
                 className="group flex h-full flex-col items-center outline-offset-0"
               >
-                <span className="flex min-h-0 w-full flex-1 items-end justify-center gap-0.5 rounded-t group-hover:bg-line/40">
+                <span className="flex min-h-0 w-full flex-1 items-end justify-center gap-px px-px group-focus-visible:bg-raised sm:gap-0.5">
                   {!day.future && (
                     <span
                       className={cn(
-                        'strip-stroke w-[3px] rounded-full sm:w-1',
-                        isZero(day.amount) ? 'bg-control/50' : isToday ? 'bg-accent' : 'bg-ink',
+                        'strip-stroke w-full max-w-4 rounded-[3px] transition-colors duration-150 group-hover:bg-accent sm:rounded',
+                        isZero(day.amount)
+                          ? 'bg-control/60'
+                          : isToday || day.date === selected
+                            ? 'bg-accent'
+                            : 'bg-accent/35',
                       )}
                       style={stroke(Number(day.amount), index)}
                     />
@@ -118,19 +122,19 @@ export function MonthStrip({ daily, bills_due, today }: StripData) {
                   {due > 0 && (
                     <span
                       className={cn(
-                        'strip-stroke w-[5px] rounded-full border-[1.5px] border-accent sm:w-1.5',
-                        day.bills.some((bill) => bill.overdue) && 'border-warning',
+                        'strip-stroke w-full max-w-4 rounded-[3px] border-[1.5px] border-dashed border-accent bg-accent-soft sm:rounded',
+                        day.bills.some((bill) => bill.overdue) && 'border-warning bg-warning/10',
                       )}
                       style={stroke(due, index)}
                     />
                   )}
                   {day.future && due === 0 && (
-                    <span className="mb-px size-[3px] rounded-full bg-control" />
+                    <span className="mb-px h-1 w-full max-w-4 rounded-full bg-raised" />
                   )}
                 </span>
                 <span
                   className={cn(
-                    'mt-1 h-4 text-[0.6875rem] leading-4 text-muted',
+                    'figures mt-1.5 h-4 text-[0.6875rem] leading-4 text-muted',
                     isToday && 'font-semibold text-accent',
                   )}
                   aria-hidden
@@ -144,7 +148,7 @@ export function MonthStrip({ daily, bills_due, today }: StripData) {
           )
         })}
       </ol>
-      <div className="mt-2 flex min-h-10 flex-wrap justify-between gap-x-6 text-sm text-muted">
+      <div className="figures mt-3 flex flex-wrap items-center justify-between gap-x-6 text-sm text-muted">
         <p aria-hidden>{shown ? describe(shown) : 'Choose a day to see its transactions'}</p>
         {touching && selected && (
           <Link
@@ -157,7 +161,10 @@ export function MonthStrip({ daily, bills_due, today }: StripData) {
         )}
         {bills_due.length > 0 && (
           <p className="flex items-center gap-2">
-            <span className="h-3.5 w-1.5 rounded-full border-[1.5px] border-accent" aria-hidden />
+            <span
+              className="size-3 rounded-[3px] border-[1.5px] border-dashed border-accent bg-accent-soft"
+              aria-hidden
+            />
             Bill still due
           </p>
         )}

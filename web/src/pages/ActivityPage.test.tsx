@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import { expect, it } from 'vitest'
 import { transactionRoutes } from '@/test/api'
 import { makeTransaction } from '@/test/fixtures'
@@ -10,17 +10,38 @@ async function openActivity() {
   return page
 }
 
-it('keeps a date in its box while the year is being typed', async () => {
-  const { router } = await openActivity()
-  const from = screen.getByLabelText('From')
-  fireEvent.focus(from)
-  fireEvent.change(from, { target: { value: '0002-12-01' } })
-  await new Promise((resolve) => setTimeout(resolve, 350))
-  expect(from).toHaveValue('0002-12-01')
-  expect(router.state.location.search).toEqual({})
+async function openDates() {
+  const page = await openActivity()
+  await page.user.click(screen.getByRole('button', { name: 'Dates: All dates' }))
+  return page
+}
 
-  fireEvent.change(from, { target: { value: '2026-12-01' } })
-  await waitFor(() => expect(router.state.location.search).toEqual({ from: '2026-12-01' }))
+it('filters by a ready-made date range', async () => {
+  const { router, user } = await openDates()
+  await user.click(screen.getByRole('button', { name: 'Last month' }))
+  await waitFor(() =>
+    expect(router.state.location.search).toEqual({ from: '2026-11-01', to: '2026-11-30' }),
+  )
+  expect(screen.getByRole('button', { name: 'Dates: Last month' })).toBeVisible()
+})
+
+it('filters by two days picked in either order', async () => {
+  const { router, user } = await openDates()
+  await user.click(screen.getByRole('button', { name: /December 18/ }))
+  expect(router.state.location.search).toEqual({})
+  await user.click(screen.getByRole('button', { name: /December 3$/ }))
+  await waitFor(() =>
+    expect(router.state.location.search).toEqual({ from: '2026-12-03', to: '2026-12-18' }),
+  )
+})
+
+it('picks dates from the keyboard, across months', async () => {
+  const { router, user } = await openDates()
+  screen.getByRole('button', { name: /December 23/ }).focus()
+  await user.keyboard('{PageUp}{Enter}{ArrowDown}{Enter}')
+  await waitFor(() =>
+    expect(router.state.location.search).toEqual({ from: '2026-11-01', to: '2026-11-08' }),
+  )
 })
 
 it('explains an amount it cannot read and keeps the text', async () => {
