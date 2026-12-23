@@ -1,0 +1,120 @@
+from datetime import date
+from decimal import Decimal
+
+from factories import make_account, make_transaction
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from tally.clock import utc_now
+from tally.models import Account, RecurringSeries, Transaction, TransactionSplit
+from tally.models.enums import AccountType, SeriesStatus
+from tally.recurring.service import refresh_recurring
+from tally.services.default_categories import seed_categories
+
+TODAY = date(2026, 12, 23)
+
+
+def add_monthly(
+    db: Session, account: Account, merchant: str = "Gym", amount: str = "-30", **values: object
+) -> list[Transaction]:
+    return [
+        make_transaction(db, account, amount, date(2026, month, 5), merchant=merchant, **values)
+        for month in range(7, 13)
+    ]
+
+
+def all_series(db: Session) -> list[RecurringSeries]:
+    return list(db.scalars(select(RecurringSeries).order_by(RecurringSeries.id)))
+
+
+def test_refresh_links_charges_and_repeats_without_duplicates(db: Session) -> None:
+    rows = add_monthly(db, make_account(db))
+    refresh_recurring(db, TODAY)
+    refresh_recurring(db, TODAY)
+    [series] = all_series(db)
+    assert series.next_date == date(2027, 1, 5)
+    assert series.expected_amount == Decimal("-30")
+    assert {row.recurring_series_id for row in rows} == {series.id}
+
+
+def test_refresh_keeps_a_dismissal_and_records_a_price_change(db: Session) -> None:
+    account = make_account(db)
+    add_monthly(db, account)
+    refresh_recurring(db, TODAY)
+    all_series(db)[0].dismissed = True
+    make_transaction(db, account, "-35", date(2027, 1, 5), merchant="Gym")
+    refresh_recurring(db, date(2027, 1, 6))
+    [series] = all_series(db)
+    assert series.dismissed
+    assert (series.previous_amount, series.expected_amount) == (Decimal("-30"), Decimal("-35"))
+    assert series.price_changed_on == date(2027, 1, 5)
+
+
+def test_vanished_series_ends_and_releases_its_charges(db: Session) -> None:
+    rows = add_monthly(db, make_account(db))
+    refresh_recurring(db, TODAY)
+    for row in rows[1:]:
+        row.excluded = True
+    refresh_recurring(db, TODAY)
+    [series] = all_series(db)
+    assert series.status == SeriesStatus.ENDED
+    assert {row.recurring_series_id for row in rows} == {None}
+
+
+def test_overdue_series_ends_and_can_become_active_again(db: Session) -> None:
+    account = make_account(db)
+    add_monthly(db, account)
+    refresh_recurring(db, date(2027, 1, 16))
+    assert all_series(db)[0].status == SeriesStatus.ENDED
+    make_transaction(db, account, "-30", date(2027, 1, 8), merchant="Gym")
+    refresh_recurring(db, date(2027, 1, 16))
+    assert [series.status for series in all_series(db)] == [SeriesStatus.ACTIVE]
+
+
+def test_rows_that_do_not_count_are_ignored(db: Session) -> None:
+    transfer = seed_categories(db)["Transfer"]
+    account = make_account(db)
+    add_monthly(db, account, "Savings", user_category_id=transfer.id)
+    add_monthly(db, account, "Removed", removed_at=utc_now())
+    add_monthly(db, account, "Payroll", "2000")
+    add_monthly(db, make_account(db, hidden=True), "Hidden")
+    add_monthly(db, make_account(db, currency="EUR"), "Foreign")
+    add_monthly(db, make_account(db, type=AccountType.LOAN), "Loan")
+    refresh_recurring(db, TODAY)
+    assert all_series(db) == []
+
+
+def test_split_transaction_is_one_charge_at_its_full_amount(db: Session) -> None:
+    categories = seed_categories(db)
+    for row in add_monthly(db, make_account(db), "Landlord", "-1450"):
+        row.splits = [
+            TransactionSplit(category_id=categories["Rent"].id, amount=Decimal("-1400")),
+            TransactionSplit(category_id=categories["Transfer"].id, amount=Decimal("-50")),
+        ]
+    refresh_recurring(db, TODAY)
+    assert [series.expected_amount for series in all_series(db)] == [Decimal("-1450")]
+
+
+def test_description_is_used_without_a_merchant(db: Session) -> None:
+    account = make_account(db)
+    for month in range(8, 13):
+        day = date(2026, month, 5)
+        make_transaction(db, account, "-30", day, description=f"SQ *GYM #{month}00")
+    refresh_recurring(db, TODAY)
+    assert [series.merchant_key for series in all_series(db)] == ["gym"]
+
+
+def test_list_and_dismiss(client: TestClient, db: Session) -> None:
+    add_monthly(db, make_account(db))
+    refresh_recurring(db, TODAY)
+    db.commit()
+    [row] = client.get("/api/recurring").json()
+    assert row["expected_amount"] == "-30.00"
+    assert (row["cadence"], row["status"], row["dismissed"]) == ("monthly", "active", False)
+
+    response = client.patch(f"/api/recurring/{row['id']}", json={"dismissed": True})
+    assert response.json()["dismissed"] is True
+    assert client.get("/api/recurring").json()[0]["dismissed"] is True
+    assert client.patch("/api/recurring/999", json={"dismissed": True}).status_code == 404
+    assert client.patch(f"/api/recurring/{row['id']}", json={}).status_code == 422

@@ -1,9 +1,221 @@
-from collections.abc import Sequence
-from datetime import date
+"""Find repeating charges in four steps.
 
-from tally.recurring.types import Charge, DetectedSeries
+1. Group charges by merchant (merchants.py).
+2. Check the days between charges against each cadence.
+3. Check the amounts: either a steady price that may change now and then, or a bill that varies
+   but arrives on schedule.
+4. Predict the next date and score the confidence.
+"""
+
+from collections import defaultdict
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import date, timedelta
+from decimal import Decimal
+from itertools import pairwise
+from statistics import mean, median_low
+
+from tally.models.enums import Cadence
+from tally.recurring.merchants import group_by_merchant
+from tally.recurring.schedule import next_charge_date
+from tally.recurring.types import Charge, DetectedSeries, PriceChange
+
+
+@dataclass(frozen=True, slots=True)
+class CadenceRule:
+    cadence: Cadence
+    days: float
+    tolerance: float  # Covers weekends, holidays, and months of different lengths.
+    min_charges: int
+    grace_days: int
+
+
+RULES = (
+    CadenceRule(Cadence.WEEKLY, days=7, tolerance=2, min_charges=4, grace_days=5),
+    CadenceRule(Cadence.MONTHLY, days=30.44, tolerance=5, min_charges=3, grace_days=10),
+    CadenceRule(Cadence.YEARLY, days=365.25, tolerance=10, min_charges=2, grace_days=30),
+)
+
+# Two amounts are the same price if they differ by no more than the larger of these.
+PRICE_TOLERANCE_RATE = Decimal("0.02")
+PRICE_TOLERANCE_MIN = Decimal("0.25")
+MIN_CHARGES_BEFORE_CHANGE = 2
+
+# Utility bills vary, so they need more charges and tighter timing to count.
+VARIABLE_CADENCE = Cadence.MONTHLY
+VARIABLE_MIN_CHARGES = 5
+VARIABLE_TIMING_TOLERANCE = 3
+VARIABLE_AMOUNT_RATE = Decimal("0.6")
+VARIABLE_RECENT_CHARGES = 3
+
+# A subscription hidden among other purchases from the same merchant needs extra evidence.
+SAME_PRICE_MIN_CHARGES = 4
+
+
+@dataclass(frozen=True, slots=True)
+class Match:
+    rule: CadenceRule
+    charges: list[Charge]
+    expected_amount: Decimal
+    price_changes: tuple[PriceChange, ...]
+    steady: bool
 
 
 def detect_recurring(charges: Sequence[Charge], today: date) -> list[DetectedSeries]:
     """Find weekly, monthly, and yearly charges. Pure: no database and no clock."""
-    raise NotImplementedError
+    money_out = [charge for charge in charges if charge.amount < 0]
+    found = [
+        build_series(key, match, today)
+        for key, group in group_by_merchant(money_out).items()
+        for match in find_matches(group)
+    ]
+    return sorted(found, key=lambda series: (series.merchant_key, series.cadence))
+
+
+def find_matches(charges: list[Charge]) -> list[Match]:
+    """Try all of a merchant's charges together, then only those that share an exact price."""
+    for rule in RULES:
+        match = match_cadence(charges, rule, rule.min_charges)
+        if match:
+            return [match]
+
+    by_price: dict[Decimal, list[Charge]] = defaultdict(list)
+    for charge in charges:
+        by_price[charge.amount].append(charge)
+    matches = []
+    for rule in RULES:
+        candidates = [
+            match
+            for same_price in by_price.values()
+            if (match := match_cadence(same_price, rule, SAME_PRICE_MIN_CHARGES))
+        ]
+        if candidates:
+            # Merchant and cadence identify a series, so keep only the most current one.
+            matches.append(max(candidates, key=lambda m: (m.charges[-1].date, len(m.charges))))
+    return matches
+
+
+def match_cadence(charges: list[Charge], rule: CadenceRule, min_charges: int) -> Match | None:
+    """Return the newest stretch of charges that fits this cadence."""
+    for run in reversed(split_into_runs(charges, rule)):
+        if len(run) >= min_charges:
+            match = match_steady_price(run, rule) or match_variable_bill(run, rule)
+            if match:
+                return match
+    return None
+
+
+def split_into_runs(charges: list[Charge], rule: CadenceRule) -> list[list[Charge]]:
+    """Split sorted charges wherever the cadence pauses. Each run may miss one charge.
+
+    One gap that is too short rules the cadence out. That is what rejects frequent shopping.
+    """
+    runs = [[charges[0]]]
+    missed_one = False
+    for previous, charge in pairwise(charges):
+        gap = (charge.date - previous.date).days
+        if gap < rule.days - rule.tolerance:
+            return []
+        on_time = timing_error(gap, rule) <= rule.tolerance
+        skipped = not on_time and abs(gap - 2 * rule.days) <= rule.tolerance
+        if on_time or (skipped and not missed_one):
+            runs[-1].append(charge)
+            missed_one = missed_one or skipped
+        else:
+            runs.append([charge])
+            missed_one = False
+    return runs
+
+
+def timing_error(gap: int, rule: CadenceRule) -> float:
+    return abs(gap - rule.days)
+
+
+def timing_errors(charges: list[Charge], rule: CadenceRule) -> list[float]:
+    """How many days each gap is off, counting a missed charge as two periods."""
+    gaps = [(later.date - earlier.date).days for earlier, later in pairwise(charges)]
+    return [min(timing_error(gap, rule), abs(gap - 2 * rule.days)) for gap in gaps]
+
+
+def match_steady_price(charges: list[Charge], rule: CadenceRule) -> Match | None:
+    levels = price_levels(charges)
+    if max(len(level) for level in levels) < rule.min_charges:
+        return None
+    if any(len(level) < MIN_CHARGES_BEFORE_CHANGE for level in levels[:-1]):
+        return None
+    changes = tuple(
+        PriceChange(
+            date=new[0].date, old_amount=typical_amount(old), new_amount=typical_amount(new)
+        )
+        for old, new in pairwise(levels)
+    )
+    return Match(rule, charges, typical_amount(levels[-1]), changes, steady=True)
+
+
+def match_variable_bill(charges: list[Charge], rule: CadenceRule) -> Match | None:
+    if rule.cadence is not VARIABLE_CADENCE or len(charges) < VARIABLE_MIN_CHARGES:
+        return None
+    if max(timing_errors(charges, rule)) > VARIABLE_TIMING_TOLERANCE:
+        return None
+    typical = typical_amount(charges)
+    allowed = abs(typical) * VARIABLE_AMOUNT_RATE
+    if any(abs(charge.amount - typical) > allowed for charge in charges):
+        return None
+    expected = typical_amount(charges[-VARIABLE_RECENT_CHARGES:])
+    return Match(rule, charges, expected, (), steady=False)
+
+
+def price_levels(charges: list[Charge]) -> list[list[Charge]]:
+    """Split charges into consecutive stretches at the same price.
+
+    A single odd charge is ignored when the old price returns right after it.
+    """
+    levels = [[charges[0]]]
+    for charge in charges[1:]:
+        if same_price(charge.amount, typical_amount(levels[-1])):
+            levels[-1].append(charge)
+        elif (
+            len(levels) > 1
+            and len(levels[-1]) == 1
+            and same_price(charge.amount, typical_amount(levels[-2]))
+        ):
+            levels.pop()
+            levels[-1].append(charge)
+        else:
+            levels.append([charge])
+    return levels
+
+
+def same_price(first: Decimal, second: Decimal) -> bool:
+    allowed = max(PRICE_TOLERANCE_MIN, abs(second) * PRICE_TOLERANCE_RATE)
+    return abs(first - second) <= allowed
+
+
+def typical_amount(charges: list[Charge]) -> Decimal:
+    """The median, always taken from a real charge."""
+    return median_low(charge.amount for charge in charges)
+
+
+def build_series(key: str, match: Match, today: date) -> DetectedSeries:
+    dates = [charge.date for charge in match.charges]
+    next_date = next_charge_date(dates, match.rule.cadence)
+    return DetectedSeries(
+        merchant_key=key,
+        merchant=match.charges[-1].merchant,
+        cadence=match.rule.cadence,
+        expected_amount=match.expected_amount,
+        last_date=dates[-1],
+        next_date=next_date,
+        confidence=confidence(match),
+        active=today <= next_date + timedelta(days=match.rule.grace_days),
+        price_changes=match.price_changes,
+        charge_ids=tuple(charge.id for charge in match.charges),
+    )
+
+
+def confidence(match: Match) -> float:
+    """Score from 0 to 1: half for enough charges, 0.3 for timing, 0.2 for a steady price."""
+    history = min(1.0, len(match.charges) / (2 * match.rule.min_charges))
+    timing = 1 - mean(timing_errors(match.charges, match.rule)) / match.rule.tolerance
+    price = 1.0 if match.steady else 0.5
+    return round(0.5 * history + 0.3 * timing + 0.2 * price, 2)

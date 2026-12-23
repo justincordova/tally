@@ -1,0 +1,10 @@
+﻿Account Name:,Sample Checking
+Statement period,12/01/2026 - 12/31/2026
+
+Transaction Date,Description,Merchant,Amount,Balance
+12/01/2026,COFFEE SHOP,Corner Coffee,-$4.50,"$1,000.00"
+12/01/2026,COFFEE SHOP,Corner Coffee,-$4.50,$995.50
+
+12/14/2026,"EMPLOYER INC
+DIRECT DEPOSIT",,"$2,150.25","$3,145.75"
+12/15/2026,"RENT, DECEMBER",,"($1,450.00)","$1,695.75"

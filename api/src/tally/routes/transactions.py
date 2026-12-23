@@ -6,9 +6,12 @@ from fastapi import APIRouter, Query
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
+from tally.clock import today
 from tally.db import DbSession
 from tally.models import Category, Transaction, TransactionSplit
 from tally.models.enums import AccountType, CategoryKind
+from tally.recurring.service import refresh_unless_syncing
+from tally.routes.deps import AppSettings
 from tally.schemas import Money, Note
 from tally.services import transactions
 from tally.services.category_admin import list_categories
@@ -144,9 +147,13 @@ def review_transactions(body: ReviewRequest, db: DbSession) -> ReviewResult:
 
 
 @router.patch("/{transaction_id}")
-def update_transaction(transaction_id: int, body: TransactionEdit, db: DbSession) -> TransactionOut:
+def update_transaction(
+    transaction_id: int, body: TransactionEdit, db: DbSession, settings: AppSettings
+) -> TransactionOut:
     transaction = transactions.update_transaction(db, transaction_id, body)
     db.commit()
+    if body.model_fields_set & {"excluded", "category_id"}:
+        refresh_unless_syncing(db, today(settings))
     return to_out(transaction, categories_by_id(db))
 
 

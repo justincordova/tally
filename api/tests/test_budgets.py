@@ -1,0 +1,195 @@
+from datetime import date
+from decimal import Decimal
+
+import pytest
+from factories import make_account, make_transaction
+from fastapi.testclient import TestClient
+from sqlalchemy import event
+from sqlalchemy.orm import Session
+
+from tally.db import get_engine
+from tally.models import Account, Budget, Category, TransactionSplit
+from tally.services.budgets import (
+    BudgetStatus,
+    CategoryBudget,
+    budget_status,
+    read_month,
+    set_budget,
+)
+from tally.services.default_categories import seed_categories
+
+OCT, NOV, DEC, JAN = date(2026, 10, 1), date(2026, 11, 1), date(2026, 12, 1), date(2027, 1, 1)
+
+
+@pytest.fixture
+def account(db: Session) -> Account:
+    return make_account(db)
+
+
+@pytest.fixture
+def dining(db: Session) -> Category:
+    return seed_categories(db)["Dining"]
+
+
+def spend(db: Session, account: Account, category: Category, amount: str, month: date) -> None:
+    day = month.replace(day=10)
+    make_transaction(db, account, amount, day, user_category_id=category.id)
+
+
+def read(db: Session, category: Category, month: date) -> CategoryBudget:
+    return next(row for row in read_month(db, month).categories if row.category.id == category.id)
+
+
+@pytest.mark.parametrize(("spent", "expected"), [("-350", "450"), ("-450", "350")])
+def test_leftovers_and_overspending_carry_forward(
+    db: Session, account: Account, dining: Category, spent: str, expected: str
+) -> None:
+    dining.rollover_from = NOV
+    set_budget(db, dining.id, NOV, Decimal(400))
+    spend(db, account, dining, spent, NOV)
+    assert read(db, dining, NOV).carry == 0
+    assert read(db, dining, DEC).available == Decimal(expected)
+
+
+def test_correcting_an_old_month_changes_later_ones(
+    db: Session, account: Account, dining: Category
+) -> None:
+    dining.rollover_from = OCT
+    set_budget(db, dining.id, OCT, Decimal(400))
+    spend(db, account, dining, "-300", OCT)
+    assert read(db, dining, DEC).carry == Decimal(500)
+    spend(db, account, dining, "-50", OCT)
+    assert read(db, dining, DEC).carry == Decimal(450)
+
+
+def test_carry_starts_at_the_later_of_rollover_and_first_budget(
+    db: Session, dining: Category
+) -> None:
+    set_budget(db, dining.id, OCT, Decimal(100))
+    assert read(db, dining, DEC).carry == 0
+    dining.rollover_from = NOV
+    assert read(db, dining, OCT).carry == 0
+    assert read(db, dining, DEC).carry == Decimal(100)
+    dining.rollover_from = date(2026, 1, 1)
+    assert read(db, dining, DEC).carry == Decimal(200)
+    dining.rollover_from = None
+    assert read(db, dining, DEC).carry == 0
+
+
+def test_month_without_a_budget_resets_carry(
+    db: Session, account: Account, dining: Category
+) -> None:
+    dining.rollover_from = OCT
+    set_budget(db, dining.id, OCT, Decimal(100))
+    set_budget(db, dining.id, NOV, None)
+    set_budget(db, dining.id, DEC, Decimal(80))
+    spend(db, account, dining, "-30", NOV)
+    stopped = read(db, dining, NOV)
+    assert (stopped.budget, stopped.available, stopped.status) == (None, None, None)
+    assert read_month(db, NOV).unbudgeted_spending == Decimal(30)
+    assert read(db, dining, DEC).carry == 0
+    assert read(db, dining, JAN).carry == Decimal(80)
+
+
+def test_amount_applies_until_a_later_row(db: Session, dining: Category) -> None:
+    set_budget(db, dining.id, OCT, Decimal(100))
+    set_budget(db, dining.id, DEC, Decimal(150))
+    amounts = [read(db, dining, month).budget for month in (date(2026, 9, 1), OCT, NOV, DEC, JAN)]
+    assert amounts == [None, 100, 100, 150, 150]
+    set_budget(db, dining.id, DEC, Decimal(175))
+    assert read(db, dining, DEC).budget == Decimal(175)
+
+
+def test_refunds_and_splits_count_in_their_category(
+    db: Session, account: Account, dining: Category
+) -> None:
+    groceries = seed_categories(db)["Groceries"]
+    set_budget(db, dining.id, DEC, Decimal(100))
+    transaction = make_transaction(db, account, "-90", user_category_id=groceries.id)
+    transaction.splits = [
+        TransactionSplit(category_id=dining.id, amount=Decimal(-60)),
+        TransactionSplit(category_id=groceries.id, amount=Decimal(-30)),
+    ]
+    spend(db, account, dining, "20", DEC)
+    make_transaction(db, account, "-7")
+    result = read_month(db, DEC)
+    assert read(db, dining, DEC).left == Decimal(60)
+    assert (result.net_spending, result.left) == (Decimal(40), Decimal(60))
+    # Groceries has no budget, and $7 is uncategorized.
+    assert result.unbudgeted_spending == Decimal(37)
+
+
+@pytest.mark.parametrize(
+    ("available", "spent", "expected"),
+    [
+        ("100", "89.99", BudgetStatus.ON_TRACK),
+        ("100", "90", BudgetStatus.CLOSE),
+        ("100", "100", BudgetStatus.CLOSE),
+        ("100", "100.01", BudgetStatus.OVER),
+        ("0", "0", BudgetStatus.ON_TRACK),
+        ("0", "0.01", BudgetStatus.OVER),
+        ("-50", "1", BudgetStatus.OVER),
+        ("-50", "0", BudgetStatus.OVER),
+    ],
+)
+def test_budget_status(available: str, spent: str, expected: BudgetStatus) -> None:
+    assert budget_status(Decimal(available), Decimal(spent)) is expected
+
+
+def test_query_count_does_not_grow_with_history(db: Session, account: Account) -> None:
+    categories = seed_categories(db)
+    for name in ("Dining", "Groceries", "Coffee"):
+        categories[name].rollover_from = date(2024, 1, 1)
+        db.add(Budget(category_id=categories[name].id, month=date(2024, 1, 1), amount=Decimal(50)))
+    db.flush()
+    statements: list[str] = []
+
+    def count(*args: object) -> None:
+        statements.append(str(args[2]))
+
+    event.listen(get_engine(), "before_cursor_execute", count)
+    try:
+        assert read(db, categories["Dining"], DEC).carry == Decimal(50 * 35)
+    finally:
+        event.remove(get_engine(), "before_cursor_execute", count)
+    assert len(statements) == 3
+
+
+def test_empty_database_has_empty_month(client: TestClient) -> None:
+    body = client.get("/api/budgets", params={"month": "2026-12"}).json()
+    assert body == {
+        "month": "2026-12",
+        "available": "0.00",
+        "net_spending": "0.00",
+        "left": "0.00",
+        "unbudgeted_spending": "0.00",
+        "categories": [],
+    }
+
+
+def test_set_and_stop_a_budget_over_http(client: TestClient, db: Session) -> None:
+    dining = seed_categories(db)["Dining"]
+    db.commit()
+    url = f"/api/budgets/{dining.id}"
+    body = client.put(url, json={"month": "2026-12", "amount": "400.00"}).json()
+    row = next(row for row in body["categories"] if row["category_id"] == dining.id)
+    assert (row["budget"], row["left"], row["status"]) == ("400.00", "400.00", "on_track")
+    body = client.put(url, json={"month": "2027-01", "amount": None}).json()
+    row = next(row for row in body["categories"] if row["category_id"] == dining.id)
+    assert row["budget"] is None
+    # The default month is the current one, where the budget still applies.
+    assert client.get("/api/budgets").json()["available"] == "400.00"
+
+
+def test_invalid_budgets_are_rejected(client: TestClient, db: Session) -> None:
+    categories = seed_categories(db)
+    db.commit()
+    december = {"month": "2026-12", "amount": "5"}
+    for name in ("Paycheck", "Transfer"):
+        assert client.put(f"/api/budgets/{categories[name].id}", json=december).status_code == 400
+    url = f"/api/budgets/{categories['Dining'].id}"
+    assert client.put(url, json={**december, "amount": "-5"}).status_code == 400
+    assert client.put(url, json={**december, "amount": 5}).status_code == 422
+    assert client.put(url, json={**december, "month": "2026-13"}).status_code == 422
+    assert client.put("/api/budgets/999", json=december).status_code == 404
+    assert client.get("/api/budgets", params={"month": "soon"}).status_code == 422

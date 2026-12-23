@@ -8,6 +8,7 @@ from tally.clock import today
 from tally.db import DbSession
 from tally.models import Account
 from tally.models.enums import LIABILITY_TYPES, AccountType
+from tally.recurring.service import refresh_unless_syncing
 from tally.routes.deps import AppSettings
 from tally.schemas import Money, Name
 from tally.services import accounts
@@ -77,4 +78,6 @@ def update_account(
 ) -> AccountOut:
     account = accounts.update_account(db, account_id, body, today(settings))
     db.commit()
+    if "hidden" in body.model_fields_set:
+        refresh_unless_syncing(db, today(settings))
     return to_out(account)
