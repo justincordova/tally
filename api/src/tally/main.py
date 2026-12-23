@@ -1,12 +1,24 @@
 import logging
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from tally.db import DbSession
 from tally.errors import TallyError
-from tally.routes import auth
+from tally.routes import (
+    accounts,
+    auth,
+    budgets,
+    categories,
+    dashboard,
+    imports,
+    plaid,
+    recurring,
+    rules,
+    transactions,
+)
+from tally.routes.deps import require_session
 from tally.services.auth import LoginLimiter
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -24,6 +36,18 @@ def create_app() -> FastAPI:
     app.state.login_limiter = LoginLimiter()
     app.add_exception_handler(TallyError, show_error)
     app.include_router(auth.router, prefix="/api")
+    for module in (
+        accounts,
+        budgets,
+        categories,
+        dashboard,
+        imports,
+        plaid,
+        recurring,
+        rules,
+        transactions,
+    ):
+        app.include_router(module.router, prefix="/api", dependencies=[Depends(require_session)])
 
     @app.get("/api/health", tags=["health"])
     def health(db: DbSession) -> dict[str, str]:
