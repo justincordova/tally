@@ -18,12 +18,15 @@ class AppMode(StrEnum):
 class Settings(BaseSettings):
     """Typed settings. Pydantic reads each field from the matching environment variable."""
 
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore", env_ignore_empty=True)
+    model_config = SettingsConfigDict(
+        env_file=".env", extra="ignore", env_ignore_empty=True, hide_input_in_errors=True
+    )
 
     app_mode: AppMode = AppMode.DEMO
     database_url: SecretStr = SecretStr(
         "postgresql+psycopg://tally:tally@localhost:5432/tally_demo"
     )
+    production_volume: bool = False
     timezone: str = "America/New_York"
     session_days: int = 30
 
@@ -48,6 +51,16 @@ class Settings(BaseSettings):
         actual = make_url(self.database_url.get_secret_value()).database
         if actual != expected:
             raise ValueError(f"APP_MODE={self.app_mode} needs database {expected}, got {actual}")
+        return self
+
+    @model_validator(mode="after")
+    def production_uses_its_own_volume(self) -> Self:
+        """Without the override file, Compose would store real data on a disposable volume."""
+        if self.app_mode is AppMode.PRODUCTION and not self.production_volume:
+            raise ValueError(
+                "Production needs compose.production.yml. Set "
+                "COMPOSE_FILE=compose.yml:compose.production.yml in .env"
+            )
         return self
 
     @property

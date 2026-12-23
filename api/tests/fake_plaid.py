@@ -23,6 +23,7 @@ def make_settings(mode: AppMode = AppMode.SANDBOX, **values: Any) -> Settings:
     defaults: dict[str, Any] = {
         "app_mode": mode,
         "database_url": SecretStr(f"postgresql+psycopg://u:p@localhost/tally_{mode}"),
+        "production_volume": True,
         "plaid_client_id": "client-id",
         "plaid_secret": SecretStr("plaid-secret"),
         "token_encryption_key": TOKEN_KEY,

@@ -252,22 +252,27 @@ def read_pace(
     return expected_pace(budget.available, paid, still_due, today)
 
 
-def categories_ahead(db: Session, lines: Sequence[Line], month: date, end: date) -> list[Change]:
+def categories_ahead(
+    db: Session,
+    lines: Sequence[Line],
+    bills: dict[int, RecurringSeries],
+    month: date,
+    end: date,
+) -> list[Change]:
     """Categories that outspent the same days last month, largest difference first.
 
-    Categories containing a recurring charge are skipped: rent arriving two days early is not news.
+    Bills are left out of both months: rent arriving two days early is not news.
     """
     last_month = add_months(month, -1)
     last_end = min(month_end(last_month), last_month + (end - month))
     if end == month_end(month):
         last_end = month_end(last_month)
     earlier = load_lines(db, last_month, last_end)
-    has_bill = {line.category_id for line in [*lines, *earlier] if line.recurring_series_id}
 
     def totals(rows: Sequence[Line]) -> dict[int, Decimal]:
         spent: dict[int, Decimal] = defaultdict(Decimal)
         for line in rows:
-            if line.kind != CategoryKind.EXPENSE or line.category_id in has_bill:
+            if line.kind != CategoryKind.EXPENSE or line.recurring_series_id in bills:
                 continue
             if line.category_id is not None:
                 spent[line.category_id] -= line.amount
@@ -368,7 +373,7 @@ def read_dashboard(db: Session, month: date, today: date) -> Dashboard:
         bills_paid=paid_bills(lines, bills),
         bills_due=due,
         changes=what_changed(
-            categories_ahead(db, lines, month, compare_through),
+            categories_ahead(db, lines, bills, month, compare_through),
             price_increases(bills, month),
             count_unreviewed(db) if is_current else 0,
         ),

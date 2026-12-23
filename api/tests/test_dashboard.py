@@ -286,3 +286,23 @@ def test_dashboard_response_sends_money_as_text(client: TestClient, db: Session)
     assert body["closest_budgets"][0]["name"] == "Dining"
     assert body["changes"][-1] == {"type": "to_review", "count": 2}
     assert client.get("/api/dashboard", params={"month": "2026-1"}).status_code == 422
+
+
+def test_a_bill_does_not_hide_other_spending_in_its_category(
+    db: Session, account: Account, categories: dict[str, Category]
+) -> None:
+    dining = categories["Dining"]
+    series = make_series(db, date(2027, 1, 4), expected_amount=Decimal(-12))
+    for amount, series_id in (("-12", series.id), ("-900", None)):
+        make_transaction(
+            db,
+            account,
+            amount,
+            DEC,
+            user_category_id=dining.id,
+            recurring_series_id=series_id,
+            **REVIEWED,
+        )
+    assert december(db).changes == [
+        CategoryAhead(dining.id, "Dining", Decimal(900), Decimal(0), Decimal(900))
+    ]

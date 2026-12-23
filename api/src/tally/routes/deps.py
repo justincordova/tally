@@ -1,26 +1,31 @@
 from typing import Annotated
 
-from fastapi import Cookie, Depends, Header, HTTPException, Request
+from fastapi import Depends, Header, HTTPException, Request
 
 from tally.config import Settings, get_settings
 from tally.db import DbSession
 from tally.models import UserSession
 from tally.services import auth
 
-SESSION_COOKIE = "tally_session"
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 AppSettings = Annotated[Settings, Depends(get_settings)]
 
 
+def cookie_name(settings: Settings) -> str:
+    """Browsers share cookies between localhost ports, so each mode needs its own name."""
+    return f"tally_{settings.app_mode}_session"
+
+
 def require_session(
     request: Request,
     db: DbSession,
-    tally_session: Annotated[str | None, Cookie()] = None,
+    settings: AppSettings,
     x_csrf_token: Annotated[str | None, Header()] = None,
 ) -> UserSession:
     """Require a login, plus a matching CSRF token on any request that changes data."""
-    session = auth.find_session(db, tally_session) if tally_session else None
+    token = request.cookies.get(cookie_name(settings))
+    session = auth.find_session(db, token) if token else None
     if session is None:
         raise HTTPException(401, "Log in to continue.")
     if request.method not in SAFE_METHODS and not auth.csrf_matches(session, x_csrf_token):

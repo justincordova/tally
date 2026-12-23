@@ -299,3 +299,8 @@ def test_bulk_review_counts_only_visible_waiting_rows(client: TestClient, db: Se
     assert result == {"reviewed": 2, "remaining": 1}
     assert client.patch(f"{URL}/1", json={"reviewed": False}).json()["reviewed"] is False
     assert client.get(f"{URL}/review-count").json() == {"count": 2}
+
+
+def test_impossible_page_cursor_is_a_clear_error(client: TestClient) -> None:
+    response = client.get("/api/transactions", params={"cursor": f"2026-12-01_{10**30}"})
+    assert response.status_code == 400

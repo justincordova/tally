@@ -98,6 +98,11 @@ def remove_old_backups(newest: Path, prefix: str) -> None:
         path.unlink()
 
 
+def label(settings: Settings) -> bytes:
+    """The first line inside the encryption, so a backup can only return to its own mode."""
+    return f"tally_{settings.app_mode}\n".encode()
+
+
 def create_backup(settings: Settings) -> Path:
     if settings.is_demo:
         raise TallyError("Backups are off in demo mode, because its data is generated.")
@@ -109,7 +114,7 @@ def create_backup(settings: Settings) -> Path:
     path = settings.backup_dir / f"{prefix}{utc_now():%Y%m%dT%H%M%S%fZ}{SUFFIX}"
     try:
         settings.backup_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-        write_private(path, cipher.encrypt(dump))
+        write_private(path, cipher.encrypt(label(settings) + dump))
         remove_old_backups(path, prefix)
     except OSError as error:
         raise TallyError(f"Can't write to the backup folder: {error.strerror}.") from error
@@ -163,6 +168,8 @@ def is_empty(settings: Settings) -> bool:
 def restore_backup(path: Path, settings: Settings) -> None:
     """Load a backup into an empty database. Existing data is never replaced."""
     cipher = backup_cipher(settings)
+    if settings.is_demo:
+        raise TallyError("Real data cannot be restored into demo mode.")
     try:
         encrypted = path.read_bytes()
     except FileNotFoundError:
@@ -170,9 +177,12 @@ def restore_backup(path: Path, settings: Settings) -> None:
     except OSError as error:
         raise TallyError(f"Can't read {path}: {error.strerror}.") from error
     try:
-        dump = cipher.decrypt(encrypted)
+        content = cipher.decrypt(encrypted)
     except InvalidToken:
         raise TallyError("The file is damaged, or it was made with a different key.") from None
+    if not content.startswith(label(settings)):
+        raise TallyError(f"This backup is not from {settings.app_mode} mode.")
+    dump = content.removeprefix(label(settings))
     if not is_empty(settings):
         raise ConflictError("The database is not empty. Restore only into a new, empty database.")
     database = make_url(settings.database_url.get_secret_value()).database

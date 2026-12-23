@@ -1,3 +1,4 @@
+from collections import Counter
 from contextlib import suppress
 from datetime import date
 
@@ -6,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from tally.errors import ConflictError, NotFoundError
 from tally.models import RecurringSeries, Transaction
-from tally.models.enums import CategoryKind, SeriesStatus
+from tally.models.enums import Cadence, CategoryKind, SeriesStatus
 from tally.recurring.detect import detect_recurring
 from tally.recurring.types import Charge, DetectedSeries
 from tally.services.locks import sync_lock
@@ -45,6 +46,24 @@ def update_series(series: RecurringSeries, found: DetectedSeries) -> None:
     series.status = SeriesStatus.ACTIVE if found.active else SeriesStatus.ENDED
 
 
+def take_renamed(
+    existing: dict[tuple[str, Cadence], RecurringSeries],
+    found: DetectedSeries,
+    linked_to: dict[int, int | None],
+) -> RecurringSeries | None:
+    """Reuse the series that already holds most of these charges, and give it its new key.
+
+    Older history can reveal an earlier spelling of the merchant. Without this, a dismissed
+    charge would come back as a new one.
+    """
+    owners = Counter(linked_to.get(charge_id) for charge_id in found.charge_ids)
+    for key, series in existing.items():
+        if series.cadence == found.cadence and owners[series.id] * 2 > len(found.charge_ids):
+            series.merchant_key = found.merchant_key
+            return existing.pop(key)
+    return None
+
+
 def refresh_recurring(db: Session, today: date) -> None:
     """Recalculate all series from full history. The caller holds the sync lock and commits."""
     db.flush()
@@ -52,10 +71,18 @@ def refresh_recurring(db: Session, today: date) -> None:
         (series.merchant_key, series.cadence): series
         for series in db.scalars(select(RecurringSeries))
     }
+    links = select(Transaction.id, Transaction.recurring_series_id)
+    linked_to = {
+        id_: series_id
+        for id_, series_id in db.execute(links.where(Transaction.recurring_series_id.is_not(None)))
+    }
     detected = detect_recurring(load_charges(db), today)
+    matched = [
+        (found, existing.pop((found.merchant_key, found.cadence), None)) for found in detected
+    ]
     series_of_charge: dict[int, int] = {}
-    for found in detected:
-        series = existing.pop((found.merchant_key, found.cadence), None)
+    for found, exact in matched:
+        series = exact or take_renamed(existing, found, linked_to)
         if series is None:
             series = RecurringSeries(merchant_key=found.merchant_key, cadence=found.cadence)
             db.add(series)

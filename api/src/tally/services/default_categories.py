@@ -31,7 +31,14 @@ DEFAULTS: list[tuple[str, str, str, CategoryKind, list[str]]] = [
     ("Taxes and donations", "Other", "landmark", EXPENSE, ["GOVERNMENT_AND_NON_PROFIT"]),
     ("Fees", "Other", "receipt", EXPENSE, ["BANK_FEES"]),
     ("Loan payment", "Other", "hand-coins", EXPENSE, ["LOAN_PAYMENTS"]),
-    ("Transfer", "Transfers", "arrow-left-right", TRANSFER, ["TRANSFER_IN", "TRANSFER_OUT"]),
+    (
+        "Transfer",
+        "Transfers",
+        "arrow-left-right",
+        TRANSFER,
+        # Borrowed money arriving in an account is not income.
+        ["TRANSFER_IN", "TRANSFER_OUT", "LOAN_DISBURSEMENTS"],
+    ),
     (
         "Credit card payment",
         "Transfers",

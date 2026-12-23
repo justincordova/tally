@@ -11,7 +11,9 @@ from tally.config import get_settings
 
 @lru_cache
 def get_engine() -> Engine:
-    return create_engine(get_settings().database_url.get_secret_value(), pool_pre_ping=True)
+    url = get_settings().database_url.get_secret_value()
+    # Errors would otherwise quote query values, which can be private, in the logs.
+    return create_engine(url, pool_pre_ping=True, hide_parameters=True)
 
 
 @lru_cache

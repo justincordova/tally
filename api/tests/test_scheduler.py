@@ -27,7 +27,8 @@ def past_run(status: RunStatus, age: timedelta, item_id: int | None = None) -> S
         (RunStatus.SUCCEEDED, timedelta(hours=24), True),
         (RunStatus.FAILED, timedelta(minutes=59), False),
         (RunStatus.FAILED, timedelta(minutes=60), True),
-        (RunStatus.RUNNING, timedelta(days=2), False),
+        (RunStatus.RUNNING, timedelta(minutes=119), False),
+        (RunStatus.RUNNING, timedelta(hours=2), True),
     ],
 )
 def test_work_is_daily_and_failures_wait_an_hour(
@@ -125,3 +126,13 @@ def test_scheduler_checks_at_startup() -> None:
         assert job.trigger.interval == timedelta(minutes=15)
     finally:
         scheduler.shutdown()
+
+
+def test_new_run_closes_an_abandoned_one_of_the_same_kind(db: Session) -> None:
+    first, second = make_item(db, "first"), make_item(db, "second")
+    abandoned = runs.start_run(db, RunKind.PLAID, first.id)
+    other = runs.start_run(db, RunKind.PLAID, second.id)
+    current = runs.start_run(db, RunKind.PLAID, first.id)
+    db.expire_all()
+    assert abandoned.status == RunStatus.FAILED
+    assert other.status == current.status == RunStatus.RUNNING

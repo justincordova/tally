@@ -21,6 +21,8 @@ class LoginLimiter:
     def __init__(self) -> None:
         self._failures: deque[float] = deque()
         self._lock = threading.Lock()
+        # Held for a whole attempt, so parallel guesses cannot all pass the check at once.
+        self.one_attempt = threading.Lock()
 
     def allowed(self) -> bool:
         with self._lock:

@@ -28,6 +28,7 @@ from tally.services.categorize import categorize
 from tally.services.locks import sync_lock
 
 MAX_FILE_BYTES = 5 * 1024 * 1024
+MAX_COLUMNS = 200
 MAX_ROWS = 10_000
 DELIMITERS = (",", ";", "\t", "|")
 DUPLICATE_WINDOW = timedelta(days=3)
@@ -242,6 +243,8 @@ def read_rows(text: str, delimiter: str) -> Iterator[tuple[int, list[str]]]:
 
 def header_names(row: Sequence[str]) -> list[str]:
     """Give every column a unique name, because mappings refer to columns by name."""
+    if len(row) > MAX_COLUMNS:
+        raise TallyError(f"The file has more than {MAX_COLUMNS} columns. Check that it is a CSV.")
     names: list[str] = []
     for position, cell in enumerate(row, start=1):
         base = name = cell or f"Column {position}"

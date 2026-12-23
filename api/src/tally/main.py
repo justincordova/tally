@@ -1,4 +1,5 @@
 import logging
+import traceback
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from functools import partial
@@ -6,6 +7,7 @@ from functools import partial
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
+from sqlalchemy.exc import DataError, SQLAlchemyError
 
 from tally.config import get_settings
 from tally.db import DbSession, get_session_factory
@@ -31,11 +33,21 @@ from tally.services.scheduler import Job, plaid_jobs, recurring_job, start_sched
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 # httpx logs every request URL at INFO; keep provider traffic out of the logs.
 logging.getLogger("httpx").setLevel(logging.WARNING)
+logger = logging.getLogger(__name__)
 
 
 def show_error(_: Request, error: Exception) -> JSONResponse:
     status = error.status_code if isinstance(error, TallyError) else 500
     return JSONResponse({"detail": str(error)}, status_code=status)
+
+
+def show_database_error(_: Request, error: Exception) -> JSONResponse:
+    """Postgres messages can quote saved values, so only the type and code location are logged."""
+    if isinstance(error, DataError):
+        return JSONResponse({"detail": "One of those values can't be saved."}, status_code=400)
+    location = "".join(traceback.format_tb(error.__traceback__))
+    logger.error("Database error: %s\n%s", type(error).__name__, location)
+    return JSONResponse({"detail": "Tally had a database problem. Try again."}, status_code=500)
 
 
 @asynccontextmanager
@@ -58,11 +70,12 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(
-        title="Tally", lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json"
-    )
+    # The interactive docs are for development, so they are on only where the data is generated.
+    schema = "/api/openapi.json" if get_settings().is_demo else None
+    app = FastAPI(title="Tally", lifespan=lifespan, docs_url="/api/docs", openapi_url=schema)
     app.state.login_limiter = LoginLimiter()
     app.add_exception_handler(TallyError, show_error)
+    app.add_exception_handler(SQLAlchemyError, show_database_error)
     app.include_router(auth.router, prefix="/api")
     for module in (
         accounts,

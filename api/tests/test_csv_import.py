@@ -422,3 +422,8 @@ def test_only_csv_accounts_accept_files(client: TestClient, db: Session) -> None
         assert send(client, step, account.id, data, mapping).status_code == 400
         assert send(client, step, 999, data, mapping).status_code == 404
     assert count(db) == 0
+
+
+def test_too_many_columns_are_rejected() -> None:
+    with pytest.raises(TallyError, match="columns"):
+        csv_import.header_names([""] * (csv_import.MAX_COLUMNS + 1))

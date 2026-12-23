@@ -12,9 +12,14 @@ from tally.models.enums import ItemStatus, RunKind, RunStatus
 
 RUN_EVERY = timedelta(days=1)
 RETRY_AFTER = timedelta(hours=1)
+# A run still open after this long lost its database connection before it could record a failure.
+ABANDONED_AFTER = timedelta(hours=2)
+UNFINISHED = "Tally stopped before this finished."
 
 
 def start_run(db: Session, kind: RunKind, plaid_item_id: int | None = None) -> SyncRun:
+    """Open a new run and close any abandoned one like it."""
+    fail_unfinished_runs(db, kind, plaid_item_id)
     run = SyncRun(
         kind=kind, plaid_item_id=plaid_item_id, status=RunStatus.RUNNING, started_at=utc_now()
     )
@@ -26,6 +31,7 @@ def start_run(db: Session, kind: RunKind, plaid_item_id: int | None = None) -> S
 def finish_run(run: SyncRun, added: int = 0, modified: int = 0, removed: int = 0) -> None:
     run.status = RunStatus.SUCCEEDED
     run.finished_at = utc_now()
+    run.error = None
     run.added, run.modified, run.removed = added, modified, removed
 
 
@@ -36,17 +42,16 @@ def fail_run(run: SyncRun, error: str) -> None:
     run.error = error
 
 
-def fail_unfinished_runs(db: Session) -> None:
-    """Close runs that a crash left open. Call at startup, before any new run begins."""
-    db.execute(
-        update(SyncRun)
-        .where(SyncRun.status == RunStatus.RUNNING)
-        .values(
-            status=RunStatus.FAILED,
-            finished_at=utc_now(),
-            error="Tally stopped before this finished.",
+def fail_unfinished_runs(
+    db: Session, kind: RunKind | None = None, plaid_item_id: int | None = None
+) -> None:
+    """Close runs that never finished: all of them at startup, or one kind before a new run."""
+    query = update(SyncRun).where(SyncRun.status == RunStatus.RUNNING)
+    if kind is not None:
+        query = query.where(
+            SyncRun.kind == kind, SyncRun.plaid_item_id.is_not_distinct_from(plaid_item_id)
         )
-    )
+    db.execute(query.values(status=RunStatus.FAILED, finished_at=utc_now(), error=UNFINISHED))
 
 
 def latest_run(db: Session, kind: RunKind, plaid_item_id: int | None = None) -> SyncRun | None:
@@ -70,7 +75,7 @@ def is_due(latest: SyncRun | None, now: datetime) -> bool:
         case RunStatus.FAILED:
             return now - latest.started_at >= RETRY_AFTER
         case _:
-            return False
+            return now - latest.started_at >= ABANDONED_AFTER
 
 
 def due_item_ids(db: Session, now: datetime) -> list[int]:

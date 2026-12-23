@@ -77,7 +77,7 @@ class SplitsRequest(BaseModel):
 
 
 class ReviewRequest(BaseModel):
-    ids: list[int] = Field(min_length=1, max_length=500)
+    ids: list[int] = Field(min_length=1, max_length=5000)
 
 
 class ReviewResult(BaseModel):
@@ -158,11 +158,14 @@ def update_transaction(
 
 
 @router.put("/{transaction_id}/splits")
-def replace_splits(transaction_id: int, body: SplitsRequest, db: DbSession) -> TransactionOut:
+def replace_splits(
+    transaction_id: int, body: SplitsRequest, db: DbSession, settings: AppSettings
+) -> TransactionOut:
     splits = [
         TransactionSplit(category_id=split.category_id, amount=split.amount, note=split.note)
         for split in body.splits
     ]
     transaction = transactions.replace_splits(db, transaction_id, splits)
     db.commit()
+    refresh_unless_syncing(db, today(settings))
     return to_out(transaction, categories_by_id(db))

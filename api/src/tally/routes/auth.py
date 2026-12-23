@@ -8,7 +8,7 @@ from tally.clock import today
 from tally.config import AppMode, Settings
 from tally.db import DbSession
 from tally.models import UserSession
-from tally.routes.deps import SESSION_COOKIE, AppSettings, CurrentSession
+from tally.routes.deps import AppSettings, CurrentSession, cookie_name
 from tally.services import auth
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -50,17 +50,18 @@ def log_in(
     settings: AppSettings,
     limiter: Annotated[auth.LoginLimiter, Depends(get_limiter)],
 ) -> SessionInfo:
-    if not limiter.allowed():
-        raise HTTPException(429, "Too many failed logins. Wait five minutes and try again.")
-    result = auth.log_in(db, body.email, body.password, settings.session_days)
-    if result is None:
-        limiter.record_failure()
-        raise HTTPException(401, "That email and password don't match.")
-    limiter.reset()
+    with limiter.one_attempt:
+        if not limiter.allowed():
+            raise HTTPException(429, "Too many failed logins. Wait five minutes and try again.")
+        result = auth.log_in(db, body.email, body.password, settings.session_days)
+        if result is None:
+            limiter.record_failure()
+            raise HTTPException(401, "That email and password don't match.")
+        limiter.reset()
     token, session = result
     db.commit()
     response.set_cookie(
-        SESSION_COOKIE,
+        cookie_name(settings),
         token,
         max_age=settings.session_days * 86400,
         httponly=True,
@@ -71,10 +72,12 @@ def log_in(
 
 
 @router.post("/logout", status_code=204)
-def log_out(response: Response, db: DbSession, session: CurrentSession) -> None:
+def log_out(
+    response: Response, db: DbSession, session: CurrentSession, settings: AppSettings
+) -> None:
     db.delete(session)
     db.commit()
-    response.delete_cookie(SESSION_COOKIE, httponly=True, secure=True, samesite="strict")
+    response.delete_cookie(cookie_name(settings), httponly=True, secure=True, samesite="strict")
 
 
 @router.get("/session")

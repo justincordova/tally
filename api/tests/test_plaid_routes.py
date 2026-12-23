@@ -15,6 +15,7 @@ from tally.config import AppMode, Settings, get_settings
 from tally.models import PlaidItem
 from tally.models.enums import ItemStatus
 from tally.plaid.client import LOGIN_REQUIRED, PlaidError, get_client
+from tally.routes.deps import cookie_name
 from tally.security import decrypt
 from tally.services.locks import sync_lock
 
@@ -30,6 +31,8 @@ def use_settings(client: TestClient, settings: Settings) -> None:
     app = client.app
     assert isinstance(app, FastAPI)
     app.dependency_overrides[get_settings] = lambda: settings
+    # Each mode has its own cookie, so carry the login over.
+    client.cookies.set(cookie_name(settings), client.cookies[cookie_name(get_settings())])
 
 
 @pytest.fixture

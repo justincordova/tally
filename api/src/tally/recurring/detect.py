@@ -41,6 +41,9 @@ PRICE_TOLERANCE_RATE = Decimal("0.02")
 PRICE_TOLERANCE_MIN = Decimal("0.25")
 MIN_CHARGES_BEFORE_CHANGE = 2
 
+# A bill may move to an earlier day now and then. More short gaps than this mean shopping.
+MAX_SHORT_GAPS = 1
+
 # Utility bills vary, so they need more charges and tighter timing to count.
 VARIABLE_CADENCE = Cadence.MONTHLY
 VARIABLE_MIN_CHARGES = 5
@@ -97,7 +100,7 @@ def find_matches(charges: list[Charge]) -> list[Match]:
 
 def match_cadence(charges: list[Charge], rule: CadenceRule, min_charges: int) -> Match | None:
     """Return the newest stretch of charges that fits this cadence."""
-    for run in reversed(split_into_runs(charges, rule)):
+    for run in reversed(split_into_runs(drop_repeats(charges), rule)):
         if len(run) >= min_charges:
             match = match_steady_price(run, rule) or match_variable_bill(run, rule)
             if match:
@@ -105,17 +108,31 @@ def match_cadence(charges: list[Charge], rule: CadenceRule, min_charges: int) ->
     return None
 
 
+def drop_repeats(charges: list[Charge]) -> list[Charge]:
+    """Leave out a charge for the same amount within a day of the last one: a double charge."""
+    kept = charges[:1]
+    for charge in charges[1:]:
+        if charge.amount != kept[-1].amount or (charge.date - kept[-1].date).days > 1:
+            kept.append(charge)
+    return kept
+
+
 def split_into_runs(charges: list[Charge], rule: CadenceRule) -> list[list[Charge]]:
     """Split sorted charges wherever the cadence pauses. Each run may miss one charge.
 
-    One gap that is too short rules the cadence out. That is what rejects frequent shopping.
+    Repeated short gaps rule the cadence out. That is what rejects frequent shopping. Yearly
+    charges need only two dates, so for them a single short gap is enough.
     """
     runs = [[charges[0]]]
     missed_one = False
+    short_gaps = 0
+    allowed = 0 if rule.cadence is Cadence.YEARLY else MAX_SHORT_GAPS
     for previous, charge in pairwise(charges):
         gap = (charge.date - previous.date).days
         if gap < rule.days - rule.tolerance:
-            return []
+            short_gaps += 1
+            if short_gaps > allowed:
+                return []
         on_time = timing_error(gap, rule) <= rule.tolerance
         skipped = not on_time and abs(gap - 2 * rule.days) <= rule.tolerance
         if on_time or (skipped and not missed_one):

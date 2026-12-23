@@ -389,3 +389,37 @@ def test_tokens_never_reach_logs_or_runs(
     assert TOKEN not in caplog.text + run.error
     stored = db.scalars(select(PlaidItem.encrypted_access_token)).one()
     assert TOKEN not in stored
+
+
+def test_borrowed_money_is_not_income(db: Session, plaid: FakePlaid) -> None:
+    transfer = seed_categories(db)["Transfer"]
+    make_item(db)
+    loan = bank_transaction("t1", "10000", category="LOAN_DISBURSEMENTS_PERSONAL")
+    plaid.add_page(None, "c1", added=[loan])
+    run_sync(db, plaid)
+    assert find(db, "t1").plaid_category_id == transfer.id
+
+
+def test_pending_row_returns_when_its_posted_version_is_withdrawn(
+    db: Session, plaid: FakePlaid
+) -> None:
+    make_item(db)
+    pending = bank_transaction("p1", pending=True)
+    plaid.add_page(None, "c1", added=[pending, bank_transaction("t1", pending_id="p1")])
+    plaid.add_page("c1", "c2", removed=["t1"], added=[pending])
+    run_sync(db, plaid)
+    run_sync(db, plaid)
+    assert find(db, "t1").removed_at is not None
+    assert find(db, "p1").removed_at is None
+
+
+def test_another_failure_does_not_hide_that_a_login_is_needed(
+    db: Session, plaid: FakePlaid
+) -> None:
+    item = make_item(db)
+    plaid.errors["access-secret-1", None] = [PlaidError(LOGIN_REQUIRED), PlaidError("OFFLINE")]
+    run_sync(db, plaid)
+    run_sync(db, plaid)
+    assert item.status == ItemStatus.LOGIN_REQUIRED
+    run_sync(db, plaid)
+    assert item.status == ItemStatus.ACTIVE

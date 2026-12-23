@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict
 from tally.clock import month_start, today
 from tally.db import DbSession
 from tally.models.enums import CategoryKind
+from tally.recurring.service import refresh_recurring, refresh_unless_syncing
 from tally.routes.deps import AppSettings
 from tally.schemas import Name
 from tally.services import category_admin
@@ -55,12 +56,17 @@ def update_category(
 ) -> CategoryOut:
     category = category_admin.update_category(db, category_id, body, today(settings))
     db.commit()
+    if "kind" in body.model_fields_set:
+        refresh_unless_syncing(db, today(settings))
     return CategoryOut.model_validate(category)
 
 
 @router.delete("/{category_id}", status_code=204)
-def delete_category(category_id: int, db: DbSession, replacement_id: int | None = None) -> None:
+def delete_category(
+    category_id: int, db: DbSession, settings: AppSettings, replacement_id: int | None = None
+) -> None:
     # A running sync may still be assigning this category to new transactions.
     with sync_lock():
         category_admin.delete_category(db, category_id, replacement_id)
+        refresh_recurring(db, today(settings))
         db.commit()

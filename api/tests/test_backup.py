@@ -157,7 +157,7 @@ def test_failed_restore_leaves_the_database_empty(
     assert settings.backup_encryption_key is not None
     cipher = Fernet(settings.backup_encryption_key.get_secret_value())
     path = settings.backup_dir.parent / "cut.dump.enc"
-    path.write_bytes(cipher.encrypt(dump[: len(dump) * 3 // 4]))
+    path.write_bytes(cipher.encrypt(backup.label(settings) + dump[: len(dump) * 3 // 4]))
     run_sql("DROP DATABASE tally_sandbox", "CREATE DATABASE tally_sandbox")
     with pytest.raises(TallyError):
         backup.restore_backup(path, settings)
@@ -285,3 +285,17 @@ def test_restore_rejects_a_damaged_file_or_wrong_key(settings: Settings, tmp_pat
         backup.restore_backup(path, settings)
     with pytest.raises(TallyError, match="no file"):
         backup.restore_backup(tmp_path / "missing", settings)
+
+
+def test_restore_rejects_a_backup_from_another_mode(settings: Settings, tmp_path: Path) -> None:
+    assert settings.backup_encryption_key is not None
+    cipher = Fernet(settings.backup_encryption_key.get_secret_value())
+    path = tmp_path / "x.dump.enc"
+    path.write_bytes(cipher.encrypt(b"tally_production\n" + DUMP))
+    with pytest.raises(TallyError, match="not from sandbox"):
+        backup.restore_backup(path, settings)
+    demo = get_settings().model_copy(
+        update={"backup_encryption_key": settings.backup_encryption_key}
+    )
+    with pytest.raises(TallyError, match="demo mode"):
+        backup.restore_backup(path, demo)

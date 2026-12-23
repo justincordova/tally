@@ -182,3 +182,20 @@ def test_advance_clamps_to_short_months() -> None:
 def test_due_dates_this_month(next_date: date, cadence: Cadence, expected_days: list[int]) -> None:
     found = due_dates(next_date, cadence, TODAY, date(2026, 12, 31))
     assert [day.day for day in found] == expected_days
+
+
+def test_double_charge_does_not_hide_a_subscription() -> None:
+    rows = monthly("Gym", *["-30"] * 6)
+    repeat = charges("Gym", (date(2026, 10, 13), "-30"), first_id=99)
+    series = only(detect_recurring([*rows, *repeat], date(2026, 12, 20)))
+    assert series.next_date == date(2027, 1, 12)
+    assert 99 not in series.charge_ids
+
+
+def test_bill_that_moves_to_an_earlier_day_is_found_again() -> None:
+    before = charges("Power", *((date(2026, month, 25), "-80") for month in range(1, 8)))
+    after = charges(
+        "Power", *((date(2026, month, 8), "-80") for month in range(8, 13)), first_id=50
+    )
+    series = only(detect_recurring([*before, *after], date(2026, 12, 20)))
+    assert series.next_date == date(2027, 1, 8)

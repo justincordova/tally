@@ -1,3 +1,6 @@
+import logging
+from concurrent.futures import ThreadPoolExecutor
+
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr, ValidationError
@@ -6,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from tally.config import AppMode, Settings
 from tally.models import UserSession
+from tally.routes.deps import cookie_name
 from tally.services.auth import MAX_FAILURES, save_user
 
 
@@ -38,9 +42,9 @@ def test_change_without_csrf_token_is_rejected(client: TestClient) -> None:
 
 
 def test_logout_revokes_the_session(client: TestClient) -> None:
-    token = client.cookies["tally_session"]
+    token = client.cookies["tally_demo_session"]
     assert client.post("/api/auth/logout").status_code == 204
-    client.cookies.set("tally_session", token)
+    client.cookies.set("tally_demo_session", token)
     assert client.get("/api/auth/session").status_code == 401
 
 
@@ -56,3 +60,33 @@ def test_mode_must_match_database() -> None:
             app_mode=AppMode.SANDBOX,
             database_url=SecretStr("postgresql+psycopg://u:p@localhost/tally_production"),
         )
+
+
+def test_parallel_guesses_cannot_pass_the_limit(client: TestClient) -> None:
+    guess = {"email": "test@example.com", "password": "wrong"}
+    with ThreadPoolExecutor(12) as pool:
+        statuses = list(
+            pool.map(lambda _: client.post("/api/auth/login", json=guess).status_code, range(12))
+        )
+    assert statuses.count(401) == MAX_FAILURES
+
+
+def test_production_refuses_to_start_without_its_volume() -> None:
+    url = SecretStr("postgresql+psycopg://u:p@localhost/tally_production")
+    with pytest.raises(ValidationError, match=r"compose\.production\.yml"):
+        Settings(app_mode=AppMode.PRODUCTION, database_url=url)
+    assert Settings(app_mode=AppMode.PRODUCTION, database_url=url, production_volume=True)
+
+
+def test_database_errors_do_not_log_values(
+    anonymous: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    body = {"email": "private\x00@example.com", "password": "x"}
+    with caplog.at_level(logging.DEBUG):
+        assert anonymous.post("/api/auth/login", json=body).status_code == 400
+    assert "private" not in caplog.text
+
+
+def test_modes_use_different_cookies() -> None:
+    demo = Settings()
+    assert cookie_name(demo) != cookie_name(demo.model_copy(update={"app_mode": AppMode.SANDBOX}))

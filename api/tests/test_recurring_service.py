@@ -118,3 +118,41 @@ def test_list_and_dismiss(client: TestClient, db: Session) -> None:
     assert client.get("/api/recurring").json()[0]["dismissed"] is True
     assert client.patch("/api/recurring/999", json={"dismissed": True}).status_code == 404
     assert client.patch(f"/api/recurring/{row['id']}", json={}).status_code == 422
+
+
+def test_dismissal_survives_older_history_with_another_spelling(db: Session) -> None:
+    account = make_account(db)
+    add_monthly(db, account, "Planet Fitness")
+    refresh_recurring(db, TODAY)
+    all_series(db)[0].dismissed = True
+    make_transaction(db, account, "-30", date(2026, 6, 5), merchant="Planet Fitnes")
+    refresh_recurring(db, TODAY)
+    [series] = all_series(db)
+    assert series.dismissed
+    assert (series.merchant_key, series.status) == ("planet fitnes", SeriesStatus.ACTIVE)
+
+
+def test_category_changes_update_recurring_charges(client: TestClient, db: Session) -> None:
+    transfer = seed_categories(db)["Transfer"]
+    shopping = seed_categories(db)["Shopping"]
+    rows = add_monthly(db, make_account(db), "Broker")
+    refresh_recurring(db, TODAY)
+    db.commit()
+
+    def status() -> str:
+        [series] = client.get("/api/recurring").json()
+        return str(series["status"])
+
+    rule = {"field": "merchant", "match": "equals", "value": "Broker", "category_id": transfer.id}
+    created = client.post("/api/rules", json=rule).json()
+    assert status() == "ended"
+    client.patch(f"/api/rules/{created['id']}", json={"category_id": shopping.id})
+    assert status() == "active"
+    client.patch(f"/api/categories/{shopping.id}", json={"kind": "transfer"})
+    assert status() == "ended"
+    client.delete(f"/api/rules/{created['id']}")
+    assert status() == "active"
+    for row in rows:
+        halves = [{"category_id": transfer.id, "amount": "-15"}] * 2
+        client.put(f"/api/transactions/{row.id}/splits", json={"splits": halves})
+    assert status() == "ended"

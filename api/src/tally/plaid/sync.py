@@ -161,7 +161,8 @@ def hide_replaced(db: Session, transactions: Mapping[str, Transaction]) -> None:
     pending_ids = [key for key, transaction in transactions.items() if transaction.pending]
     replaced = db.scalars(
         select(Transaction.pending_transaction_id).where(
-            Transaction.pending_transaction_id.in_(pending_ids)
+            Transaction.pending_transaction_id.in_(pending_ids),
+            Transaction.removed_at.is_(None),
         )
     )
     for pending_id in replaced:
@@ -251,7 +252,11 @@ def sync_item(client: PlaidClient, settings: Settings, item_id: int) -> SyncRun:
         except Exception as error:
             db.rollback()
             needs_login = isinstance(error, PlaidError) and error.code == LOGIN_REQUIRED
-            item.status = ItemStatus.LOGIN_REQUIRED if needs_login else ItemStatus.ERROR
+            # Another failure does not mean the login was repaired.
+            if needs_login:
+                item.status = ItemStatus.LOGIN_REQUIRED
+            elif item.status != ItemStatus.LOGIN_REQUIRED:
+                item.status = ItemStatus.ERROR
             runs.fail_run(run, describe_failure(error, item_id))
             db.commit()
             # The rollback cleared the run's values, and callers read them after this session.
