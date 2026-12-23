@@ -84,6 +84,7 @@ tally/
 │   ├── migrations/
 │   └── tests/
 ├── web/src/                   # pages, components, api, lib
+├── scripts/                   # checks, API types, Pages build
 ├── docs/SPEC.md
 ├── .github/workflows/         # checks and Pages deploy
 ├── compose.yml
@@ -191,8 +192,8 @@ The displayed category is the first one present: user, rule, Plaid, then uncateg
 
 ### Environments
 
-- `APP_MODE` is `demo`, `sandbox`, or `production`. Each has its own database, named `tally_<mode>`, and Tally refuses to start if they do not match.
-- The production database uses an external Docker volume, so `docker compose down -v` does not delete it. The volume is created once by hand, because Compose does not create external volumes.
+- `APP_MODE` is `demo`, `sandbox`, or `production`. Each has its own database, named `tally_<mode>`, and Tally refuses to start if they do not match. Each also has its own session cookie.
+- The production database uses an external Docker volume, so `docker compose down -v` does not delete it. The volume is created once by hand, because Compose does not create external volumes. `compose.production.yml` sets this up, and production refuses to start without it.
 - The Plaid environment is derived from `APP_MODE` and cannot be set separately.
 - Demo mode never loads the Plaid client. Its data uses a fixed seed and date, and that date is "today" for all financial logic. Session expiry uses the real clock.
 - Demo mode needs no `.env`. Startup loads the data and creates a demo user whose login is shown in the README. This happens in demo mode only.
@@ -353,9 +354,8 @@ Before every commit, Ruff, mypy, pytest, the frontend lint and typecheck, fronte
 
 ## Open Questions
 
-None block milestone 1.
-
-- The developer needs a free Plaid account for Sandbox keys before milestone 3. A Production Trial plan is a separate, later decision.
+- The Plaid client has only been tested against a fake and recorded responses. It needs one run with Sandbox keys, which require a free Plaid account.
+- A Production Trial plan is a separate, later decision.
 
 ## References
 

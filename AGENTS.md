@@ -12,6 +12,12 @@ Run from `api/`:
 
 Run from `web/`: `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm build`.
 
+Run from the root:
+
+- `scripts/check-api.sh` and `scripts/check-web.sh` run every check above
+- `scripts/generate-api-types.sh` after any API change; CI fails if the types are out of date
+- `scripts/build-pages.sh` builds the browse-only demo site
+
 All of these must pass before a commit. Use conventional commits with no AI attribution.
 
 ## Rules
