@@ -1,14 +1,17 @@
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Self
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from tally.clock import today
 from tally.config import AppMode, Settings
 from tally.db import DbSession
+from tally.errors import TallyError
 from tally.models import UserSession
 from tally.routes.deps import AppSettings, CurrentSession, cookie_name
+from tally.schemas import PatchModel
+from tally.security import hash_password, verify_password
 from tally.services import auth
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -19,8 +22,37 @@ class LoginRequest(BaseModel):
     password: str = Field(max_length=1024)
 
 
+Email = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, to_lower=True, max_length=254, pattern=r"^[^@\s\x00]+@[^@\s\x00]+$"
+    ),
+]
+DisplayName = Annotated[
+    str, StringConstraints(strip_whitespace=True, max_length=60, pattern=r"^[^\x00]*$")
+]
+
+
+class ProfileEdit(PatchModel):
+    name: DisplayName | None = None
+    email: Email | None = None
+    new_password: str | None = Field(default=None, min_length=8, max_length=1024)
+    current_password: str | None = Field(default=None, max_length=1024)
+
+    @property
+    def changes_login(self) -> bool:
+        return self.email is not None or self.new_password is not None
+
+    @model_validator(mode="after")
+    def require_password(self) -> Self:
+        if self.changes_login and not self.current_password:
+            raise ValueError("Enter your current password to change your email or password.")
+        return self
+
+
 class SessionInfo(BaseModel):
     email: str
+    name: str
     csrf_token: str
     mode: AppMode
     today: date
@@ -35,6 +67,7 @@ def get_limiter(request: Request) -> auth.LoginLimiter:
 def session_info(session: UserSession, settings: Settings) -> SessionInfo:
     return SessionInfo(
         email=session.user.email,
+        name=session.user.name,
         csrf_token=session.csrf_token,
         mode=settings.app_mode,
         today=today(settings),
@@ -83,3 +116,38 @@ def log_out(
 @router.get("/session")
 def read_session(session: CurrentSession, settings: AppSettings) -> SessionInfo:
     return session_info(session, settings)
+
+
+@router.patch("/profile")
+def edit_profile(
+    body: ProfileEdit,
+    db: DbSession,
+    session: CurrentSession,
+    settings: AppSettings,
+    limiter: Annotated[auth.LoginLimiter, Depends(get_limiter)],
+) -> SessionInfo:
+    """Change the display name, or the login after checking the current password."""
+    user = session.user
+    if body.changes_login:
+        with limiter.one_attempt:
+            if not limiter.allowed():
+                raise HTTPException(429, "Too many wrong passwords. Wait five minutes.")
+            if not verify_password(body.current_password or "", user.password_hash):
+                limiter.record_failure()
+                raise TallyError("Your current password isn't right.")
+            limiter.reset()
+    if body.name is not None:
+        user.name = body.name
+    if body.email is not None:
+        user.email = body.email
+    if body.new_password is not None:
+        user.password_hash = hash_password(body.new_password)
+        auth.end_other_sessions(db, session)
+    db.commit()
+    return session_info(session, settings)
+
+
+@router.post("/logout-others", status_code=204)
+def log_out_others(db: DbSession, session: CurrentSession) -> None:
+    auth.end_other_sessions(db, session)
+    db.commit()

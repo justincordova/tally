@@ -14,6 +14,7 @@ class User(Base):
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False, default=1)
     email: Mapped[str] = mapped_column(unique=True)
     password_hash: Mapped[str]
+    name: Mapped[str] = mapped_column(server_default="")
     created_at: Mapped[CreatedAt]
 
 

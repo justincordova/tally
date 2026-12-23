@@ -29,5 +29,5 @@ def prepare(db: Session, settings: Settings) -> None:
     now = today(settings)
     generate_demo(db, now)
     refresh_recurring(db, now)
-    save_user(db, DEMO_EMAIL, DEMO_PASSWORD)
+    save_user(db, DEMO_EMAIL, DEMO_PASSWORD).name = "Demo"
     logger.info("Loaded the demo data.")

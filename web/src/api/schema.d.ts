@@ -55,6 +55,43 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/auth/profile': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    /**
+     * Edit Profile
+     * @description Change the display name, or the login after checking the current password.
+     */
+    patch: operations['edit_profile_api_auth_profile_patch']
+    trace?: never
+  }
+  '/api/auth/logout-others': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Log Out Others */
+    post: operations['log_out_others_api_auth_logout_others_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/accounts': {
     parameters: {
       query?: never
@@ -1221,6 +1258,17 @@ export interface components {
        */
       date: string
     }
+    /** ProfileEdit */
+    ProfileEdit: {
+      /** Name */
+      name?: string | null
+      /** Email */
+      email?: string | null
+      /** New Password */
+      new_password?: string | null
+      /** Current Password */
+      current_password?: string | null
+    }
     /** ReviewCount */
     ReviewCount: {
       /** Count */
@@ -1393,6 +1441,8 @@ export interface components {
     SessionInfo: {
       /** Email */
       email: string
+      /** Name */
+      name: string
       /** Csrf Token */
       csrf_token: string
       mode: components['schemas']['AppMode']
@@ -1673,6 +1723,70 @@ export interface operations {
         content: {
           'application/json': components['schemas']['SessionInfo']
         }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  edit_profile_api_auth_profile_patch: {
+    parameters: {
+      query?: never
+      header?: {
+        'x-csrf-token'?: string | null
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ProfileEdit']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SessionInfo']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  log_out_others_api_auth_logout_others_post: {
+    parameters: {
+      query?: never
+      header?: {
+        'x-csrf-token'?: string | null
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
       }
       /** @description Validation Error */
       422: {

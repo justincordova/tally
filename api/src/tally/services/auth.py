@@ -71,6 +71,10 @@ def log_in(db: Session, email: str, password: str, days: int) -> tuple[str, User
     return token, session
 
 
+def end_other_sessions(db: Session, current: UserSession) -> None:
+    db.execute(delete(UserSession).where(UserSession.id != current.id))
+
+
 def find_session(db: Session, token: str) -> UserSession | None:
     return db.scalar(
         select(UserSession).where(

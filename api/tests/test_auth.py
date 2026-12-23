@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from tally.config import AppMode, Settings
+from tally.main import create_app
 from tally.models import UserSession
 from tally.routes.deps import cookie_name
 from tally.services.auth import MAX_FAILURES, save_user
@@ -90,3 +91,50 @@ def test_database_errors_do_not_log_values(
 def test_modes_use_different_cookies() -> None:
     demo = Settings()
     assert cookie_name(demo) != cookie_name(demo.model_copy(update={"app_mode": AppMode.SANDBOX}))
+
+
+def log_in_elsewhere(password: str = "correct horse battery") -> tuple[TestClient, int]:
+    other = TestClient(create_app(), base_url="https://testserver")
+    body = {"email": "test@example.com", "password": password}
+    return other, other.post("/api/auth/login", json=body).status_code
+
+
+def test_name_changes_without_a_password(client: TestClient) -> None:
+    assert client.patch("/api/auth/profile", json={"name": " Justin "}).json()["name"] == "Justin"
+    assert client.get("/api/auth/session").json()["name"] == "Justin"
+
+
+def test_login_changes_need_the_current_password(client: TestClient) -> None:
+    edit = {"email": "new@example.com", "new_password": "a better password"}
+    assert client.patch("/api/auth/profile", json=edit).status_code == 422
+    wrong = client.patch("/api/auth/profile", json=edit | {"current_password": "wrong"})
+    assert (wrong.status_code, wrong.json()["detail"]) == (
+        400,
+        "Your current password isn't right.",
+    )
+    assert client.get("/api/auth/session").json()["email"] == "test@example.com"
+
+
+def test_wrong_current_passwords_are_limited(client: TestClient) -> None:
+    edit = {"new_password": "a better password", "current_password": "wrong"}
+    codes = [
+        client.patch("/api/auth/profile", json=edit).status_code for _ in range(MAX_FAILURES + 1)
+    ]
+    assert codes == [400] * MAX_FAILURES + [429]
+
+
+def test_new_password_ends_other_sessions_but_not_this_one(client: TestClient) -> None:
+    other, _ = log_in_elsewhere()
+    edit = {"new_password": "a better password", "current_password": "correct horse battery"}
+    assert client.patch("/api/auth/profile", json=edit).status_code == 200
+    assert other.get("/api/auth/session").status_code == 401
+    assert client.get("/api/auth/session").status_code == 200
+    assert log_in_elsewhere()[1] == 401
+    assert log_in_elsewhere("a better password")[1] == 200
+
+
+def test_logging_out_other_devices_keeps_this_one(client: TestClient) -> None:
+    other, _ = log_in_elsewhere()
+    assert client.post("/api/auth/logout-others").status_code == 204
+    assert other.get("/api/auth/session").status_code == 401
+    assert client.get("/api/auth/session").status_code == 200
