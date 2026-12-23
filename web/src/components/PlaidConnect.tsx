@@ -167,7 +167,10 @@ function LinkWindow({ token, onSuccess, onExit }: LinkWindowProps) {
   }, [ready, open])
 
   useEffect(() => {
-    if (failed) onExit("Plaid's window couldn't load. Check your connection or ad blocker.")
+    if (failed)
+      onExit(
+        "Plaid's window couldn't load. Check your connection or ad blocker, then reload the page.",
+      )
     // onExit changes on every render, but only a new failure should be reported.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [failed])

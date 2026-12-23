@@ -1,8 +1,8 @@
-import { useEffect, useEffectEvent, useRef, useState, type ComponentProps } from 'react'
+import { useEffect, useEffectEvent, useId, useRef, useState, type ComponentProps } from 'react'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
 import { Search, SlidersHorizontal } from 'lucide-react'
-import { accountsQuery, categoriesQuery, transactionsQuery } from '@/api/queries'
+import { accountsQuery, categoriesQuery, recurringQuery, transactionsQuery } from '@/api/queries'
 import type { Transaction } from '@/api/types'
 import { PageHeader } from '@/components/PageHeader'
 import { Empty, QueryState } from '@/components/QueryState'
@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { formatLongDay } from '@/lib/dates'
 import { readActivitySearch, toApiFilters, type ActivitySearch } from '@/lib/filters'
+import { parseAmount } from '@/lib/money'
 
 const route = getRouteApi('/activity')
 
@@ -144,11 +145,13 @@ function Filters({ search, onChange }: FiltersProps) {
             onChange={(event) => onChange({ account: event.target.value })}
           >
             <option value="">All accounts</option>
-            {accounts.map(({ id, name }) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
+            {accounts
+              .filter(({ hidden }) => !hidden)
+              .map(({ id, name }) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
           </Select>
         </Field>
         <Field label="Category">
@@ -166,17 +169,19 @@ function Filters({ search, onChange }: FiltersProps) {
           </Select>
         </Field>
         <Field label="From">
-          <Input
+          <DelayedInput
             type="date"
             value={search.from ?? ''}
-            onChange={(event) => onChange({ from: event.target.value })}
+            isReady={isFullDate}
+            onCommit={(from) => onChange({ from })}
           />
         </Field>
         <Field label="To">
-          <Input
+          <DelayedInput
             type="date"
             value={search.to ?? ''}
-            onChange={(event) => onChange({ to: event.target.value })}
+            isReady={isFullDate}
+            onCommit={(to) => onChange({ to })}
           />
         </Field>
         <Field label="Direction">
@@ -205,6 +210,8 @@ function Filters({ search, onChange }: FiltersProps) {
             inputMode="decimal"
             placeholder="$0"
             value={search.min ?? ''}
+            isReady={isAmount}
+            problem="Enter an amount like 1,200.50."
             onCommit={(min) => onChange({ min })}
           />
         </Field>
@@ -213,9 +220,14 @@ function Filters({ search, onChange }: FiltersProps) {
             inputMode="decimal"
             placeholder="Any"
             value={search.max ?? ''}
+            isReady={isAmount}
+            problem="Enter an amount like 1,200.50."
             onCommit={(max) => onChange({ max })}
           />
         </Field>
+        {search.series !== undefined && (
+          <SeriesFilter value={search.series} onChange={(series) => onChange({ series })} />
+        )}
         {count > 0 && (
           <Button
             variant="ghost"
@@ -233,13 +245,44 @@ function Filters({ search, onChange }: FiltersProps) {
   )
 }
 
+function SeriesFilter({ value, onChange }: { value: number; onChange: (value: string) => void }) {
+  const { data: series = [] } = useQuery(recurringQuery)
+  return (
+    <Field label="Recurring charge">
+      <Select value={value} onChange={(event) => onChange(event.target.value)}>
+        <option value="">All transactions</option>
+        {series.map(({ id, merchant }) => (
+          <option key={id} value={id}>
+            {merchant}
+          </option>
+        ))}
+      </Select>
+    </Field>
+  )
+}
+
 interface DelayedInputProps extends Omit<ComponentProps<typeof Input>, 'onChange' | 'value'> {
   value: string
   onCommit: (value: string) => void
+  /** Text that isn't ready stays in the box and changes nothing. */
+  isReady?: (text: string) => boolean
+  /** Shown under the box while its text isn't ready. */
+  problem?: string
 }
 
+/** Typing a year passes through years such as 0002, which are valid but never wanted. */
+const isFullDate = (text: string) => text >= '1900'
+const isAmount = (text: string) => parseAmount(text) !== null
+
 /** Waits for a pause in typing, so each letter doesn't start a new search. */
-function DelayedInput({ value, onCommit, ...props }: DelayedInputProps) {
+function DelayedInput({
+  value,
+  onCommit,
+  isReady = () => true,
+  problem,
+  ...props
+}: DelayedInputProps) {
+  const problemId = useId()
   const [draft, setDraft] = useState(value)
   const [known, setKnown] = useState(value)
   const [focused, setFocused] = useState(false)
@@ -250,8 +293,12 @@ function DelayedInput({ value, onCommit, ...props }: DelayedInputProps) {
     if (!focused) setDraft(value)
   }
 
+  const text = draft.trim()
+  const ready = text === '' || isReady(text)
+  const showsProblem = !ready && problem !== undefined
+
   const commit = useEffectEvent(() => {
-    const text = draft.trim()
+    if (!ready) return
     if (text !== sent.current && text !== value) onCommit(text)
     sent.current = text
   })
@@ -262,20 +309,29 @@ function DelayedInput({ value, onCommit, ...props }: DelayedInputProps) {
   }, [draft])
 
   return (
-    <Input
-      {...props}
-      value={draft}
-      onChange={(event) => setDraft(event.target.value)}
-      onFocus={() => setFocused(true)}
-      onBlur={() => {
-        setFocused(false)
-        const text = draft.trim()
-        if (text === sent.current) setDraft(value)
-        else if (text !== value) {
-          sent.current = text
-          onCommit(text)
-        }
-      }}
-    />
+    <>
+      <Input
+        {...props}
+        value={draft}
+        aria-invalid={showsProblem || undefined}
+        aria-describedby={showsProblem ? problemId : undefined}
+        onChange={(event) => setDraft(event.target.value)}
+        onFocus={() => setFocused(true)}
+        onBlur={() => {
+          setFocused(false)
+          if (!ready) return
+          if (text === sent.current) setDraft(value)
+          else if (text !== value) {
+            sent.current = text
+            onCommit(text)
+          }
+        }}
+      />
+      {showsProblem && (
+        <span id={problemId} className="block text-over">
+          {problem}
+        </span>
+      )}
+    </>
   )
 }

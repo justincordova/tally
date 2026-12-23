@@ -30,6 +30,7 @@ export interface TransactionFilters {
   search?: string
   account_id?: number
   category_id?: number
+  recurring_series_id?: number
   uncategorized?: boolean
   date_from?: string
   date_to?: string
@@ -149,6 +150,7 @@ export function useSaveSplits() {
   })
 }
 
+/** The caller reloads the transaction lists, because the inbox needs to know when that is done. */
 export function useReviewTransactions() {
   const client = useQueryClient()
   return useMutation({
@@ -156,10 +158,7 @@ export function useReviewTransactions() {
       request<{ reviewed: number; remaining: number }>('POST', '/transactions/review', {
         body: { ids },
       }),
-    onSuccess: () => {
-      refreshTotals(client)
-      void client.invalidateQueries({ queryKey: ['transactions'] })
-    },
+    onSuccess: () => refreshTotals(client),
   })
 }
 

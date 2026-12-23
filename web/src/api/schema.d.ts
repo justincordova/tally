@@ -2648,6 +2648,7 @@ export interface operations {
         search?: string
         account_id?: number | null
         category_id?: number | null
+        recurring_series_id?: number | null
         uncategorized?: boolean
         date_from?: string | null
         date_to?: string | null

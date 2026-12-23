@@ -283,7 +283,11 @@ function ClosestBudgets({ data }: { data: Dashboard }) {
   return (
     <Section title="Budgets closest to their limit">
       {data.closest_budgets.length === 0 ? (
-        <p className="text-muted">No budgets for {formatMonth(data.month)}.</p>
+        <p className="text-muted">
+          {data.has_budgets
+            ? 'Nothing spent from your budgets yet.'
+            : `No budgets for ${formatMonth(data.month)}.`}
+        </p>
       ) : (
         <ul className="space-y-4">
           {data.closest_budgets.map((row) => (

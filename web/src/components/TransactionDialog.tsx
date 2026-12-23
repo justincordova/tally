@@ -126,6 +126,7 @@ function Details({
           <CategoryPicker
             label="Category"
             value={category?.id ?? null}
+            current={category}
             onChange={(category_id) => save({ category_id })}
           />
           <CategoryActions transaction={transaction} save={save} />

@@ -59,6 +59,7 @@ export function filterTransactions(rows: Transaction[], query: Query): Transacti
       text.includes(search) &&
       (!query.account_id || row.account_id === query.account_id) &&
       (!query.category_id || parts.some(({ category }) => category?.id === query.category_id)) &&
+      (!query.recurring_series_id || row.recurring_series_id === query.recurring_series_id) &&
       (!query.uncategorized || (!row.on_loan && parts.some(({ category }) => !category))) &&
       (!query.date_from || row.effective_date >= String(query.date_from)) &&
       (!query.date_to || row.effective_date <= String(query.date_to)) &&

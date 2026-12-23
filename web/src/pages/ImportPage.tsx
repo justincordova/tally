@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
 import { request } from '@/api/client'
@@ -101,10 +101,10 @@ function ImportSteps({ account }: { account: Account }) {
 
   if (result) {
     return (
-      <section role="status" className="space-y-4">
-        <h2 className="text-lg font-semibold">
+      <section className="space-y-4">
+        <StepHeading className="text-lg">
           {result.imported === 1 ? '1 transaction' : `${result.imported} transactions`} imported
-        </h2>
+        </StepHeading>
         <p className="text-muted">
           {result.duplicates} already in Tally, {result.skipped} skipped.
         </p>
@@ -157,6 +157,7 @@ function ImportSteps({ account }: { account: Account }) {
 
   return (
     <div className="max-w-prose space-y-4">
+      <StepHeading>Choose a file</StepHeading>
       <p>
         Download a CSV file from your bank and choose it here to add it to{' '}
         <span className="font-medium">{account.name}</span>. You'll check everything before it's
@@ -234,7 +235,7 @@ function MappingForm({ inspection, initial, busy, error, onBack, onSubmit }: Map
   return (
     <form onSubmit={submit} className="space-y-8">
       <section>
-        <h2 className="mb-1 font-semibold">Match the columns</h2>
+        <StepHeading className="mb-1">Match the columns</StepHeading>
         <p className="mb-4 text-sm text-muted">
           {inspection.row_count} rows found.{' '}
           {saved_mapping
@@ -333,11 +334,11 @@ function Preview({ preview, saving, error, onBack, onSave }: PreviewProps) {
   if (preview.error_count > 0) {
     return (
       <section className="space-y-4">
-        <h2 className="font-semibold">
+        <StepHeading>
           {preview.error_count === 1
             ? "1 row can't be read"
             : `${preview.error_count} rows can't be read`}
-        </h2>
+        </StepHeading>
         <p className="text-sm text-muted">
           Nothing was saved. This is often a wrong column or date format.
         </p>
@@ -356,10 +357,13 @@ function Preview({ preview, saving, error, onBack, onSave }: PreviewProps) {
 
   return (
     <div className="space-y-8">
-      <p>
-        {preview.new_count} new, {preview.duplicate_count} already in Tally,{' '}
-        {preview.possible_duplicate_count} to decide.
-      </p>
+      <div>
+        <StepHeading className="mb-1">Check the import</StepHeading>
+        <p>
+          {preview.new_count} new, {preview.duplicate_count} already in Tally,{' '}
+          {preview.possible_duplicate_count} to decide.
+        </p>
+      </div>
       {uncertain.length > 0 && (
         <section>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -485,5 +489,18 @@ function Table({ headers, children }: { headers: string[]; children: ReactNode }
         <tbody>{children}</tbody>
       </table>
     </div>
+  )
+}
+
+/** Takes focus when its step replaces another, so the keyboard and screen readers follow along. */
+function StepHeading({ className, children }: { className?: string; children: ReactNode }) {
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    if (document.activeElement === document.body) heading.current?.focus()
+  }, [])
+  return (
+    <h2 ref={heading} tabIndex={-1} className={cn('font-semibold outline-none', className)}>
+      {children}
+    </h2>
   )
 }

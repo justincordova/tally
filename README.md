@@ -86,7 +86,7 @@ cd api && uv run tally evaluate-recurring
 
 The steps below set up Plaid's Sandbox, which uses test banks. For CSV files alone, leave the Plaid values empty.
 
-1. Copy the settings: `cp .env.example .env`
+1. If the demo is running, stop it with `docker compose down`, because both use port 8080. Then copy the settings: `cp .env.example .env`
 2. Create the encryption keys, and put them in `.env`:
 
    ```sh
@@ -105,11 +105,13 @@ The steps below set up Plaid's Sandbox, which uses test banks. For CSV files alo
    docker compose exec api tally create-user you@example.com
    ```
 
+If port 8080 is still taken, the demo is running. Stop it with `docker compose -p tally-demo down`.
+
 In Plaid's Sandbox, log in to any bank with `user_good` and `pass_good`.
 
 ### Real accounts
 
-Finish the steps above first. Then change these lines in `.env`:
+Finish the steps above first, and stop Tally with `docker compose down`. Then change these lines in `.env`:
 
 ```sh
 APP_MODE=production

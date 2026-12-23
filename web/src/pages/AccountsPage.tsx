@@ -135,13 +135,17 @@ function AccountRow({ account, onEdit }: { account: Account; onEdit: () => void 
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
       <div className="min-w-0 flex-1 basis-48">
-        <Link
-          to="/activity"
-          search={{ account: account.id }}
-          className="block truncate font-medium underline-offset-2 hover:underline"
-        >
-          {account.name}
-        </Link>
+        {account.hidden ? (
+          <p className="truncate font-medium">{account.name}</p>
+        ) : (
+          <Link
+            to="/activity"
+            search={{ account: account.id }}
+            className="block truncate font-medium underline-offset-2 hover:underline"
+          >
+            {account.name}
+          </Link>
+        )}
         <p className="text-sm text-muted">{details.join(', ')}</p>
       </div>
       <p className="font-medium">
@@ -278,7 +282,7 @@ function EditAccount({ account, onClose }: { account: Account; onClose: () => vo
           <span>
             <span className="block font-medium">Hide from totals</span>
             <span className="text-muted">
-              Leaves this account out of budgets, cash flow, and net worth.
+              Hides its transactions and leaves it out of budgets, cash flow, and net worth.
             </span>
           </span>
           <Switch checked={hidden} onCheckedChange={setHidden} />

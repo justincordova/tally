@@ -175,7 +175,7 @@ function EditBudget({ row, month, isLatest, onClose }: EditBudgetProps) {
       open
       onClose={onClose}
       title={`${row.name} budget`}
-      description={`Changes apply from ${formatMonth(month)} on.`}
+      description={`Changes apply from ${formatMonth(month)} until the next month with its own amount.`}
     >
       <form onSubmit={submit} className="space-y-5">
         <Field label="Amount each month">

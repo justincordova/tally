@@ -27,7 +27,7 @@ it('changes a budget and shows the new amount left', async () => {
   const { api, user } = renderRoute('/budgets')
   await user.click(await screen.findByRole('button', { name: /^Groceries.*\$42\.00 left/ }))
   const dialog = within(await screen.findByRole('dialog', { name: 'Groceries budget' }))
-  expect(dialog.getByText('Changes apply from December 2026 on.')).toBeVisible()
+  expect(dialog.getByText(/^Changes apply from December 2026 until/)).toBeVisible()
   const amount = dialog.getByLabelText('Amount each month')
   expect(amount).toHaveValue('400.00')
 

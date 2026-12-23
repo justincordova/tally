@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent } from 'react'
-import { useInfiniteQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { Check } from 'lucide-react'
 import {
   transactionsQuery,
@@ -59,6 +59,7 @@ interface InboxProps {
 }
 
 function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
+  const client = useQueryClient()
   const update = useUpdateTransaction()
   const review = useReviewTransactions()
   const undoReview = useUndoReview()
@@ -69,6 +70,10 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
   const [picking, setPicking] = useState<number | null>(null)
   const [open, setOpen] = useState<Transaction | null>(null)
   const list = useRef<HTMLUListElement>(null)
+  const emptyInbox = useRef<HTMLDivElement>(null)
+  const undone = useRef(new WeakSet<Review>())
+  /** Reviewed rows that stay hidden only until the list reloads. */
+  const settled = useRef(new Set<number>())
 
   const rows = transactions.filter(({ id, reviewed }) => !reviewed && !done.has(id))
   const activeIndex = Math.max(
@@ -84,7 +89,9 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
 
   // Keeps the keyboard working when a row leaves or the details close, without taking focus from anything else.
   useEffect(() => {
-    if (document.activeElement === document.body) focusRow(currentId)
+    if (document.activeElement !== document.body) return
+    if (currentId === undefined) emptyInbox.current?.querySelector('button')?.focus()
+    else focusRow(currentId)
   }, [currentId, open, done])
 
   // Coming here from the menu leaves focus on its link, where the shortcuts wouldn't work.
@@ -97,14 +104,30 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
     setDone((before) => new Set([...before].filter((id) => !ids.includes(id))))
   }
 
-  async function undo({ ids, saved }: Review) {
+  async function undo(latest: Review) {
+    const { ids, saved } = latest
+    undone.current.add(latest)
     setLastReviewed(null)
     bringBack(ids)
     // The review has to reach the server first, or it would overwrite the undo.
     if (await saved) undoReview.mutate(ids)
   }
 
+  /** Stops hiding reviewed rows, so one that a sync sends back to the inbox is shown. */
+  async function reload(ids: number[]) {
+    for (const id of ids) settled.current.add(id)
+    const reloading = [...settled.current]
+    try {
+      await client.invalidateQueries({ queryKey: ['transactions'] }, { throwOnError: true })
+    } catch {
+      // The list still has the old rows, so keep hiding them. The page shows its own error.
+      return
+    }
+    bringBack(reloading.filter((id) => settled.current.delete(id)))
+  }
+
   async function markReviewed(ids: number[]) {
+    for (const id of ids) settled.current.delete(id)
     const last = rows.findIndex(({ id }) => id === ids.at(-1))
     setActiveId((rows[last + 1] ?? rows[last - 1])?.id ?? null)
     setDone((before) => new Set([...before, ...ids]))
@@ -120,11 +143,19 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
       bringBack(ids)
       return
     }
+    // Undoing reloads the list itself.
+    if (undone.current.has(latest)) return
+    void reload(ids)
     showNotice({
       message: ids.length === 1 ? 'Marked as reviewed.' : `Marked ${ids.length} as reviewed.`,
       tone: 'info',
       action: { label: 'Undo', run: () => void undo(latest) },
     })
+  }
+
+  function onEmptyKeyDown(event: KeyboardEvent<HTMLElement>) {
+    if (event.metaKey || event.ctrlKey || event.altKey) return
+    if (event.key.toLowerCase() === 'u' && lastReviewed) void undo(lastReviewed)
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
@@ -170,18 +201,20 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
   if (rows.length === 0) {
     return (
       <>
-        <Empty title={hasMore ? 'This batch is done' : "You're all caught up"}>
-          {hasMore ? (
-            <Button onClick={loadMore}>Show more</Button>
-          ) : (
-            <p>New transactions will wait here until you check them.</p>
-          )}
-          {lastReviewed && (
-            <Button variant="outline" onClick={() => void undo(lastReviewed)}>
-              Undo last review
-            </Button>
-          )}
-        </Empty>
+        <div ref={emptyInbox} onKeyDown={onEmptyKeyDown}>
+          <Empty title={hasMore ? 'This batch is done' : "You're all caught up"}>
+            {hasMore ? (
+              <Button onClick={loadMore}>Show more</Button>
+            ) : (
+              <p>New transactions will wait here until you check them.</p>
+            )}
+            {lastReviewed && (
+              <Button variant="outline" onClick={() => void undo(lastReviewed)}>
+                Undo last review
+              </Button>
+            )}
+          </Empty>
+        </div>
         {details}
       </>
     )
@@ -257,6 +290,7 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
                 quiet
                 label={`Category for ${nameOf(transaction)}`}
                 value={transaction.category?.id ?? null}
+                current={transaction.category}
                 open={picking === transaction.id}
                 onOpenChange={(next) => setPicking(next ? transaction.id : null)}
                 onChange={(category_id) => update.mutate({ id: transaction.id, category_id })}

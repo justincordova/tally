@@ -9,6 +9,7 @@ export interface ActivitySearch {
   q?: string
   account?: number
   category?: number | 'none'
+  series?: number
   from?: string
   to?: string
   /** Size limits without a direction apply to money out. */
@@ -31,6 +32,7 @@ export function readActivitySearch(search: Record<string, unknown>): ActivitySea
     q: search.q === undefined || search.q === '' ? undefined : String(search.q),
     account: id(search.account),
     category: search.category === 'none' ? 'none' : id(search.category),
+    series: id(search.series),
     from: isDay(search.from) ? search.from : undefined,
     to: isDay(search.to) ? search.to : undefined,
     direction:
@@ -51,6 +53,7 @@ export function toApiFilters(search: ActivitySearch): TransactionFilters {
     search: search.q,
     account_id: search.account,
     category_id: typeof search.category === 'number' ? search.category : undefined,
+    recurring_series_id: search.series,
     uncategorized: search.category === 'none' || undefined,
     date_from: search.from,
     date_to: search.to,

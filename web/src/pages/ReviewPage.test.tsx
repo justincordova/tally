@@ -229,3 +229,39 @@ it('waits for a review to be saved before undoing it', async () => {
   finish()
   await waitFor(() => expect(api.callsTo('PATCH /transactions/1')).toHaveLength(1))
 })
+
+it('undoes the last review by keyboard once the inbox is empty', async () => {
+  const { user } = await openInbox([coffee])
+  await user.keyboard('{Enter}')
+  expect(await screen.findByRole('button', { name: 'Undo last review' })).toHaveFocus()
+  await user.keyboard('u')
+  await waitFor(() => expect(names()).toEqual(['Blue Door Coffee']))
+})
+
+it('says nothing about a review that was undone before it was saved', async () => {
+  let answer = () => {}
+  const waiting = new Promise<void>((resolve) => (answer = resolve))
+  const { api, user } = await openInbox(undefined, {
+    'POST /transactions/review': async () => {
+      await waiting
+      return { reviewed: 1, remaining: 2 }
+    },
+  })
+  await user.keyboard('{Enter}u')
+  answer()
+  await waitFor(() => expect(api.callsTo('PATCH /transactions/1')).toHaveLength(1))
+  expect(screen.queryByText('Marked as reviewed.')).not.toBeInTheDocument()
+})
+
+it('shows a transaction again when a sync returns it to the inbox', async () => {
+  const { client, user } = await openInbox()
+  await user.keyboard('{Enter}')
+  await screen.findByText('Marked as reviewed.')
+  await waitFor(() => expect(client.isFetching()).toBe(0))
+  client.setQueriesData({ queryKey: ['transactions'] }, (data: unknown) =>
+    data
+      ? { pages: [{ items: [coffee, market, books], next_cursor: null }], pageParams: [null] }
+      : data,
+  )
+  await waitFor(() => expect(names()).toContain('Blue Door Coffee'))
+})

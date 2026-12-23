@@ -271,7 +271,9 @@ function RuleList({ rules, categories, onEdit }: RuleListProps) {
   const order = useOrderRules()
   const [deleting, setDeleting] = useState<Rule | null>(null)
 
+  // The buttons use aria-disabled, because a disabled button would lose keyboard focus.
   function move(index: number, step: number) {
+    if (order.isPending || !rules[index + step]) return
     const ids = rules.map(({ id }) => id)
     const [moved] = ids.splice(index, 1)
     if (moved === undefined) return
@@ -310,7 +312,7 @@ function RuleList({ rules, categories, onEdit }: RuleListProps) {
                 size="icon"
                 className="size-9"
                 aria-label={`Move up: ${text}`}
-                disabled={index === 0 || order.isPending}
+                aria-disabled={index === 0 || order.isPending}
                 onClick={() => move(index, -1)}
               >
                 <ArrowUp />
@@ -320,7 +322,7 @@ function RuleList({ rules, categories, onEdit }: RuleListProps) {
                 size="icon"
                 className="size-9"
                 aria-label={`Move down: ${text}`}
-                disabled={index === rules.length - 1 || order.isPending}
+                aria-disabled={index === rules.length - 1 || order.isPending}
                 onClick={() => move(index, 1)}
               >
                 <ArrowDown />

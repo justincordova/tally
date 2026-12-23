@@ -11,6 +11,8 @@ interface CategoryPickerProps {
   /** The accessible name, such as "Category for Blue Door Coffee". */
   label: string
   value: number | null
+  /** The value's name and icon, shown until the categories load. */
+  current?: Pick<Category, 'id' | 'name' | 'icon'> | null
   onChange: (id: number | null) => void
   /** Adds a first choice that clears the category, using this text. */
   clearLabel?: string
@@ -31,7 +33,7 @@ interface Option {
 
 /** Pick a category by typing part of its name. */
 export function CategoryPicker(props: CategoryPickerProps) {
-  const { label, value, onChange, clearLabel, kind, quiet, onCloseFocus } = props
+  const { label, value, onChange, current, clearLabel, kind, quiet, onCloseFocus } = props
   const { data: categories = [], isPending, error } = useQuery(categoriesQuery)
   const [ownOpen, setOwnOpen] = useState(false)
   const open = props.open ?? ownOpen
@@ -40,7 +42,9 @@ export function CategoryPicker(props: CategoryPickerProps) {
   const listId = useId()
   const list = useRef<HTMLUListElement>(null)
 
-  const selected = categories.find((category) => category.id === value)
+  const selected =
+    categories.find((category) => category.id === value) ??
+    (current?.id === value ? current : undefined)
   const term = search.trim().toLowerCase()
   const options: Option[] = [
     ...(clearLabel ? [{ id: null, name: clearLabel, group: '', icon: null }] : []),

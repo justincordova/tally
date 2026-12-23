@@ -84,7 +84,8 @@ function List({ rows }: { rows: Series[] }) {
             <div className="min-w-0">
               <Link
                 to="/activity"
-                search={{ q: row.merchant }}
+                // Charges that stopped may no longer be linked to their series.
+                search={row.status === 'active' ? { series: row.id } : { q: row.merchant }}
                 className="block truncate font-medium underline-offset-2 hover:underline"
               >
                 {row.merchant}
