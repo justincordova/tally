@@ -11,8 +11,8 @@ from sqlalchemy.orm import Session
 
 from tally.clock import utc_now
 from tally.db import get_engine
-from tally.models import Transaction, TransactionSplit
-from tally.models.enums import AccountType
+from tally.models import RecurringSeries, Transaction, TransactionSplit
+from tally.models.enums import AccountType, Cadence, SeriesStatus
 from tally.schemas import Money
 from tally.services.default_categories import seed_categories
 
@@ -304,3 +304,23 @@ def test_bulk_review_counts_only_visible_waiting_rows(client: TestClient, db: Se
 def test_impossible_page_cursor_is_a_clear_error(client: TestClient) -> None:
     response = client.get("/api/transactions", params={"cursor": f"2026-12-01_{10**30}"})
     assert response.status_code == 400
+
+
+def test_filter_by_recurring_series(client: TestClient, db: Session) -> None:
+    account = make_account(db)
+    series = RecurringSeries(
+        merchant_key="gym",
+        merchant="Gym",
+        cadence=Cadence.MONTHLY,
+        expected_amount=Decimal(-30),
+        last_date=date(2026, 12, 5),
+        next_date=date(2027, 1, 5),
+        confidence=1,
+        status=SeriesStatus.ACTIVE,
+    )
+    db.add(series)
+    db.flush()
+    linked = make_transaction(db, account, "-30", recurring_series_id=series.id)
+    make_transaction(db, account, "-30")
+    db.commit()
+    assert ids(client, recurring_series_id=series.id) == [linked.id]

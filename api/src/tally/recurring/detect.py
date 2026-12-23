@@ -77,10 +77,10 @@ def detect_recurring(charges: Sequence[Charge], today: date) -> list[DetectedSer
 
 def find_matches(charges: list[Charge]) -> list[Match]:
     """Try all of a merchant's charges together, then only those that share an exact price."""
-    for rule in RULES:
-        match = match_cadence(charges, rule, rule.min_charges)
-        if match:
-            return [match]
+    whole = [m for rule in RULES if (m := match_cadence(charges, rule, rule.min_charges))]
+    best = max(whole, key=last_charge_date, default=None)
+    if best and best.charges[-1] is charges[-1]:
+        return [best]
 
     by_price: dict[Decimal, list[Charge]] = defaultdict(list)
     for charge in charges:
@@ -95,7 +95,14 @@ def find_matches(charges: list[Charge]) -> list[Match]:
         if candidates:
             # Merchant and cadence identify a series, so keep only the most current one.
             matches.append(max(candidates, key=lambda m: (m.charges[-1].date, len(m.charges))))
-    return matches
+    if best is None:
+        return matches
+    # An old pattern must not hide one that is still running.
+    return [m for m in matches if last_charge_date(m) > last_charge_date(best)] or [best]
+
+
+def last_charge_date(match: Match) -> date:
+    return match.charges[-1].date
 
 
 def match_cadence(charges: list[Charge], rule: CadenceRule, min_charges: int) -> Match | None:
@@ -126,14 +133,20 @@ def split_into_runs(charges: list[Charge], rule: CadenceRule) -> list[list[Charg
     runs = [[charges[0]]]
     missed_one = False
     short_gaps = 0
+    was_early = False
     allowed = 0 if rule.cadence is Cadence.YEARLY else MAX_SHORT_GAPS
-    for previous, charge in pairwise(charges):
+    for index, (previous, charge) in enumerate(pairwise(charges), start=1):
         gap = (charge.date - previous.date).days
         if gap < rule.days - rule.tolerance:
             short_gaps += 1
             if short_gaps > allowed:
                 return []
-        on_time = timing_error(gap, rule) <= rule.tolerance
+            if is_paid_early(charges, index, rule):
+                runs[-1].append(charge)
+                was_early = True
+                continue
+        on_time = was_early or timing_error(gap, rule) <= rule.tolerance
+        was_early = False
         skipped = not on_time and abs(gap - 2 * rule.days) <= rule.tolerance
         if on_time or (skipped and not missed_one):
             runs[-1].append(charge)
@@ -142,6 +155,23 @@ def split_into_runs(charges: list[Charge], rule: CadenceRule) -> list[list[Charg
             runs.append([charge])
             missed_one = False
     return runs
+
+
+def is_paid_early(charges: list[Charge], index: int, rule: CadenceRule) -> bool:
+    """Whether this charge is the next period's payment, made ahead of time.
+
+    If later charges exist, the one after it must be back on the usual schedule. Otherwise the
+    billing day has moved.
+    """
+    previous, charge = charges[index - 1], charges[index]
+    if (charge.date - previous.date).days < rule.days / 2:
+        return False
+    if not same_price(charge.amount, previous.amount):
+        return False
+    if index + 1 == len(charges):
+        return True
+    two_periods = (charges[index + 1].date - previous.date).days
+    return abs(two_periods - 2 * rule.days) <= rule.tolerance
 
 
 def timing_error(gap: int, rule: CadenceRule) -> float:
@@ -233,6 +263,6 @@ def build_series(key: str, match: Match, today: date) -> DetectedSeries:
 def confidence(match: Match) -> float:
     """Score from 0 to 1: half for enough charges, 0.3 for timing, 0.2 for a steady price."""
     history = min(1.0, len(match.charges) / (2 * match.rule.min_charges))
-    timing = 1 - mean(timing_errors(match.charges, match.rule)) / match.rule.tolerance
+    timing = max(0.0, 1 - mean(timing_errors(match.charges, match.rule)) / match.rule.tolerance)
     price = 1.0 if match.steady else 0.5
     return round(0.5 * history + 0.3 * timing + 0.2 * price, 2)

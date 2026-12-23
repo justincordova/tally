@@ -1,16 +1,20 @@
 from datetime import date
 from decimal import Decimal
 
+import pytest
 from factories import make_account, make_transaction
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from tally.clock import utc_now
+from tally.clock import add_months, utc_now
+from tally.config import get_settings
 from tally.models import Account, RecurringSeries, Transaction, TransactionSplit
 from tally.models.enums import AccountType, SeriesStatus
 from tally.recurring.service import refresh_recurring
 from tally.services.default_categories import seed_categories
+from tally.services.locks import sync_lock
+from tally.services.scheduler import recurring_job
 
 TODAY = date(2026, 12, 23)
 
@@ -120,12 +124,15 @@ def test_list_and_dismiss(client: TestClient, db: Session) -> None:
     assert client.patch(f"/api/recurring/{row['id']}", json={}).status_code == 422
 
 
-def test_dismissal_survives_older_history_with_another_spelling(db: Session) -> None:
+@pytest.mark.parametrize("older", [1, 24])
+def test_dismissal_survives_older_history_with_another_spelling(db: Session, older: int) -> None:
     account = make_account(db)
     add_monthly(db, account, "Planet Fitness")
     refresh_recurring(db, TODAY)
     all_series(db)[0].dismissed = True
-    make_transaction(db, account, "-30", date(2026, 6, 5), merchant="Planet Fitnes")
+    for months in range(older):
+        day = add_months(date(2026, 6, 1), -months).replace(day=5)
+        make_transaction(db, account, "-30", day, merchant="Planet Fitnes")
     refresh_recurring(db, TODAY)
     [series] = all_series(db)
     assert series.dismissed
@@ -156,3 +163,18 @@ def test_category_changes_update_recurring_charges(client: TestClient, db: Sessi
         halves = [{"category_id": transfer.id, "amount": "-15"}] * 2
         client.put(f"/api/transactions/{row.id}/splits", json={"splits": halves})
     assert status() == "ended"
+
+
+def test_edit_during_a_sync_is_caught_up_by_the_scheduler(client: TestClient, db: Session) -> None:
+    rows = add_monthly(db, make_account(db), "Gym")
+    db.commit()
+    job = recurring_job(get_settings())
+    job()
+    with sync_lock():
+        for row in rows:
+            client.patch(f"/api/transactions/{row.id}", json={"excluded": True})
+    [before] = client.get("/api/recurring").json()
+    assert before["status"] == "active"
+    job()
+    [after] = client.get("/api/recurring").json()
+    assert after["status"] == "ended"

@@ -352,8 +352,8 @@ def read_amount(cells: Mapping[str, str], mapping: CsvMapping) -> Decimal:
         raise CellError(both, "Both amounts are empty.")
     if debit and credit:
         raise CellError(both, "Both amounts are filled in.")
-    # The column decides the direction. Some banks also print debits with a minus sign.
-    return -abs(debit) if debit else abs(credit or Decimal("0.00"))
+    # Some banks print debits with a minus sign. A negative credit is a reversed deposit.
+    return -abs(debit) if debit else credit or Decimal("0.00")
 
 
 def parse_row(number: int, cells: Mapping[str, str], mapping: CsvMapping) -> ParsedRow:

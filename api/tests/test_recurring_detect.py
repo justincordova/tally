@@ -199,3 +199,24 @@ def test_bill_that_moves_to_an_earlier_day_is_found_again() -> None:
     )
     series = only(detect_recurring([*before, *after], date(2026, 12, 20)))
     assert series.next_date == date(2027, 1, 8)
+
+
+@pytest.mark.parametrize("later", [0, 1, 2])
+def test_one_early_payment_counts_for_its_month(later: int) -> None:
+    usual = [date(2026, month, 28) for month in range(1, 7)]
+    after = [date(2026, month, 28) for month in (8, 9)][:later]
+    days = [*usual, date(2026, 7, 20), *after]
+    rows = charges("Rent", *((day, "-1450") for day in days))
+    series = only(detect_recurring(rows, days[-1]))
+    assert series.active
+    assert len(series.charge_ids) == len(days)
+    assert series.next_date == date(2026, 8 + later, 28)
+
+
+def test_old_weekly_pattern_does_not_hide_a_current_monthly_one() -> None:
+    weekly = charges("Club", *((date(2025, 1, day), "-10") for day in (3, 10, 17, 24)))
+    current = charges(
+        "Club", *((date(2026, month, 5), "-40") for month in range(1, 13)), first_id=50
+    )
+    series = only(detect_recurring([*weekly, *current], date(2026, 12, 20)))
+    assert (series.cadence, series.active) == (Cadence.MONTHLY, True)

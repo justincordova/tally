@@ -427,3 +427,9 @@ def test_only_csv_accounts_accept_files(client: TestClient, db: Session) -> None
 def test_too_many_columns_are_rejected() -> None:
     with pytest.raises(TallyError, match="columns"):
         csv_import.header_names([""] * (csv_import.MAX_COLUMNS + 1))
+
+
+def test_negative_credit_is_a_reversed_deposit() -> None:
+    changes = {"amount_column": None, "debit_column": "Debit", "credit_column": "Credit"}
+    mapping = csv_import.CsvMapping.model_validate({**MAPPING, **changes})
+    assert csv_import.read_amount({"Debit": "", "Credit": "-50.00"}, mapping) == Decimal(-50)

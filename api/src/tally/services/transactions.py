@@ -30,6 +30,7 @@ class TransactionQuery(BaseModel):
     search: Note = ""
     account_id: int | None = None
     category_id: int | None = None
+    recurring_series_id: int | None = None
     uncategorized: bool = False
     date_from: date | None = None
     date_to: date | None = None
@@ -100,6 +101,8 @@ def filter_conditions(query: TransactionQuery) -> list[ColumnElement[bool]]:
         conditions.append(Transaction.account_id == query.account_id)
     if query.category_id is not None:
         conditions.append(has_category(query.category_id))
+    if query.recurring_series_id is not None:
+        conditions.append(Transaction.recurring_series_id == query.recurring_series_id)
     if query.uncategorized:
         # Loan rows have no category id, but they always count as transfers.
         conditions += [has_category(None), Account.type != AccountType.LOAN]

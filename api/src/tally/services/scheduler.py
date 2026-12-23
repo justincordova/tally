@@ -12,7 +12,7 @@ from tally.config import Settings
 from tally.db import get_session_factory
 from tally.errors import TallyError
 from tally.plaid.sync import sync_due_items
-from tally.recurring.service import refresh_recurring
+from tally.recurring.service import refresh_missed, refresh_recurring
 from tally.services.locks import sync_lock
 
 logger = logging.getLogger(__name__)
@@ -28,15 +28,21 @@ def plaid_jobs(settings: Settings) -> list[Job]:
 
 
 def recurring_job(settings: Settings) -> Job:
-    """Refresh recurring series once a day, because bills go overdue even when nothing syncs."""
+    """Refresh recurring series once a day, because bills go overdue even when nothing syncs.
+
+    It also catches up on edits made while a sync was running.
+    """
     refreshed_on: date | None = None
 
     def refresh() -> None:
         nonlocal refreshed_on
         day = today(settings)
-        if day == refreshed_on:
+        if day == refreshed_on and not refresh_missed.is_set():
             return
         with sync_lock(), get_session_factory()() as db:
+            # Cleared first, so that an edit made during the refresh sets it again.
+            refresh_missed.clear()
+            refreshed_on = None
             refresh_recurring(db, day)
             db.commit()
         refreshed_on = day

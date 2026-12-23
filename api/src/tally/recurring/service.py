@@ -1,6 +1,6 @@
 from collections import Counter
-from contextlib import suppress
 from datetime import date
+from threading import Event
 
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
@@ -12,6 +12,9 @@ from tally.recurring.detect import detect_recurring
 from tally.recurring.types import Charge, DetectedSeries
 from tally.services.locks import sync_lock
 from tally.services.reporting import reporting_lines
+
+# Set when an edit could not refresh the series. The scheduler then does it soon after.
+refresh_missed = Event()
 
 
 def load_charges(db: Session) -> list[Charge]:
@@ -51,17 +54,23 @@ def take_renamed(
     found: DetectedSeries,
     linked_to: dict[int, int | None],
 ) -> RecurringSeries | None:
-    """Reuse the series that already holds most of these charges, and give it its new key.
+    """Reuse the series whose charges are mostly in this one, and give it its new key.
 
     Older history can reveal an earlier spelling of the merchant. Without this, a dismissed
     charge would come back as a new one.
     """
-    owners = Counter(linked_to.get(charge_id) for charge_id in found.charge_ids)
-    for key, series in existing.items():
-        if series.cadence == found.cadence and owners[series.id] * 2 > len(found.charge_ids):
-            series.merchant_key = found.merchant_key
-            return existing.pop(key)
-    return None
+    shared = Counter(linked_to.get(charge_id) for charge_id in found.charge_ids)
+    held = Counter(linked_to.values())
+    candidates = [
+        key
+        for key, series in existing.items()
+        if series.cadence == found.cadence and shared[series.id] * 2 > held[series.id]
+    ]
+    if not candidates:
+        return None
+    series = existing.pop(max(candidates, key=lambda key: shared[existing[key].id]))
+    series.merchant_key = found.merchant_key
+    return series
 
 
 def refresh_recurring(db: Session, today: date) -> None:
@@ -99,10 +108,14 @@ def refresh_recurring(db: Session, today: date) -> None:
 
 
 def refresh_unless_syncing(db: Session, today: date) -> None:
-    """Refresh after an edit, then commit. A running sync does its own refresh at the end."""
-    with suppress(ConflictError), sync_lock():
-        refresh_recurring(db, today)
-        db.commit()
+    """Refresh after an edit, then commit. During a sync, leave it to the scheduler."""
+    try:
+        with sync_lock():
+            refresh_recurring(db, today)
+            db.commit()
+    except ConflictError:
+        # The sync may fail, or may already have read the charges.
+        refresh_missed.set()
 
 
 def list_series(db: Session) -> list[RecurringSeries]:
