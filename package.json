@@ -1,0 +1,27 @@
+{
+  "name": "tally",
+  "private": true,
+  "description": "Commit hooks for the whole repository. The web app has its own package.json.",
+  "type": "module",
+  "packageManager": "pnpm@11.24.0",
+  "scripts": {
+    "prepare": "husky"
+  },
+  "lint-staged": {
+    "web/**/*.{ts,tsx,js}": [
+      "pnpm --dir web exec eslint --fix",
+      "pnpm --dir web exec prettier --write"
+    ],
+    "web/**/*.{css,json,html}": "pnpm --dir web exec prettier --write",
+    "api/**/*.py": [
+      "uv run --directory api ruff check --fix",
+      "uv run --directory api ruff format"
+    ]
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.7.1"
+  }
+}

@@ -1,9 +1,25 @@
-# Use with: docker compose -f compose.yml -f compose.production.yml up -d
-# Create the volume once first: docker volume create tally-production-postgres
+# Production keeps its data on a volume that `docker compose down -v` cannot delete.
+# See "Use it with your own data" in the README. Every value here is fixed to production, so a
+# different APP_MODE in .env can never open this volume.
+name: tally-production
+
 services:
   postgres:
+    # A fixed name stops a second copy from opening the same files.
+    container_name: tally-production-postgres
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: tally_production
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tally -d tally_production"]
+
+  api:
+    environment:
+      APP_MODE: production
+      PRODUCTION_VOLUME: "true"
+      DATABASE_URL: postgresql+psycopg://tally:${POSTGRES_PASSWORD}@postgres:5432/tally_production
+      TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:?Set TOKEN_ENCRYPTION_KEY in .env}
+      BACKUP_ENCRYPTION_KEY: ${BACKUP_ENCRYPTION_KEY:?Set BACKUP_ENCRYPTION_KEY in .env}
 
 volumes:
   postgres:

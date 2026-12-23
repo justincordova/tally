@@ -1632,9 +1632,7 @@ export interface operations {
         'x-csrf-token'?: string | null
       }
       path?: never
-      cookie?: {
-        tally_session?: string | null
-      }
+      cookie?: never
     }
     requestBody?: never
     responses: {
@@ -1663,9 +1661,7 @@ export interface operations {
         'x-csrf-token'?: string | null
       }
       path?: never
-      cookie?: {
-        tally_session?: string | null
-      }
+      cookie?: never
     }
     requestBody?: never
     responses: {
@@ -1696,9 +1692,7 @@ export interface operations {
         'x-csrf-token'?: string | null
       }
       path?: never
-      cookie?: {
-        tally_session?: string | null
-      }
+      cookie?: never
     }
     requestBody?: never
     responses: {
@@ -1729,9 +1723,7 @@ export interface operations {
         'x-csrf-token'?: string | null
       }
       path?: never
-      cookie?: {
-        tally_session?: string | null
-      }
+      cookie?: never
     }
     requestBody: {
       content: {
@@ -1768,9 +1760,7 @@ export interface operations {
       path: {
         account_id: number
       }
-      cookie?: {
-        tally_session?: string | null
-      }
+      cookie?: never
     }
     requestBody: {
       content: {
@@ -1807,9 +1797,7 @@ export interface operations {
         'x-csrf-token'?: string | null
       }
       path?: never
-      cookie?: {
-        tally_session?: string | null
-      }
+      cookie?: never
     }
     requestBody?: never
     responses: {
@@ -1842,9 +1830,7 @@ export interface operations {
       path: {
         category_id: number
       }
-      cookie?: {
-        tally_session?: string | null
-      }
+      cookie?: never
     }
     requestBody: {
       content: {
@@ -1879,9 +1865,7 @@ export interface operations {
         'x-csrf-token'?: string | null
       }
       path?: never
-      cookie?: {
-        tally_session?: string | null
-      }
+      cookie?: never
     }
     requestBody?: never
     responses: {
@@ -1912,9 +1896,7 @@ export interface operations {
         'x-csrf-token'?: string | null
       }
       path?: never
-      cookie?: {
-        tally_session?: string | null
-      }
+      cookie?: never
     }
     requestBody: {
       content: {
@@ -1953,9 +1935,7 @@ export interface operations {
       path: {
         category_id: number
       }
-      cookie?: {
-        tally_session?: string | null
-      }
+      cookie?: never
     }
     requestBody?: never
     responses: {
@@ -1986,9 +1966,7 @@ export interface operations {
       path: {
         category_id: number
       }
-      cookie?: {
-        tally_session?: string | null
-      }
+      cookie?: never
     }
     requestBody: {
       content: {
@@ -2025,9 +2003,7 @@ export interface operations {
         'x-csrf-token'?: string | null
       }
       path?: never
-      cookie?: {
-        tally_session?: string | null
-      }
+      cookie?: never
     }
     requestBody?: never
     responses: {
@@ -2058,9 +2034,7 @@ export interface operations {
         'x-csrf-token'?: string | null
       }
       path?: never
-      cookie?: {
-        tally_session?: string | null
-      }
+      cookie?: never
     }
     requestBody: {
       content: {
@@ -2095,9 +2069,7 @@ export interface operations {
         'x-csrf-token'?: string | null
       }
       path?: never
-      cookie?: {
-        tally_session?: string | null
-      }
+      cookie?: never
     }
     requestBody: {
       content: {
@@ -2132,9 +2104,7 @@ export interface operations {
         'x-csrf-token'?: string | null
       }
       path?: never
-      cookie?: {
-        tally_session?: string | null
-      }
+      cookie?: never
     }
     requestBody: {
       content: {
@@ -2169,9 +2139,7 @@ export interface operations {
         'x-csrf-token'?: string | null
       }
       path?: never
-      cookie?: {
-        tally_session?: string | null
-      }
+      cookie?: never
     }
     requestBody: {
       content: {
@@ -2206,9 +2174,7 @@ export interface operations {
         'x-csrf-token'?: string | null
       }
       path?: never
-      cookie?: {
-        tally_session?: string | null
-      }
+      cookie?: never
     }
     requestBody?: never
     responses: {
@@ -2239,9 +2205,7 @@ export interface operations {
         'x-csrf-token'?: string | null
       }
       path?: never
-      cookie?: {
-        tally_session?: string | null
-      }
+      cookie?: never
     }
     requestBody: {
       content: {
@@ -2287,9 +2251,7 @@ export interface operations {
       path: {
         item_id: number
       }
-      cookie?: {
-        tally_session?: string | null
-      }
+      cookie?: never
     }
     requestBody?: never
     responses: {
@@ -2324,9 +2286,7 @@ export interface operations {
       path: {
         item_id: number
       }
-      cookie?: {
-        tally_session?: string | null
-      }
+      cookie?: never
     }
     requestBody?: never
     responses: {
@@ -2355,9 +2315,7 @@ export interface operations {
         'x-csrf-token'?: string | null
       }
       path?: never
-      cookie?: {
-        tally_session?: string | null
-      }
+      cookie?: never
     }
     requestBody?: never
     responses: {
@@ -2388,9 +2346,7 @@ export interface operations {
         'x-csrf-token'?: string | null
       }
       path?: never
-      cookie?: {
-        tally_session?: string | null
-      }
+      cookie?: never
     }
     requestBody?: never
     responses: {
@@ -2421,9 +2377,7 @@ export interface operations {
         'x-csrf-token'?: string | null
       }
       path?: never
-      cookie?: {
-        tally_session?: string | null
-      }
+      cookie?: never
     }
     requestBody?: never
     responses: {
@@ -2456,9 +2410,7 @@ export interface operations {
       path: {
         series_id: number
       }
-      cookie?: {
-        tally_session?: string | null
-      }
+      cookie?: never
     }
     requestBody: {
       content: {
@@ -2493,9 +2445,7 @@ export interface operations {
         'x-csrf-token'?: string | null
       }
       path?: never
-      cookie?: {
-        tally_session?: string | null
-      }
+      cookie?: never
     }
     requestBody?: never
     responses: {
@@ -2526,9 +2476,7 @@ export interface operations {
         'x-csrf-token'?: string | null
       }
       path?: never
-      cookie?: {
-        tally_session?: string | null
-      }
+      cookie?: never
     }
     requestBody: {
       content: {
@@ -2563,9 +2511,7 @@ export interface operations {
         'x-csrf-token'?: string | null
       }
       path?: never
-      cookie?: {
-        tally_session?: string | null
-      }
+      cookie?: never
     }
     requestBody: {
       content: {
@@ -2600,9 +2546,7 @@ export interface operations {
         'x-csrf-token'?: string | null
       }
       path?: never
-      cookie?: {
-        tally_session?: string | null
-      }
+      cookie?: never
     }
     requestBody: {
       content: {
@@ -2639,9 +2583,7 @@ export interface operations {
       path: {
         rule_id: number
       }
-      cookie?: {
-        tally_session?: string | null
-      }
+      cookie?: never
     }
     requestBody?: never
     responses: {
@@ -2672,9 +2614,7 @@ export interface operations {
       path: {
         rule_id: number
       }
-      cookie?: {
-        tally_session?: string | null
-      }
+      cookie?: never
     }
     requestBody: {
       content: {
@@ -2723,9 +2663,7 @@ export interface operations {
         'x-csrf-token'?: string | null
       }
       path?: never
-      cookie?: {
-        tally_session?: string | null
-      }
+      cookie?: never
     }
     requestBody?: never
     responses: {
@@ -2756,9 +2694,7 @@ export interface operations {
         'x-csrf-token'?: string | null
       }
       path?: never
-      cookie?: {
-        tally_session?: string | null
-      }
+      cookie?: never
     }
     requestBody?: never
     responses: {
@@ -2789,9 +2725,7 @@ export interface operations {
         'x-csrf-token'?: string | null
       }
       path?: never
-      cookie?: {
-        tally_session?: string | null
-      }
+      cookie?: never
     }
     requestBody: {
       content: {
@@ -2828,9 +2762,7 @@ export interface operations {
       path: {
         transaction_id: number
       }
-      cookie?: {
-        tally_session?: string | null
-      }
+      cookie?: never
     }
     requestBody: {
       content: {
@@ -2867,9 +2799,7 @@ export interface operations {
       path: {
         transaction_id: number
       }
-      cookie?: {
-        tally_session?: string | null
-      }
+      cookie?: never
     }
     requestBody: {
       content: {
