@@ -12,6 +12,7 @@ export function NoticeBar() {
     >
       {notice && (
         <div
+          data-notice
           className={cn(
             'pointer-events-auto flex max-w-lg items-center gap-2 rounded-lg border bg-surface py-1.5 pr-1.5 pl-4 text-sm shadow-lg',
             notice.tone === 'error' ? 'border-over' : 'border-line',

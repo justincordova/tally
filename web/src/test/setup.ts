@@ -39,8 +39,10 @@ const storage: Storage = {
 Object.defineProperty(window, 'localStorage', { value: storage, configurable: true })
 
 // Unmount React trees and clear shared state after every test.
-afterEach(() => {
+afterEach(async () => {
   cleanup()
+  // Dialogs return focus just after they close, which must not reach the next test.
+  await new Promise((resolve) => setTimeout(resolve))
   dismissNotice()
   localStorage.clear()
   vi.unstubAllGlobals()

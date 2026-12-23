@@ -33,3 +33,7 @@ it('reads amounts the way people type them', () => {
   expect(parseAmount('12.345')).toBeNull()
   expect(parseAmount('')).toBeNull()
 })
+
+it('shows currencies that have no ISO code instead of failing', () => {
+  expect(formatMoney('-1200.5', {}, 'USDT')).toBe('\u22121,200.50 USDT')
+})

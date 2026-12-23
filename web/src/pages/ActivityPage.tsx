@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentProps } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type ComponentProps } from 'react'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
 import { Search, SlidersHorizontal } from 'lucide-react'
@@ -241,18 +241,41 @@ interface DelayedInputProps extends Omit<ComponentProps<typeof Input>, 'onChange
 /** Waits for a pause in typing, so each letter doesn't start a new search. */
 function DelayedInput({ value, onCommit, ...props }: DelayedInputProps) {
   const [draft, setDraft] = useState(value)
-  const [committed, setCommitted] = useState(value)
-  if (value !== committed) {
-    // The URL changed elsewhere, such as "Clear filters" or the back button.
-    setCommitted(value)
-    if (value !== draft.trim()) setDraft(value)
+  const [known, setKnown] = useState(value)
+  const [focused, setFocused] = useState(false)
+  const sent = useRef(value)
+  if (value !== known) {
+    setKnown(value)
+    // The URL holds a tidied value ("12." becomes "12"), which must not interrupt typing.
+    if (!focused) setDraft(value)
   }
 
-  useEffect(() => {
-    if (draft.trim() === value) return
-    const timer = setTimeout(() => onCommit(draft.trim()), 250)
-    return () => clearTimeout(timer)
-  }, [draft, value, onCommit])
+  const commit = useEffectEvent(() => {
+    const text = draft.trim()
+    if (text !== sent.current && text !== value) onCommit(text)
+    sent.current = text
+  })
 
-  return <Input {...props} value={draft} onChange={(event) => setDraft(event.target.value)} />
+  useEffect(() => {
+    const timer = setTimeout(commit, 250)
+    return () => clearTimeout(timer)
+  }, [draft])
+
+  return (
+    <Input
+      {...props}
+      value={draft}
+      onChange={(event) => setDraft(event.target.value)}
+      onFocus={() => setFocused(true)}
+      onBlur={() => {
+        setFocused(false)
+        const text = draft.trim()
+        if (text === sent.current) setDraft(value)
+        else if (text !== value) {
+          sent.current = text
+          onCommit(text)
+        }
+      }}
+    />
+  )
 }

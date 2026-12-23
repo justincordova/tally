@@ -21,9 +21,18 @@ export function Dialog({ open, onClose, title, description, children }: DialogPr
         <Radix.Overlay className="dialog-overlay fixed inset-0 z-40 bg-black/40" />
         <Radix.Content
           {...(description ? {} : { 'aria-describedby': undefined })}
+          onInteractOutside={(event) => {
+            // Notices sit on top of dialogs, so using one shouldn't close the dialog.
+            if (event.target instanceof Element && event.target.closest('[data-notice]')) {
+              event.preventDefault()
+            }
+          }}
           onCloseAutoFocus={(event) => {
             event.preventDefault()
-            if (opener instanceof HTMLElement) opener.focus()
+            if (opener instanceof HTMLElement && opener.isConnected) opener.focus()
+            else if (document.activeElement === document.body) {
+              document.getElementById('content')?.focus()
+            }
           }}
           className="dialog-content fixed inset-x-0 bottom-0 z-50 max-h-[90dvh] overflow-y-auto overscroll-contain rounded-t-xl bg-surface p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:w-[30rem] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl sm:p-6"
         >

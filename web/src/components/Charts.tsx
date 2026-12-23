@@ -95,27 +95,34 @@ export function CashFlowChart({ months }: { months: Dashboard['cash_flow'] }) {
           <span className="size-2.5 rounded-sm bg-ink" aria-hidden /> Money out
         </span>
       </figcaption>
-      <table className="sr-only">
-        <caption>Cash flow by month</caption>
-        <thead>
-          <tr>
-            <th scope="col">Month</th>
-            <th scope="col">In</th>
-            <th scope="col">Out</th>
-            <th scope="col">Net</th>
-          </tr>
-        </thead>
-        <tbody>
-          {months.map(({ month, income, spending, net }) => (
-            <tr key={month}>
-              <th scope="row">{formatMonth(month)}</th>
-              <td>{formatMoney(income)}</td>
-              <td>{formatMoney(spending)}</td>
-              <td>{formatMoney(net, { signed: true })}</td>
+      <details className="mt-2 text-sm">
+        <summary className="w-fit cursor-pointer rounded py-1 font-medium text-accent">
+          Show exact amounts
+        </summary>
+        <table className="mt-1 w-full text-right">
+          <caption className="sr-only">Cash flow by month</caption>
+          <thead className="text-muted">
+            <tr className="[&>th]:py-1 [&>th]:font-medium [&>th:first-child]:text-left">
+              <th scope="col">Month</th>
+              <th scope="col">In</th>
+              <th scope="col">Out</th>
+              <th scope="col">Net</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {months.map(({ month, income, spending, net }) => (
+              <tr key={month} className="border-t border-line [&>td]:py-1.5">
+                <th scope="row" className="text-left font-normal">
+                  {formatMonth(month)}
+                </th>
+                <td>{formatMoney(income)}</td>
+                <td>{formatMoney(spending)}</td>
+                <td>{formatMoney(net, { signed: true })}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
     </figure>
   )
 }

@@ -106,7 +106,9 @@ function refreshTotals(client: QueryClient) {
   }
 }
 
-function replaceTransaction(client: QueryClient, changed: Transaction) {
+async function replaceTransaction(client: QueryClient, changed: Transaction) {
+  // A list requested before this edit was saved would put the old row back.
+  await client.cancelQueries({ queryKey: ['transactions'] })
   client.setQueriesData<InfiniteData<TransactionPage>>({ queryKey: ['transactions'] }, (data) =>
     data
       ? {
@@ -121,6 +123,11 @@ function replaceTransaction(client: QueryClient, changed: Transaction) {
   refreshTotals(client)
   // Mark other cached lists as old, so they reload the next time they are opened.
   void client.invalidateQueries({ queryKey: ['transactions'], refetchType: 'none' })
+  void client.refetchQueries({
+    queryKey: ['transactions'],
+    type: 'active',
+    predicate: (query) => query.state.data === undefined,
+  })
 }
 
 export function useUpdateTransaction() {
@@ -258,15 +265,21 @@ export const useDeleteRule = () =>
 export const useOrderRules = () =>
   useChange((ids: number[]) => request<Rule[]>('PUT', '/rules/order', { body: { ids } }))
 
+/** Pass a message to show it instead of the usual one when the sync works. */
 export const useSync = () =>
-  useChange(async () => {
+  useChange(async (doneMessage: string | void) => {
     const runs = await request<SyncRun[]>('POST', '/sync')
     const failed = runs.find(({ status }) => status === 'failed')
     const added = runs.reduce((sum, run) => sum + run.added, 0)
     showNotice(
       failed
         ? { message: failed.error ?? "A bank couldn't sync.", tone: 'error' }
-        : { message: `Up to date. ${added} new transactions.`, tone: 'info' },
+        : {
+            message:
+              doneMessage ??
+              `Up to date. ${added} new ${added === 1 ? 'transaction' : 'transactions'}.`,
+            tone: 'info',
+          },
     )
     return runs
   })

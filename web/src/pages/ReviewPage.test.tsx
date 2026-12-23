@@ -196,3 +196,36 @@ it('opens the details instead of the picker for loan and split rows', async () =
   expect(within(details).getByText('Dining out').closest('li')).toHaveTextContent('(Lunch)$8.00')
   expect(within(details).getByRole('button', { name: 'Edit split' })).toBeVisible()
 })
+
+it('keeps the details of the last transaction open after it is reviewed', async () => {
+  const { user } = await openInbox([coffee])
+  await user.keyboard('o')
+  await user.click(await screen.findByRole('switch', { name: 'Reviewed' }))
+  expect(await screen.findByText("You're all caught up")).toBeInTheDocument()
+  expect(screen.getByRole('dialog', { name: 'Blue Door Coffee' })).toBeVisible()
+})
+
+it('is ready for shortcuts when opened from the menu', async () => {
+  const { user } = renderRoute('/budgets', transactionRoutes([coffee, market]))
+  const menu = within((await screen.findAllByRole('navigation', { name: 'Main' }))[0]!)
+  await user.click(menu.getByRole('link', { name: /Review/ }))
+  await screen.findByRole('list', { name: 'Transactions to review' })
+  await waitFor(() => expect(row('Blue Door Coffee')).toHaveFocus())
+})
+
+it('waits for a review to be saved before undoing it', async () => {
+  let finish = () => {}
+  const { api, user } = await openInbox(undefined, {
+    'POST /transactions/review': () =>
+      new Promise((resolve) => {
+        finish = () => resolve({ reviewed: 1, remaining: 2 })
+      }),
+  })
+  await user.keyboard('{Enter}')
+  await waitFor(() => expect(api.callsTo('POST /transactions/review')).toHaveLength(1))
+  await user.keyboard('u')
+  expect(names()).toHaveLength(3)
+  expect(api.callsTo('PATCH /transactions/1')).toEqual([])
+  finish()
+  await waitFor(() => expect(api.callsTo('PATCH /transactions/1')).toHaveLength(1))
+})

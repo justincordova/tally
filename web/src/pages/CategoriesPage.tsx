@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, X } from 'lucide-react'
 import { request } from '@/api/client'
@@ -269,7 +269,7 @@ interface RuleListProps {
 
 function RuleList({ rules, categories, onEdit }: RuleListProps) {
   const order = useOrderRules()
-  const remove = useDeleteRule()
+  const [deleting, setDeleting] = useState<Rule | null>(null)
 
   function move(index: number, step: number) {
     const ids = rules.map(({ id }) => id)
@@ -287,57 +287,82 @@ function RuleList({ rules, categories, onEdit }: RuleListProps) {
     )
   }
   return (
-    <ol className="divide-y divide-line border-y border-line text-sm">
-      {rules.map((rule, index) => {
-        const category = categories.find(({ id }) => id === rule.category_id)
-        const text = `${FIELDS[rule.field]} ${MATCHES[rule.match]} "${rule.value}"`
-        return (
-          <li key={rule.id} className="flex items-center gap-1 py-1.5">
-            <button
-              type="button"
-              onClick={() => onEdit(rule)}
-              className="flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-1 rounded-md px-2 py-2 text-left hover:bg-line/50"
-            >
-              <span className="min-w-0 flex-1 basis-56 break-words">{text}</span>
-              <span className="flex items-center gap-2">
-                <CategoryIcon icon={category?.icon ?? null} />
-                {category?.name}
-              </span>
-            </button>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-9"
-              aria-label={`Move up: ${text}`}
-              disabled={index === 0 || order.isPending}
-              onClick={() => move(index, -1)}
-            >
-              <ArrowUp />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-9"
-              aria-label={`Move down: ${text}`}
-              disabled={index === rules.length - 1 || order.isPending}
-              onClick={() => move(index, 1)}
-            >
-              <ArrowDown />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-9"
-              aria-label={`Delete rule: ${text}`}
-              disabled={remove.isPending}
-              onClick={() => remove.mutate(rule.id)}
-            >
-              <X />
-            </Button>
-          </li>
-        )
-      })}
-    </ol>
+    <>
+      <ol className="divide-y divide-line border-y border-line text-sm">
+        {rules.map((rule, index) => {
+          const category = categories.find(({ id }) => id === rule.category_id)
+          const text = describeRule(rule)
+          return (
+            <li key={rule.id} className="flex items-center gap-1 py-1.5">
+              <button
+                type="button"
+                onClick={() => onEdit(rule)}
+                className="flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-1 rounded-md px-2 py-2 text-left hover:bg-line/50"
+              >
+                <span className="min-w-0 flex-1 basis-56 break-words">{text}</span>
+                <span className="flex items-center gap-2">
+                  <CategoryIcon icon={category?.icon ?? null} />
+                  {category?.name}
+                </span>
+              </button>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-9"
+                aria-label={`Move up: ${text}`}
+                disabled={index === 0 || order.isPending}
+                onClick={() => move(index, -1)}
+              >
+                <ArrowUp />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-9"
+                aria-label={`Move down: ${text}`}
+                disabled={index === rules.length - 1 || order.isPending}
+                onClick={() => move(index, 1)}
+              >
+                <ArrowDown />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-9"
+                aria-label={`Delete rule: ${text}`}
+                onClick={() => setDeleting(rule)}
+              >
+                <X />
+              </Button>
+            </li>
+          )
+        })}
+      </ol>
+      {deleting && <DeleteRule rule={deleting} onClose={() => setDeleting(null)} />}
+    </>
+  )
+}
+
+const describeRule = ({ field, match, value }: Rule) =>
+  `${FIELDS[field]} ${MATCHES[match]} "${value}"`
+
+function DeleteRule({ rule, onClose }: { rule: Rule; onClose: () => void }) {
+  const remove = useDeleteRule()
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title="Delete this rule?"
+      description={`${describeRule(rule)}. Transactions it categorized go back to their original category.`}
+    >
+      <Button
+        variant="danger"
+        disabled={remove.isPending}
+        onClick={() => remove.mutate(rule.id, { onSuccess: onClose })}
+      >
+        Delete rule
+      </Button>
+    </Dialog>
   )
 }
 
@@ -396,7 +421,7 @@ function EditRule({ rule, onClose }: { rule: Rule | null; onClose: () => void })
           <p className="font-medium">Use the category</p>
           <CategoryPicker label="Rule category" value={categoryId} onChange={setCategoryId} />
         </div>
-        <MatchCount key={JSON.stringify(pattern)} pattern={pattern} />
+        <MatchCount {...pattern} />
         <FormError error={save.error} />
         <Button type="submit" disabled={!pattern.value || categoryId === null || save.isPending}>
           Save rule
@@ -407,11 +432,18 @@ function EditRule({ rule, onClose }: { rule: Rule | null; onClose: () => void })
 }
 
 /** Shows how many past transactions a rule would match before it is saved. */
-function MatchCount({ pattern }: { pattern: Pick<Rule, 'field' | 'match' | 'value'> }) {
+function MatchCount({ field, match, value }: Pick<Rule, 'field' | 'match' | 'value'>) {
+  const [settledValue, setSettledValue] = useState(value)
+  useEffect(() => {
+    const timer = setTimeout(() => setSettledValue(value), 300)
+    return () => clearTimeout(timer)
+  }, [value])
+
+  const body = { field, match, value }
   const { data } = useQuery({
-    queryKey: ['rule-preview', pattern],
-    queryFn: () => request<{ matches: number }>('POST', '/rules/preview', { body: pattern }),
-    enabled: pattern.value !== '',
+    queryKey: ['rule-preview', body],
+    queryFn: () => request<{ matches: number }>('POST', '/rules/preview', { body }),
+    enabled: value !== '' && value === settledValue,
   })
   return (
     <p role="status" className="min-h-5 text-sm text-muted">

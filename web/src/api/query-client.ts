@@ -13,7 +13,10 @@ export function createQueryClient(): QueryClient {
 
   const client = new QueryClient({
     defaultOptions: {
+      // Tally usually runs on this computer, so it works without an internet connection.
+      mutations: { networkMode: 'always' },
       queries: {
+        networkMode: 'always',
         staleTime: 30_000,
         retry: (count, error) => count < 1 && !(error instanceof ApiError && error.status >= 400),
       },

@@ -6,15 +6,15 @@ import { useSession } from '@/api/session'
 import type { BudgetMonth, CategoryBudget } from '@/api/types'
 import { BudgetBar, BudgetStatus } from '@/components/BudgetBar'
 import { CategoryIcon } from '@/components/CategoryIcon'
+import { MoneyInput } from '@/components/MoneyInput'
 import { MonthNav } from '@/components/MonthNav'
 import { PageHeader } from '@/components/PageHeader'
 import { QueryState } from '@/components/QueryState'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/field'
-import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
-import { formatMonth, monthOf } from '@/lib/dates'
+import { addMonths, formatMonth, formatMonthName, monthOf, monthRange } from '@/lib/dates'
 import { formatMoney, isNegative, isZero, parseAmount } from '@/lib/money'
 
 const route = getRouteApi('/budgets')
@@ -61,7 +61,11 @@ function Budgets({ data, isLatest }: { data: BudgetMonth; isLatest: boolean }) {
           <ul className="divide-y divide-line border-y border-line">
             {budgeted.map((row) => (
               <li key={row.category_id}>
-                <BudgetRow row={row} onEdit={() => setEditingId(row.category_id)} />
+                <BudgetRow
+                  row={row}
+                  month={data.month}
+                  onEdit={() => setEditingId(row.category_id)}
+                />
               </li>
             ))}
           </ul>
@@ -117,7 +121,13 @@ function Budgets({ data, isLatest }: { data: BudgetMonth; isLatest: boolean }) {
   )
 }
 
-function BudgetRow({ row, onEdit }: { row: CategoryBudget; onEdit: () => void }) {
+interface BudgetRowProps {
+  row: CategoryBudget
+  month: string
+  onEdit: () => void
+}
+
+function BudgetRow({ row, month, onEdit }: BudgetRowProps) {
   const carry = row.carry !== null && !isZero(row.carry) ? row.carry : null
   return (
     <button
@@ -134,7 +144,7 @@ function BudgetRow({ row, onEdit }: { row: CategoryBudget; onEdit: () => void })
       <span className="block text-sm text-muted">
         {formatMoney(row.net_spending)} of {formatMoney(row.available ?? '0')}
         {carry &&
-          `, including ${formatMoney(carry, { absolute: true })} ${isNegative(carry) ? 'overspent' : 'left over'} from last month`}
+          `, including ${formatMoney(carry, { absolute: true })} ${isNegative(carry) ? 'overspent' : 'left over'} from ${formatMonthName(addMonths(month, -1))}`}
       </span>
     </button>
   )
@@ -169,14 +179,7 @@ function EditBudget({ row, month, isLatest, onClose }: EditBudgetProps) {
     >
       <form onSubmit={submit} className="space-y-5">
         <Field label="Amount each month">
-          <Input
-            inputMode="decimal"
-            placeholder="$0"
-            autoFocus
-            value={amount}
-            aria-invalid={amount !== '' && !valid}
-            onChange={(event) => setAmount(event.target.value)}
-          />
+          <MoneyInput placeholder="$0" autoFocus value={amount} onChange={setAmount} />
         </Field>
         {row.budget !== null && isLatest && (
           <label className="flex items-center justify-between gap-4 text-sm">
@@ -195,7 +198,7 @@ function EditBudget({ row, month, isLatest, onClose }: EditBudgetProps) {
         )}
         <Link
           to="/activity"
-          search={{ category: category_id }}
+          search={{ category: category_id, ...monthRange(month) }}
           className="block text-sm font-medium text-accent underline underline-offset-2"
         >
           See {row.name} transactions

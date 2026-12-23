@@ -13,6 +13,7 @@ import {
 } from '@/api/queries'
 import { useSession } from '@/api/session'
 import type { Account, AccountType, PlaidItem } from '@/api/types'
+import { MoneyInput } from '@/components/MoneyInput'
 import { PageHeader } from '@/components/PageHeader'
 import { Empty, QueryState } from '@/components/QueryState'
 import { Button } from '@/components/ui/button'
@@ -181,14 +182,7 @@ function BalanceField({
       label={owed ? 'Amount you owe now' : 'Current balance'}
       hint="CSV files don't include it, so update it here whenever you like."
     >
-      <Input
-        inputMode="decimal"
-        placeholder="$0.00"
-        required
-        value={value}
-        aria-invalid={value !== '' && parseAmount(value) === null}
-        onChange={(event) => onChange(event.target.value)}
-      />
+      <MoneyInput allowNegative placeholder="$0.00" required value={value} onChange={onChange} />
     </Field>
   )
 }
@@ -306,12 +300,18 @@ const ITEM_STATUS: Record<PlaidItem['status'], string> = {
 }
 
 function Banks() {
-  const { data } = useQuery(plaidItemsQuery)
+  const banks = useQuery(plaidItemsQuery)
+  const { data } = banks
   const sync = useSync()
   const [removing, setRemoving] = useState<PlaidItem | null>(null)
   const items = data?.items ?? []
   return (
     <>
+      {!data && banks.error && (
+        <Section title="Connected banks">
+          <QueryState query={banks}>{() => null}</QueryState>
+        </Section>
+      )}
       {items.length > 0 && (
         <Section
           title="Connected banks"
@@ -402,7 +402,15 @@ function RemoveBank({ item, onClose }: { item: PlaidItem; onClose: () => void })
 const RUN_KIND = { plaid: 'Bank sync', csv: 'CSV import', backup: 'Backup' }
 
 function RecentRuns({ items }: { items: PlaidItem[] }) {
-  const { data = [] } = useQuery(syncRunsQuery)
+  const runs = useQuery(syncRunsQuery)
+  const { data = [] } = runs
+  if (!runs.data && runs.error) {
+    return (
+      <Section title="Recent activity">
+        <QueryState query={runs}>{() => null}</QueryState>
+      </Section>
+    )
+  }
   if (data.length === 0) return null
   const bankName = (id: number | null) =>
     items.find((item) => item.id === id)?.institution_name ?? null

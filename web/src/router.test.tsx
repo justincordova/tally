@@ -10,6 +10,7 @@ import {
   makeSeries,
   makeTransaction,
   noBudget,
+  session,
 } from '@/test/fixtures'
 import { renderRoute } from '@/test/render'
 
@@ -208,4 +209,38 @@ it('shows a way back from an unknown address', async () => {
   renderRoute('/nowhere')
   expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeVisible()
   expect(screen.getByRole('link', { name: 'Go to the overview' })).toHaveAttribute('href', '/')
+})
+
+it('sums up an earlier month using only budgeted spending', async () => {
+  renderRoute('/?month=2026-10', {
+    'GET /dashboard': makeDashboard({ month: '2026-10', is_current: false }),
+  })
+  expect(await screen.findByText('$1,715.80 spent from your budgets.')).toBeVisible()
+  expect(main().getByText(/ahead of September\./)).toBeVisible()
+})
+
+it('does not rewrite an amount while it is being typed', async () => {
+  const { user, router } = renderRoute('/activity')
+  await user.click(await screen.findByRole('button', { name: /^Filters/ }))
+  const min = screen.getByLabelText('At least')
+  await user.type(min, '12.')
+  await waitFor(() => expect(router.state.location.search).toEqual({ min: '12' }))
+  await user.type(min, '50')
+  expect(min).toHaveValue('12.50')
+  await waitFor(() => expect(router.state.location.search).toEqual({ min: '12.50' }))
+})
+
+it('reloads its numbers when a new day starts', async () => {
+  const { api, client } = renderRoute('/')
+  await screen.findByText('left to spend')
+  const before = api.callsTo('GET /dashboard').length
+  api.answer({ 'GET /auth/session': { ...session, today: '2026-12-24' } })
+  await client.refetchQueries({ queryKey: ['session'] })
+  await waitFor(() => expect(api.callsTo('GET /dashboard').length).toBeGreaterThan(before))
+})
+
+it('says so when the banks cannot be loaded', async () => {
+  renderRoute('/accounts', { 'GET /plaid/items': failWith(500) })
+  const banks = (await screen.findByRole('heading', { name: 'Connected banks' })).closest('section')
+  expect(banks).toHaveTextContent('The database is resting.')
 })

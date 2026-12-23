@@ -29,5 +29,5 @@ export function renderRoute(path: string, routes?: Routes) {
       <RouterProvider router={router} />
     </QueryClientProvider>,
   )
-  return { api, user, router }
+  return { api, user, router, client }
 }

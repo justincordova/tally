@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { useSaveRule, useUpdateTransaction } from '@/api/queries'
+import { useQuery } from '@tanstack/react-query'
+import { rulesQuery, useSaveRule, useUpdateTransaction } from '@/api/queries'
 import type { Transaction } from '@/api/types'
 import { Amount } from '@/components/Amount'
 import { CategoryPicker } from '@/components/CategoryPicker'
@@ -177,40 +178,53 @@ function CategoryActions({
   save: (edit: { category_id: null }) => void
 }) {
   const saveRule = useSaveRule()
+  const { data: rules } = useQuery(rulesQuery)
   const { category, category_source, merchant, description } = transaction
   if (category_source !== 'manual' || !category) {
     return category_source === 'rule' ? (
       <p className="text-muted">Set by one of your rules.</p>
     ) : null
   }
+  const text = merchant || description
+  const pattern = {
+    field: merchant ? ('merchant' as const) : ('description' as const),
+    // Rules hold up to 100 characters, so longer text is matched by its beginning.
+    match: text.length > 100 ? ('contains' as const) : ('equals' as const),
+    value: text.slice(0, 100).trim(),
+  }
+  const existing = rules?.find(
+    (rule) =>
+      rule.field === pattern.field &&
+      rule.match === pattern.match &&
+      rule.value.toLowerCase() === pattern.value.toLowerCase(),
+  )
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap gap-2">
-        <Button
-          variant="outline"
-          size="sm"
-          className="h-auto min-h-8 py-1 text-left whitespace-normal"
-          disabled={saveRule.isPending}
-          onClick={() =>
-            saveRule.mutate(
-              {
-                field: merchant ? 'merchant' : 'description',
-                match: 'equals',
-                value: merchant || description,
-                category_id: category.id,
-              },
-              {
-                onSuccess: () =>
-                  showNotice({
-                    message: `${nameOf(transaction)} will always be ${category.name}.`,
-                    tone: 'info',
-                  }),
-              },
-            )
-          }
-        >
-          Always use {category.name} for this merchant
-        </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        {existing?.category_id === category.id ? (
+          <p className="text-muted">A rule always uses {category.name} for this merchant.</p>
+        ) : (
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-auto min-h-8 py-1 text-left whitespace-normal"
+            disabled={saveRule.isPending || !rules}
+            onClick={() =>
+              saveRule.mutate(
+                { ...pattern, id: existing?.id, category_id: category.id },
+                {
+                  onSuccess: () =>
+                    showNotice({
+                      message: `${nameOf(transaction)} will always be ${category.name}.`,
+                      tone: 'info',
+                    }),
+                },
+              )
+            }
+          >
+            Always use {category.name} for this merchant
+          </Button>
+        )}
         <Button variant="ghost" size="sm" onClick={() => save({ category_id: null })}>
           Reset category
         </Button>

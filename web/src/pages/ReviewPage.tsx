@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent } from 'react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { Check } from 'lucide-react'
 import {
@@ -46,6 +46,12 @@ export function ReviewPage() {
   )
 }
 
+interface Review {
+  ids: number[]
+  /** Whether the server saved it. */
+  saved: Promise<boolean>
+}
+
 interface InboxProps {
   transactions: Transaction[]
   hasMore: boolean
@@ -58,7 +64,7 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
   const undoReview = useUndoReview()
   // Rows leave as soon as they are reviewed, without waiting for the list to reload.
   const [done, setDone] = useState<ReadonlySet<number>>(new Set())
-  const [lastReviewed, setLastReviewed] = useState<number[]>([])
+  const [lastReviewed, setLastReviewed] = useState<Review | null>(null)
   const [activeId, setActiveId] = useState<number | null>(null)
   const [picking, setPicking] = useState<number | null>(null)
   const [open, setOpen] = useState<Transaction | null>(null)
@@ -79,35 +85,45 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
   // Keeps the keyboard working when a row leaves or the details close, without taking focus from anything else.
   useEffect(() => {
     if (document.activeElement === document.body) focusRow(currentId)
-  }, [currentId, open])
+  }, [currentId, open, done])
+
+  // Coming here from the menu leaves focus on its link, where the shortcuts wouldn't work.
+  const focusFirstRow = useEffectEvent(() => {
+    if (document.activeElement?.closest('nav')) focusRow(currentId)
+  })
+  useEffect(() => focusFirstRow(), [])
 
   function bringBack(ids: number[]) {
     setDone((before) => new Set([...before].filter((id) => !ids.includes(id))))
   }
 
-  function undo(ids: number[]) {
-    setLastReviewed([])
+  async function undo({ ids, saved }: Review) {
+    setLastReviewed(null)
     bringBack(ids)
-    undoReview.mutate(ids)
+    // The review has to reach the server first, or it would overwrite the undo.
+    if (await saved) undoReview.mutate(ids)
   }
 
   async function markReviewed(ids: number[]) {
     const last = rows.findIndex(({ id }) => id === ids.at(-1))
     setActiveId((rows[last + 1] ?? rows[last - 1])?.id ?? null)
     setDone((before) => new Set([...before, ...ids]))
-    setLastReviewed(ids)
-    try {
-      // Each call is awaited on its own, because several can be in progress at once.
-      await review.mutateAsync(ids)
-    } catch {
-      // The shared error handler has already shown the message.
+    // Each call is awaited on its own, because several can be in progress at once.
+    // The shared error handler shows the message when one fails.
+    const saved = review.mutateAsync(ids).then(
+      () => true,
+      () => false,
+    )
+    const latest = { ids, saved }
+    setLastReviewed(latest)
+    if (!(await saved)) {
       bringBack(ids)
       return
     }
     showNotice({
       message: ids.length === 1 ? 'Marked as reviewed.' : `Marked ${ids.length} as reviewed.`,
       tone: 'info',
-      action: { label: 'Undo', run: () => undo(ids) },
+      action: { label: 'Undo', run: () => void undo(latest) },
     })
   }
 
@@ -125,7 +141,8 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
         focusRow(rows[activeIndex - 1]?.id)
         break
       case 'enter':
-        void markReviewed([active.id])
+        // Holding the key down must not clear the inbox.
+        if (!event.repeat) void markReviewed([active.id])
         break
       case 'c':
         if (canCategorize(active)) setPicking(active.id)
@@ -138,7 +155,7 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
         setOpen(active)
         break
       case 'u':
-        if (lastReviewed.length > 0) undo(lastReviewed)
+        if (lastReviewed) void undo(lastReviewed)
         break
       default:
         return
@@ -146,20 +163,27 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
     event.preventDefault()
   }
 
+  const details = (
+    <TransactionDialog transaction={open} onClose={() => setOpen(null)} onChange={setOpen} />
+  )
+
   if (rows.length === 0) {
     return (
-      <Empty title={hasMore ? 'This batch is done' : "You're all caught up"}>
-        {hasMore ? (
-          <Button onClick={loadMore}>Show more</Button>
-        ) : (
-          <p>New transactions will wait here until you check them.</p>
-        )}
-        {lastReviewed.length > 0 && (
-          <Button variant="outline" onClick={() => undo(lastReviewed)}>
-            Undo last review
-          </Button>
-        )}
-      </Empty>
+      <>
+        <Empty title={hasMore ? 'This batch is done' : "You're all caught up"}>
+          {hasMore ? (
+            <Button onClick={loadMore}>Show more</Button>
+          ) : (
+            <p>New transactions will wait here until you check them.</p>
+          )}
+          {lastReviewed && (
+            <Button variant="outline" onClick={() => void undo(lastReviewed)}>
+              Undo last review
+            </Button>
+          )}
+        </Empty>
+        {details}
+      </>
     )
   }
 
@@ -253,7 +277,7 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
           </li>
         ))}
       </ul>
-      <TransactionDialog transaction={open} onClose={() => setOpen(null)} onChange={setOpen} />
+      {details}
     </>
   )
 }

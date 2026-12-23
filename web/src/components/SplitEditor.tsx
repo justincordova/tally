@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent } from 'react'
 import { Plus, X } from 'lucide-react'
 import { useSaveSplits } from '@/api/queries'
 import type { Transaction } from '@/api/types'
@@ -24,9 +24,15 @@ interface SplitEditorProps {
 let nextKey = 0
 const newPart = (part: Omit<Part, 'key'>): Part => ({ key: nextKey++, ...part })
 
+const isValid = (amount: string) => {
+  const parsed = parseAmount(amount)
+  return amount === '' || (parsed !== null && !isNegative(parsed))
+}
+
 /** Amounts are typed without a sign. Every part takes the sign of the transaction. */
 export function SplitEditor({ transaction, onSaved, onCancel }: SplitEditorProps) {
   const save = useSaveSplits()
+  const statusId = useId()
   const total = Math.abs(toCents(transaction.amount))
   const [parts, setParts] = useState<Part[]>(() =>
     transaction.splits.length > 0
@@ -47,6 +53,7 @@ export function SplitEditor({ transaction, onSaved, onCancel }: SplitEditorProps
     const parsed = parseAmount(amount)
     return parsed === null ? 0 : toCents(parsed)
   })
+  const unreadable = parts.findIndex(({ amount }) => !isValid(amount))
   const remaining = total - cents.reduce((sum, value) => sum + value, 0)
   const ready = remaining === 0 && cents.every((value) => value > 0)
   const money = (value: number) => formatMoney(fromCents(value), {}, transaction.currency)
@@ -84,7 +91,8 @@ export function SplitEditor({ transaction, onSaved, onCancel }: SplitEditorProps
               inputMode="decimal"
               className="text-right"
               value={part.amount}
-              aria-invalid={part.amount !== '' && parseAmount(part.amount) === null}
+              aria-invalid={!isValid(part.amount)}
+              aria-describedby={statusId}
               onChange={(event) => change(part.key, { amount: event.target.value })}
             />
             <Button
@@ -124,12 +132,18 @@ export function SplitEditor({ transaction, onSaved, onCancel }: SplitEditorProps
           <Plus />
           Add part
         </Button>
-        <p role="status" className={remaining < 0 ? 'text-over' : 'text-muted'}>
-          {remaining === 0
-            ? 'Adds up'
-            : remaining > 0
-              ? `${money(remaining)} left to assign`
-              : `${money(-remaining)} too much`}
+        <p
+          id={statusId}
+          role="status"
+          className={remaining < 0 || unreadable >= 0 ? 'text-over' : 'text-muted'}
+        >
+          {unreadable >= 0
+            ? `Part ${unreadable + 1} needs an amount like 12.50`
+            : remaining === 0
+              ? 'Adds up'
+              : remaining > 0
+                ? `${money(remaining)} left to assign`
+                : `${money(-remaining)} too much`}
         </p>
       </div>
       <FormError error={save.error} />

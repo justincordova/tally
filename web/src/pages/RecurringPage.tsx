@@ -41,7 +41,9 @@ function SeriesLists({ series }: { series: Series[] }) {
       {active.length > 0 ? (
         <List rows={active} />
       ) : (
-        <p className="text-muted">Nothing is due. Charges that stopped are listed below.</p>
+        <p className="text-muted">
+          Nothing is due.{ended.length > 0 && ' Charges that stopped are listed below.'}
+        </p>
       )}
       {ended.length > 0 && (
         <Group title="Stopped" note="These haven't charged you when expected.">

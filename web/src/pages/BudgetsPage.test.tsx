@@ -71,3 +71,11 @@ it('edits the month on screen, not the current one', async () => {
   await waitFor(() => expect(api.callsTo('PUT /budgets/3')).toHaveLength(1))
   expect(api.callsTo('PUT /budgets/3')[0]?.body).toEqual({ month: '2026-11', amount: '1500' })
 })
+
+it('says what is wrong with an amount it cannot read', async () => {
+  const { user } = renderRoute('/budgets')
+  await user.click(await screen.findByRole('button', { name: /^Groceries/ }))
+  const amount = await screen.findByRole('textbox', { name: /Amount each month/ })
+  await user.type(amount, 'x')
+  expect(amount).toHaveAccessibleDescription('Enter an amount like 1,200.50.')
+})

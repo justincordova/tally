@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react'
+import { useState, type CSSProperties, type PointerEvent } from 'react'
 import { Link } from '@tanstack/react-router'
 import type { Dashboard } from '@/api/types'
 import { cn } from '@/lib/cn'
@@ -36,6 +36,21 @@ let drawn = false
 export function MonthStrip({ daily, bills_due, today }: StripData) {
   const [firstDraw] = useState(() => !drawn)
   const [selected, setSelected] = useState<string | null>(null)
+  // Days are too narrow to tap exactly, so a finger picks a day and a larger link opens it.
+  const [touching, setTouching] = useState(false)
+
+  function selectUnderFinger(event: PointerEvent<HTMLElement>) {
+    const isTouch = event.pointerType === 'touch'
+    if (event.type === 'pointerdown') setTouching(isTouch)
+    if (!isTouch) return
+    // A finger stays tied to the element it started on, so look up the one below it now.
+    const target =
+      event.type === 'pointerdown'
+        ? event.target
+        : document.elementFromPoint(event.clientX, event.clientY)
+    const day = target instanceof Element && target.closest<HTMLElement>('[data-day]')
+    if (day) setSelected(day.dataset.day ?? null)
+  }
 
   const days: StripDay[] = daily.map(({ date, amount }) => ({
     date,
@@ -60,9 +75,15 @@ export function MonthStrip({ daily, bills_due, today }: StripData) {
   return (
     <section aria-label="Spending by day">
       <ol
-        className={cn('flex h-32 items-stretch', firstDraw && 'strip-drawing')}
+        className={cn('flex h-32 touch-pan-y items-stretch', firstDraw && 'strip-drawing')}
         onAnimationEnd={() => (drawn = true)}
-        onPointerLeave={() => setSelected(null)}
+        onPointerDown={selectUnderFinger}
+        onPointerMove={selectUnderFinger}
+        onPointerLeave={(event) => event.pointerType !== 'touch' && setSelected(null)}
+        onClickCapture={(event) => {
+          // Keyboard clicks have no detail, and still open the day.
+          if (touching && event.detail > 0) event.preventDefault()
+        }}
       >
         {days.map((day, index) => {
           const due = billTotal(day)
@@ -70,16 +91,18 @@ export function MonthStrip({ daily, bills_due, today }: StripData) {
           return (
             <li
               key={day.date}
+              data-day={day.date}
               className={cn('flex-1', index > 0 && weekday(day.date) === 0 && 'ml-1.5 sm:ml-3')}
             >
               <Link
                 to="/activity"
+                draggable={false}
                 search={{ from: day.date, to: day.date }}
                 aria-label={describe(day)}
                 aria-current={isToday ? 'date' : undefined}
-                onPointerEnter={() => setSelected(day.date)}
+                onPointerEnter={(event) => event.pointerType !== 'touch' && setSelected(day.date)}
                 onFocus={() => setSelected(day.date)}
-                onBlur={() => setSelected(null)}
+                onBlur={() => !touching && setSelected(null)}
                 className="group flex h-full flex-col items-center outline-offset-0"
               >
                 <span className="flex min-h-0 w-full flex-1 items-end justify-center gap-0.5 rounded-t group-hover:bg-line/40">
@@ -123,6 +146,15 @@ export function MonthStrip({ daily, bills_due, today }: StripData) {
       </ol>
       <div className="mt-2 flex min-h-10 flex-wrap justify-between gap-x-6 text-sm text-muted">
         <p aria-hidden>{shown ? describe(shown) : 'Choose a day to see its transactions'}</p>
+        {touching && selected && (
+          <Link
+            to="/activity"
+            search={{ from: selected, to: selected }}
+            className="flex h-11 items-center font-medium text-accent underline underline-offset-2"
+          >
+            See transactions on {formatDay(selected)}
+          </Link>
+        )}
         {bills_due.length > 0 && (
           <p className="flex items-center gap-2">
             <span className="h-3.5 w-1.5 rounded-full border-[1.5px] border-accent" aria-hidden />

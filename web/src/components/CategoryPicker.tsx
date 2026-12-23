@@ -32,7 +32,7 @@ interface Option {
 /** Pick a category by typing part of its name. */
 export function CategoryPicker(props: CategoryPickerProps) {
   const { label, value, onChange, clearLabel, kind, quiet, onCloseFocus } = props
-  const { data: categories = [] } = useQuery(categoriesQuery)
+  const { data: categories = [], isPending, error } = useQuery(categoriesQuery)
   const [ownOpen, setOwnOpen] = useState(false)
   const open = props.open ?? ownOpen
   const [search, setSearch] = useState('')
@@ -140,7 +140,11 @@ export function CategoryPicker(props: CategoryPickerProps) {
           </ul>
           {options.length === 0 && (
             <p role="status" className="px-3 pb-3 text-sm text-muted">
-              No category matches "{search}".
+              {isPending
+                ? 'Loading categories'
+                : error && categories.length === 0
+                  ? `Categories couldn't load. ${error.message}`
+                  : `No category matches "${search}".`}
             </p>
           )}
         </Popover.Content>

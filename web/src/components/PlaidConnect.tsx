@@ -87,11 +87,14 @@ export default function PlaidConnect({ item }: PlaidConnectProps) {
   async function finish(message: string) {
     showNotice({ message, tone: 'info' })
     await client.invalidateQueries({ queryKey: ['plaid-items'] })
-    sync.mutate()
+    sync.mutate(message)
   }
 
-  function close() {
+  /** Keeps the button off until the bank is saved, so it can't be linked twice. */
+  async function whileBusy(work: Promise<void>) {
     setToken(null)
+    setBusy(true)
+    await work
     setBusy(false)
   }
 
@@ -109,12 +112,12 @@ export default function PlaidConnect({ item }: PlaidConnectProps) {
         <LinkWindow
           token={token}
           onSuccess={(publicToken, metadata) => {
-            close()
-            if (item) void repair(item.id)
-            else if (publicToken) void connect(publicToken, metadata)
+            if (item) void whileBusy(repair(item.id))
+            else if (publicToken) void whileBusy(connect(publicToken, metadata))
           }}
           onExit={(message) => {
-            close()
+            setToken(null)
+            setBusy(false)
             if (message) showNotice({ message, tone: 'error' })
           }}
         />
@@ -132,7 +135,7 @@ export default function PlaidConnect({ item }: PlaidConnectProps) {
               variant="outline"
               onClick={() => {
                 setDuplicate(null)
-                void connect(duplicate.publicToken, duplicate.metadata, true)
+                void whileBusy(connect(duplicate.publicToken, duplicate.metadata, true))
               }}
             >
               Connect anyway

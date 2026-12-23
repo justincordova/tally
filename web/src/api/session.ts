@@ -4,17 +4,23 @@ import type { SessionInfo } from '@/api/types'
 
 export const sessionQuery = queryOptions({
   queryKey: ['session'],
-  queryFn: async (): Promise<SessionInfo | null> => {
+  queryFn: async ({ client }): Promise<SessionInfo | null> => {
     try {
       const session = await request<SessionInfo>('GET', '/auth/session')
       setCsrfToken(session.csrf_token)
+      const before = client.getQueryData<SessionInfo | null>(['session'])
+      if (before && before.today !== session.today) {
+        void client.invalidateQueries({ predicate: (query) => query.queryKey[0] !== 'session' })
+      }
       return session
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) return null
       throw error
     }
   },
-  staleTime: Infinity,
+  // Checked again so a tab left open notices a new day or an expired session.
+  staleTime: 5 * 60_000,
+  refetchInterval: 5 * 60_000,
 })
 
 export function useSession(): SessionInfo {

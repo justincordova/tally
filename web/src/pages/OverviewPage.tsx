@@ -19,6 +19,7 @@ import {
   formatMonth,
   formatMonthName,
   monthOf,
+  monthRange,
 } from '@/lib/dates'
 import { formatMoney, isNegative, isZero } from '@/lib/money'
 
@@ -96,7 +97,7 @@ function Report({ data }: { data: Dashboard }) {
             <ul className="space-y-1.5">
               {data.changes.map((change, index) => (
                 <li key={index}>
-                  <Change change={change} month={data.month} />
+                  <Change change={change} month={data.month} isCurrent={data.is_current} />
                 </li>
               ))}
             </ul>
@@ -153,7 +154,11 @@ function Headline({ data }: { data: Dashboard }) {
     <section>
       <Figure amount={left} label={label} over={over} />
       <p className="mt-2">
-        {is_current ? <Pace data={data} /> : `${formatMoney(data.net_spending)} spent in total.`}
+        {is_current ? (
+          <Pace data={data} />
+        ) : (
+          `${formatMoney(data.budgeted_spending ?? '0')} spent from your budgets.`
+        )}
       </p>
       <p className="mt-1 text-sm text-muted">
         {is_current && 'Upcoming bills are not deducted. '}
@@ -197,19 +202,26 @@ function Pace({ data }: { data: Dashboard }) {
   return `${formatMoney(difference, { absolute: true })} ${isNegative(difference) ? 'over' : 'under'} the expected pace, ${days}.`
 }
 
-function Change({ change, month }: { change: Dashboard['changes'][number]; month: string }) {
+interface ChangeProps {
+  change: Dashboard['changes'][number]
+  month: string
+  isCurrent: boolean
+}
+
+function Change({ change, month, isCurrent }: ChangeProps) {
   switch (change.type) {
     case 'category_ahead':
       return (
         <>
           <Link
             to="/activity"
-            search={{ category: change.category_id, from: `${month}-01`, to: lastDay(month) }}
+            search={{ category: change.category_id, ...monthRange(month) }}
             className="font-medium underline decoration-control underline-offset-2"
           >
             {change.category}
           </Link>{' '}
-          is {formatMoney(change.difference)} ahead of the same days last month.
+          is {formatMoney(change.difference)} ahead of{' '}
+          {isCurrent ? 'the same days last month' : formatMonthName(addMonths(month, -1))}.
         </>
       )
     case 'price_increase':
@@ -234,12 +246,6 @@ function Change({ change, month }: { change: Dashboard['changes'][number]; month
         </Link>
       )
   }
-}
-
-function lastDay(month: string): string {
-  const end = new Date(`${addMonths(month, 1)}-01T00:00:00Z`)
-  end.setUTCDate(0)
-  return end.toISOString().slice(0, 10)
 }
 
 function UpcomingBills({ bills }: { bills: Dashboard['bills_due'] }) {

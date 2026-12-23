@@ -15,15 +15,17 @@ interface MoneyOptions {
 
 export function formatMoney(amount: string, options: MoneyOptions = {}, currency = 'USD'): string {
   const value = options.absolute ? amount.replace(/^-/, '') : amount
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency,
+  // Banks also report currencies without an ISO code, such as USDT, which Intl rejects.
+  const hasIsoCode = /^[A-Z]{3}$/i.test(currency)
+  const text = new Intl.NumberFormat('en-US', {
+    ...(hasIsoCode && { style: 'currency', currency }),
     signDisplay: options.signed ? 'exceptZero' : 'negative',
     maximumFractionDigits: options.whole ? 0 : 2,
     minimumFractionDigits: options.whole ? 0 : 2,
   })
     .format(value as Decimal)
     .replace('-', '\u2212')
+  return hasIsoCode ? text : `${text} ${currency}`
 }
 
 export function isNegative(amount: string): boolean {

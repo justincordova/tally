@@ -16,6 +16,7 @@ import { QueryState } from '@/components/QueryState'
 import { Button } from '@/components/ui/button'
 import { Field, FormError } from '@/components/ui/field'
 import { Select } from '@/components/ui/select'
+import { cn } from '@/lib/cn'
 import { formatFullDay } from '@/lib/dates'
 
 const route = getRouteApi('/accounts/$accountId/import')
@@ -170,6 +171,8 @@ function ImportSteps({ account }: { account: Account }) {
           onChange={(event) => {
             const chosen = event.target.files?.[0]
             if (!chosen) return
+            // Lets the same file be chosen again after fixing it.
+            event.target.value = ''
             setFile(chosen)
             inspect.mutate(chosen)
           }}
@@ -425,7 +428,7 @@ function Preview({ preview, saving, error, onBack, onSave }: PreviewProps) {
               <tr key={row.fingerprint} className="border-t border-line">
                 <td className="px-3 py-2 whitespace-nowrap">{formatFullDay(row.date)}</td>
                 <td className="max-w-80 truncate px-3 py-2">{row.merchant || row.description}</td>
-                <td className="px-3 py-2">
+                <td className="px-3 py-2 text-right">
                   <Amount value={row.amount} />
                 </td>
               </tr>
@@ -447,7 +450,9 @@ function Preview({ preview, saving, error, onBack, onSave }: PreviewProps) {
           Change the columns
         </Button>
         {undecided > 0 && (
-          <p className="text-sm text-muted">Decide on {undecided} possible duplicates first.</p>
+          <p className="text-sm text-muted">
+            Decide on {undecided} possible {undecided === 1 ? 'duplicate' : 'duplicates'} first.
+          </p>
         )}
         {total === 0 && undecided === 0 && (
           <p className="text-sm text-muted">There is nothing new in this file.</p>
@@ -467,7 +472,10 @@ function Table({ headers, children }: { headers: string[]; children: ReactNode }
               <th
                 key={header}
                 scope="col"
-                className="px-3 py-2 font-medium whitespace-nowrap text-muted"
+                className={cn(
+                  'px-3 py-2 font-medium whitespace-nowrap text-muted',
+                  header === 'Amount' && 'text-right',
+                )}
               >
                 {header}
               </th>

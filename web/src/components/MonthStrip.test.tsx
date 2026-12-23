@@ -37,3 +37,12 @@ it("opens a day's transactions", async () => {
   )
   expect(screen.getByLabelText('From')).toHaveValue('2026-12-22')
 })
+
+it('picks a day by touch, then opens it from a full-size link', async () => {
+  const { user, strip } = await openStrip()
+  const day = strip.getByRole('link', { name: /December 22: \$12\.50 spent/ })
+  await user.pointer({ keys: '[TouchA]', target: day })
+  expect(screen.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible()
+  await user.click(strip.getByRole('link', { name: 'See transactions on Dec 22' }))
+  expect(await screen.findByRole('heading', { name: 'Activity' })).toBeVisible()
+})

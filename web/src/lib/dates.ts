@@ -35,6 +35,13 @@ export function addMonths(month: string, count: number): string {
   return `${year}-${String((index % 12) + 1).padStart(2, '0')}`
 }
 
+/** The first and last day of a month, for the activity filters. */
+export function monthRange(month: string): { from: string; to: string } {
+  const end = new Date(`${addMonths(month, 1)}-01T00:00:00Z`)
+  end.setUTCDate(0)
+  return { from: `${month}-01`, to: end.toISOString().slice(0, 10) }
+}
+
 /** 0 is Sunday. */
 export const weekday = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay()
 
