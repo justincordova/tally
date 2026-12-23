@@ -1,3 +1,159 @@
-from fastapi import APIRouter
+from datetime import datetime
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field
+
+from tally.clock import today
+from tally.db import DbSession
+from tally.models.enums import ItemStatus, RunKind, RunStatus
+from tally.plaid import items
+from tally.plaid.client import PlaidClient, get_client
+from tally.plaid.sync import sync_items
+from tally.recurring.service import refresh_recurring
+from tally.routes.deps import AppSettings
+from tally.services import runs
+from tally.services.locks import sync_lock
 
 router = APIRouter(tags=["plaid"])
+
+RECENT_RUNS = 50
+
+Plaid = Annotated[PlaidClient, Depends(get_client)]
+
+
+class LinkTokenRequest(BaseModel):
+    item_id: int | None = None
+
+
+class LinkTokenResponse(BaseModel):
+    link_token: str
+
+
+class LinkAccountIn(BaseModel):
+    name: str = Field(max_length=200)
+    mask: str | None = Field(default=None, max_length=20)
+
+
+class LinkItemRequest(BaseModel):
+    public_token: str = Field(min_length=1, max_length=500)
+    institution_id: str | None = Field(default=None, max_length=100)
+    institution_name: str = Field(min_length=1, max_length=200)
+    accounts: list[LinkAccountIn] = Field(max_length=200)
+    confirm_duplicate: bool = False
+
+
+class DuplicateItemResponse(BaseModel):
+    detail: str
+    code: Literal["likely_duplicate"] = "likely_duplicate"
+
+
+class PlaidItemResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    institution_name: str
+    status: ItemStatus
+    history_complete: bool
+    last_synced_at: datetime | None
+    created_at: datetime
+
+
+class PlaidItemList(BaseModel):
+    items: list[PlaidItemResponse]
+    recorded_count: int
+    limit: int
+
+
+class SyncRunResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    kind: RunKind
+    plaid_item_id: int | None
+    status: RunStatus
+    started_at: datetime
+    finished_at: datetime | None
+    added: int
+    modified: int
+    removed: int
+    error: str | None
+
+
+@router.post("/plaid/link-token")
+def create_link_token(
+    body: LinkTokenRequest, db: DbSession, settings: AppSettings, client: Plaid
+) -> LinkTokenResponse:
+    """Start Link for a new bank, or to repair the login of the bank in `item_id`."""
+    if body.item_id is None:
+        items.check_linking_allowed(settings)
+        return LinkTokenResponse(link_token=client.create_link_token())
+    access_token = items.read_access_token(items.find_item(db, body.item_id), settings)
+    return LinkTokenResponse(link_token=client.create_link_token(access_token))
+
+
+@router.post(
+    "/plaid/items",
+    status_code=201,
+    response_model=PlaidItemResponse,
+    responses={409: {"model": DuplicateItemResponse}},
+)
+def link_item(
+    body: LinkItemRequest, db: DbSession, settings: AppSettings, client: Plaid
+) -> PlaidItemResponse | JSONResponse:
+    items.check_linking_allowed(settings)
+    accounts = [items.LinkAccount(account.name, account.mask) for account in body.accounts]
+    if not body.confirm_duplicate and items.is_likely_duplicate(
+        db, body.institution_id, body.institution_name, accounts
+    ):
+        duplicate = DuplicateItemResponse(
+            detail=f"{body.institution_name} looks like a bank you already linked. "
+            "Linking it twice can break the first connection."
+        )
+        return JSONResponse(duplicate.model_dump(), status_code=409)
+    item = items.link_item(
+        db, client, settings, body.public_token, body.institution_id, body.institution_name
+    )
+    return PlaidItemResponse.model_validate(item)
+
+
+@router.get("/plaid/items")
+def list_items(db: DbSession) -> PlaidItemList:
+    """List linked banks. The count includes removed ones, which still use a Trial slot."""
+    return PlaidItemList(
+        items=[PlaidItemResponse.model_validate(item) for item in items.list_items(db)],
+        recorded_count=items.count_recorded_items(db),
+        limit=items.ITEM_LIMIT,
+    )
+
+
+@router.post("/plaid/items/{item_id}/repaired")
+def mark_repaired(item_id: int, db: DbSession) -> PlaidItemResponse:
+    """Resume syncing after Link's update mode succeeds."""
+    item = items.find_item(db, item_id)
+    item.status = ItemStatus.ACTIVE
+    db.commit()
+    return PlaidItemResponse.model_validate(item)
+
+
+@router.delete("/plaid/items/{item_id}", status_code=204)
+def remove_item(
+    item_id: int, keep_history: bool, db: DbSession, settings: AppSettings, client: Plaid
+) -> None:
+    with sync_lock():
+        item = items.find_item(db, item_id)
+        items.remove_item(db, client, settings, item, today(settings), keep_history)
+        refresh_recurring(db, today(settings))
+        db.commit()
+
+
+@router.post("/sync")
+def sync_now(settings: AppSettings, client: Plaid) -> list[SyncRunResponse]:
+    """Sync every linked bank. A bank that fails is reported in its run, not as an HTTP error."""
+    return [SyncRunResponse.model_validate(run) for run in sync_items(client, settings)]
+
+
+@router.get("/sync/runs")
+def list_runs(db: DbSession) -> list[SyncRunResponse]:
+    return [SyncRunResponse.model_validate(run) for run in runs.recent_runs(db, RECENT_RUNS)]
