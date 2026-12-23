@@ -21,13 +21,14 @@ from tally.models import (
 )
 from tally.models.enums import AccountType, RuleField, RuleMatch, TransactionSource
 from tally.services.categorize import categorize
-from tally.services.default_categories import seed_categories
+from tally.services.default_categories import DEFAULTS, seed_categories
 
 SEED = 20261223
 MONTHS = 14
 UNREVIEWED_DAYS = 4
 PENDING_DAYS = 1
 CENT = Decimal("0.01")
+PLAID_CATEGORIES = {name: plaid[0] for name, _, _, _, plaid in DEFAULTS}
 
 
 @dataclass(frozen=True, slots=True)
@@ -144,11 +145,9 @@ class DemoBuilder:
             merchant=merchant,
             description=description or merchant.upper(),
             pending=pending,
+            plaid_category=PLAID_CATEGORIES[category] if category else None,
             reviewed_at=noon if reviewed else None,
         )
-        # Demo rows have no Plaid category, so the "bank's" choice is set directly.
-        if category is not None:
-            transaction.plaid_category_id = self.categories[category].id
         self.transactions.append(transaction)
         return transaction
 
@@ -261,10 +260,7 @@ class DemoBuilder:
         )
         self.db.add(rule)
         self.db.flush()
-        chosen = {t: t.plaid_category_id for t in self.transactions}
         categorize(self.db, self.transactions)
-        for transaction, category_id in chosen.items():
-            transaction.plaid_category_id = category_id
         split = next(t for t in self.transactions if t.amount == Decimal("-126.30"))
         split.splits = [
             TransactionSplit(category_id=self.id("Shopping"), amount=Decimal("-86.30")),

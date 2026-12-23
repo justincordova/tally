@@ -8,6 +8,7 @@ from tally.clock import DEMO_TODAY
 from tally.demo.generate import generate_demo
 from tally.models import Account, BalanceSnapshot, Transaction
 from tally.models.enums import AccountType
+from tally.services.categorize import recategorize_all
 from tally.services.reporting import reporting_lines
 
 
@@ -49,3 +50,12 @@ def test_demo_balances_follow_transactions_and_stay_plausible(db: Session) -> No
         )
         assert lowest is not None
         assert lowest >= 0, f"{account.name} ({AccountType(account.type)}) dips to {lowest}"
+
+
+def test_demo_categories_survive_a_rule_change(db: Session) -> None:
+    generate_demo(db)
+    rows = db.scalars(select(Transaction).order_by(Transaction.id)).all()
+    before = [(row.plaid_category_id, row.rule_category_id) for row in rows]
+    recategorize_all(db)
+    assert [(row.plaid_category_id, row.rule_category_id) for row in rows] == before
+    assert sum(category is None for category, _ in before) < 20
