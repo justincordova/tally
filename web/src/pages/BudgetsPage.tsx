@@ -48,6 +48,7 @@ function Budgets({ data, isLatest }: { data: BudgetMonth; isLatest: boolean }) {
   const [editingId, setEditingId] = useState<number | null>(null)
   const budgeted = data.categories.filter(({ budget }) => budget !== null)
   const others = data.categories.filter(({ budget }) => budget === null)
+  const groups = [...new Set(others.map(({ group }) => group))]
   const editing = data.categories.find(({ category_id }) => category_id === editingId)
   const over = isNegative(data.left)
 
@@ -102,29 +103,40 @@ function Budgets({ data, isLatest }: { data: BudgetMonth; isLatest: boolean }) {
           <p className="mb-3 text-sm text-muted">
             {formatMoney(data.unbudgeted_spending)} spent, including anything uncategorized.
           </p>
-          <ul className="grid gap-x-10 md:grid-cols-2">
-            {others.map((row) => (
-              <li
-                key={row.category_id}
-                className="flex items-center gap-3 border-t border-line py-2 text-sm"
-              >
-                <CategoryIcon icon={row.icon} className="size-[1.375rem]" />
-                <span className="min-w-0 flex-1 truncate">{row.name}</span>
-                {!isZero(row.net_spending) && (
-                  <span className="figures text-muted">{formatMoney(row.net_spending)}</span>
-                )}
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-accent hover:text-accent"
-                  aria-label={`Set a budget for ${row.name}`}
-                  onClick={() => setEditingId(row.category_id)}
-                >
-                  Set budget
-                </Button>
-              </li>
+          <div className="gap-x-10 md:columns-2">
+            {groups.map((group) => (
+              <section key={group} className="mb-7 break-inside-avoid">
+                <h3 className="pb-1.5 text-sm font-semibold">{group}</h3>
+                <ul>
+                  {others
+                    .filter((row) => row.group === group)
+                    .map((row) => (
+                      <li
+                        key={row.category_id}
+                        className="flex items-center gap-3 border-t border-line py-2 text-sm"
+                      >
+                        <CategoryIcon icon={row.icon} className="size-[1.375rem]" />
+                        <span className="min-w-0 flex-1 truncate">{row.name}</span>
+                        {!isZero(row.net_spending) && (
+                          <span className="figures text-muted">
+                            {formatMoney(row.net_spending)}
+                          </span>
+                        )}
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-accent hover:text-accent"
+                          aria-label={`Set a budget for ${row.name}`}
+                          onClick={() => setEditingId(row.category_id)}
+                        >
+                          Set budget
+                        </Button>
+                      </li>
+                    ))}
+                </ul>
+              </section>
             ))}
-          </ul>
+          </div>
         </Section>
       )}
 

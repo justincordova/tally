@@ -56,8 +56,8 @@ class Habit:
 BILLS = (
     Bill("Maple Street Apartments", "MAPLE STREET APTS RENT", "Rent", 1, "1450.00", "checking"),
     Bill("City Power & Light", "CITY POWER LIGHT AUTOPAY", "Utilities", 12, "84.20", "checking"),
-    Bill("Northline Internet", "NORTHLINE INTERNET", "Utilities", 18, "60.00"),
-    Bill("Pocket Mobile", "POCKET MOBILE WIRELESS", "Utilities", 27, "35.00"),
+    Bill("Northline Internet", "NORTHLINE INTERNET", "Internet and phone", 18, "60.00"),
+    Bill("Pocket Mobile", "POCKET MOBILE WIRELESS", "Internet and phone", 27, "35.00"),
     Bill(
         "Reelhouse",
         "REELHOUSE STREAMING",
@@ -68,8 +68,11 @@ BILLS = (
         changed_on=date(2026, 12, 1),
     ),
     Bill("Tunewave", "TUNEWAVE PREMIUM", "Subscriptions", 21, "11.99"),
-    Bill("Granite Gym", "GRANITE GYM MEMBERSHIP", "Health", 5, "39.00"),
-    Bill("Harbor Student Loans", "HARBOR STUDENT LN PMT", "Loan payment", 28, "210.00", "checking"),
+    Bill("Beacon Auto Insurance", "BEACON AUTO INS PREMIUM", "Insurance", 7, "96.00"),
+    Bill("Granite Gym", "GRANITE GYM MEMBERSHIP", "Gym and fitness", 5, "39.00"),
+    Bill(
+        "Harbor Student Loans", "HARBOR STUDENT LN PMT", "Student loans", 28, "210.00", "checking"
+    ),
 )
 
 HABITS = (
@@ -79,23 +82,30 @@ HABITS = (
     Habit(("Metro Transit",), "Transport", 0.5, 0.15, 3, 6),
     Habit(("Pine Hardware", "Lantern Books", "Everyday Goods"), "Shopping", 0.08, 0.22, 12, 90),
     Habit(("Starlight Cinema", "The Velvet Room"), "Entertainment", 0.02, 0.18, 14, 45),
+    Habit(("Sunny Side Fuel",), "Gas", 0.08, 0.2, 24, 46),
+    Habit(("Threadwell",), "Clothing", 0.01, 0.08, 18, 85),
     Habit(("Corner Pharmacy",), "Health", 0.04, 0.05, 8, 34),
 )
 
 BUDGETS = {
-    "Rent": "1450",
-    "Utilities": "190",
+    "Rent": "1500",
+    "Utilities": "95",
+    "Internet and phone": "95",
     "Groceries": "480",
     "Dining": "360",
     "Coffee": "80",
-    "Transport": "90",
+    "Transport": "70",
+    "Gas": "140",
+    "Car maintenance": "60",
+    "Insurance": "120",
     "Shopping": "200",
     "Entertainment": "90",
-    "Subscriptions": "30",
-    "Health": "80",
-    "Loan payment": "210",
+    "Subscriptions": "45",
+    "Health": "45",
+    "Gym and fitness": "45",
+    "Student loans": "210",
 }
-ROLLOVER = ("Groceries", "Shopping")
+ROLLOVER = ("Groceries", "Shopping", "Car maintenance")
 
 
 def days(start: date, end: date) -> Iterator[date]:
@@ -203,7 +213,7 @@ class DemoBuilder:
     def add_transfers(
         self, checking: Account, savings: Account, loan: Account, month: date
     ) -> None:
-        saved = Decimal("700.00")
+        saved = Decimal("450.00")
         self.add(checking, month.replace(day=16), -saved, "Transfer to savings", "Transfer")
         self.add(savings, month.replace(day=16), saved, "Transfer from checking", "Transfer")
         self.add(loan, month.replace(day=28), Decimal("210.00"), "Payment received", None)
@@ -237,12 +247,16 @@ class DemoBuilder:
 
     def add_one_offs(self, card: Account, checking: Account) -> None:
         for day, amount, merchant, category in (
+            (date(2026, 3, 14), "-318.40", "Quarter Turn Garage", "Car maintenance"),
+            (date(2026, 8, 22), "-64.95", "Quarter Turn Garage", "Car maintenance"),
+            (date(2026, 12, 8), "-88.20", "Quarter Turn Garage", "Car maintenance"),
             (date(2026, 7, 10), "-486.40", "Skylark Air", "Travel"),
             (date(2026, 7, 18), "-612.75", "Cedar Point Inn", "Travel"),
             (date(2026, 11, 27), "-148.00", "Everyday Goods", "Shopping"),
             (date(2026, 12, 3), "48.00", "Everyday Goods", "Shopping"),
             (date(2026, 12, 14), "-126.30", "Pine Hardware", "Shopping"),
             (date(2026, 12, 22), "-42.00", "KIOSK 0082", None),
+            (date(2026, 12, 23), "-5.75", "Blue Door Coffee", "Coffee"),
         ):
             self.add(card, day, Decimal(amount), merchant, category)
         for year in (2025, 2026):
@@ -264,7 +278,9 @@ class DemoBuilder:
         split = next(t for t in self.transactions if t.amount == Decimal("-126.30"))
         split.splits = [
             TransactionSplit(category_id=self.id("Shopping"), amount=Decimal("-86.30")),
-            TransactionSplit(category_id=self.id("Home"), amount=Decimal("-40.00"), note="Paint"),
+            TransactionSplit(
+                category_id=self.id("Home repairs"), amount=Decimal("-40.00"), note="Paint"
+            ),
         ]
         split.notes = "Shelf brackets and paint"
 

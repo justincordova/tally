@@ -70,7 +70,7 @@ def test_rollover_starts_this_month_and_clears(
 def test_only_expense_categories_roll_over(
     client: TestClient, categories: dict[str, Category]
 ) -> None:
-    income = {"name": "Gifts", "group": "Income", "kind": "income", "rollover": True}
+    income = {"name": "Windfall", "group": "Income", "kind": "income", "rollover": True}
     assert client.post(URL, json=income).status_code == 400
     paycheck = f"{URL}/{categories['Paycheck'].id}"
     assert client.patch(paycheck, json={"rollover": True}).status_code == 400

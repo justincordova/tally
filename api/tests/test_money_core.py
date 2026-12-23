@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from tally.errors import ConflictError, TallyError
-from tally.models import CategoryRule, TransactionSplit
+from tally.models import CategoryRule, PlaidCategoryMap, TransactionSplit
 from tally.models.enums import AccountType, RuleField, RuleMatch
 from tally.services.categorize import categorize, map_plaid_category
 from tally.services.default_categories import seed_categories
@@ -119,3 +119,18 @@ def test_sync_lock_blocks_a_second_holder_and_releases_on_error(db: Session) -> 
         raise RuntimeError
     with sync_lock():
         pass
+
+
+def test_common_bank_categories_land_where_people_expect(db: Session) -> None:
+    names = {category.id: name for name, category in seed_categories(db).items()}
+    mapping = {row.plaid_category: row.category_id for row in db.scalars(select(PlaidCategoryMap))}
+    expected = {
+        "GENERAL_SERVICES_AUTOMOTIVE": "Car maintenance",
+        "PERSONAL_CARE_GYMS_AND_FITNESS_CENTERS": "Gym and fitness",
+        "MEDICAL_VETERINARY_SERVICES": "Pets",
+        "GOVERNMENT_AND_NON_PROFIT_TAX_PAYMENT": "Taxes",
+        "INCOME_TAX_REFUND": "Other income",
+        "FOOD_AND_DRINK_FAST_FOOD": "Dining",
+    }
+    found = {key: names[map_plaid_category(key, mapping) or 0] for key in expected}
+    assert found == expected

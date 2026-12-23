@@ -32,6 +32,16 @@ import {
   Train,
   ForkKnife,
   Wrench,
+  Bicycle,
+  Hammer,
+  HandHeart,
+  Laptop,
+  LetterCircleP,
+  TShirt,
+  Taxi,
+  Toolbox,
+  Umbrella,
+  WifiHigh,
   type Icon,
 } from '@phosphor-icons/react'
 
@@ -70,6 +80,16 @@ export const ICONS: Record<string, Icon> = {
   car: Car,
   'gamepad-2': GameController,
   'piggy-bank': PiggyBank,
+  wifi: WifiHigh,
+  hammer: Hammer,
+  toolbox: Toolbox,
+  parking: LetterCircleP,
+  taxi: Taxi,
+  shirt: TShirt,
+  laptop: Laptop,
+  bicycle: Bicycle,
+  'hand-heart': HandHeart,
+  umbrella: Umbrella,
 }
 
 const TONES = {
@@ -110,6 +130,16 @@ const ICON_TONES: Record<string, keyof typeof TONES> = {
   plane: 'blue',
   'train-front': 'blue',
   car: 'blue',
+  wifi: 'teal',
+  hammer: 'blue',
+  toolbox: 'blue',
+  parking: 'blue',
+  taxi: 'blue',
+  shirt: 'rose',
+  laptop: 'violet',
+  bicycle: 'violet',
+  'hand-heart': 'rose',
+  umbrella: 'teal',
 }
 
 /** Related categories share a color, so a list can be scanned without reading every name. */
