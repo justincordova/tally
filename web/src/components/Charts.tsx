@@ -1,0 +1,181 @@
+import type { ReactNode } from 'react'
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+  type TooltipContentProps,
+} from 'recharts'
+import type { Dashboard } from '@/api/types'
+import { formatDay, formatFullDay, formatMonth, formatShortMonth } from '@/lib/dates'
+import { formatMoney } from '@/lib/money'
+
+const axis = {
+  tickLine: false,
+  axisLine: false,
+  tick: { fill: 'var(--muted)', fontSize: 12 },
+} as const
+
+/** Values are numbers only to set the size of each mark. Text always uses the exact strings. */
+const compact = (value: number) =>
+  new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    notation: 'compact',
+    maximumFractionDigits: 1,
+  }).format(value)
+
+function TooltipBox({ children }: { children: ReactNode }) {
+  return (
+    <div className="rounded-md border border-line bg-surface px-3 py-2 text-sm shadow-md">
+      {children}
+    </div>
+  )
+}
+
+export function CashFlowChart({ months }: { months: Dashboard['cash_flow'] }) {
+  const data = months.map((flow) => ({
+    ...flow,
+    in: Math.max(Number(flow.income), 0),
+    out: Math.max(Number(flow.spending), 0),
+  }))
+  return (
+    <figure>
+      <div className="h-48" aria-hidden>
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart
+            data={data}
+            barGap={2}
+            margin={{ top: 4, right: 0, bottom: 0, left: 0 }}
+            accessibilityLayer={false}
+          >
+            <XAxis dataKey="month" tickFormatter={formatShortMonth} {...axis} />
+            <YAxis width={48} tickCount={4} tickFormatter={compact} {...axis} />
+            <Tooltip
+              cursor={{ fill: 'var(--line)', opacity: 0.4 }}
+              isAnimationActive={false}
+              content={({ payload }: TooltipContentProps) => {
+                const flow = payload?.[0]?.payload as (typeof data)[number] | undefined
+                if (!flow) return null
+                return (
+                  <TooltipBox>
+                    <p className="font-medium">{formatMonth(flow.month)}</p>
+                    <p>{formatMoney(flow.income)} in</p>
+                    <p>{formatMoney(flow.spending)} out</p>
+                  </TooltipBox>
+                )
+              }}
+            />
+            <Bar
+              dataKey="in"
+              fill="var(--positive)"
+              radius={[2, 2, 0, 0]}
+              maxBarSize={18}
+              isAnimationActive={false}
+            />
+            <Bar
+              dataKey="out"
+              fill="var(--ink)"
+              radius={[2, 2, 0, 0]}
+              maxBarSize={18}
+              isAnimationActive={false}
+            />
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+      <figcaption className="mt-2 flex gap-4 text-sm text-muted">
+        <span className="flex items-center gap-1.5">
+          <span className="size-2.5 rounded-sm bg-positive" aria-hidden /> Money in
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="size-2.5 rounded-sm bg-ink" aria-hidden /> Money out
+        </span>
+      </figcaption>
+      <table className="sr-only">
+        <caption>Cash flow by month</caption>
+        <thead>
+          <tr>
+            <th scope="col">Month</th>
+            <th scope="col">In</th>
+            <th scope="col">Out</th>
+            <th scope="col">Net</th>
+          </tr>
+        </thead>
+        <tbody>
+          {months.map(({ month, income, spending, net }) => (
+            <tr key={month}>
+              <th scope="row">{formatMonth(month)}</th>
+              <td>{formatMoney(income)}</td>
+              <td>{formatMoney(spending)}</td>
+              <td>{formatMoney(net, { signed: true })}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </figure>
+  )
+}
+
+export function NetWorthChart({ points }: { points: Dashboard['net_worth_history'] }) {
+  const data = points.map((point) => ({ ...point, value: Number(point.amount) }))
+  const first = points[0]
+  const last = points.at(-1)
+  if (!first || !last || points.length < 2) {
+    return (
+      <p className="text-sm text-muted">The chart starts once there are two days of history.</p>
+    )
+  }
+  return (
+    <figure>
+      <div className="h-48" aria-hidden>
+        <ResponsiveContainer width="100%" height="100%">
+          <AreaChart
+            data={data}
+            margin={{ top: 4, right: 0, bottom: 0, left: 0 }}
+            accessibilityLayer={false}
+          >
+            <XAxis dataKey="date" tickFormatter={formatDay} minTickGap={48} {...axis} />
+            <YAxis
+              width={48}
+              tickCount={4}
+              tickFormatter={compact}
+              domain={['auto', 'auto']}
+              {...axis}
+            />
+            <Tooltip
+              isAnimationActive={false}
+              cursor={{ stroke: 'var(--control)' }}
+              content={({ payload }: TooltipContentProps) => {
+                const point = payload?.[0]?.payload as (typeof data)[number] | undefined
+                if (!point) return null
+                return (
+                  <TooltipBox>
+                    <p className="font-medium">{formatMoney(point.amount)}</p>
+                    <p className="text-muted">{formatFullDay(point.date)}</p>
+                  </TooltipBox>
+                )
+              }}
+            />
+            <Area
+              dataKey="value"
+              baseValue="dataMin"
+              stroke="var(--accent)"
+              strokeWidth={2}
+              fill="var(--accent)"
+              fillOpacity={0.08}
+              isAnimationActive={false}
+            />
+          </AreaChart>
+        </ResponsiveContainer>
+      </div>
+      <figcaption className="mt-2 text-sm text-muted">
+        {formatMoney(first.amount)} on {formatFullDay(first.date)}, {formatMoney(last.amount)} on{' '}
+        {formatFullDay(last.date)}
+      </figcaption>
+    </figure>
+  )
+}

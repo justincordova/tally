@@ -33,3 +33,22 @@ export function isNegative(amount: string): boolean {
 export function isZero(amount: string): boolean {
   return !/[1-9]/.test(amount)
 }
+
+/** Whole cents are exact in JavaScript up to 90 trillion dollars, so split totals can use them. */
+export function toCents(amount: string): number {
+  const [whole = '0', fraction = ''] = amount.replace('-', '').split('.')
+  const cents = Number(whole) * 100 + Number(fraction.padEnd(2, '0'))
+  return isNegative(amount) ? -cents : cents
+}
+
+export function fromCents(cents: number): string {
+  const digits = String(Math.abs(cents)).padStart(3, '0')
+  return `${cents < 0 ? '-' : ''}${digits.slice(0, -2)}.${digits.slice(-2)}`
+}
+
+/** Turns typed text such as "$1,200.5" into an API amount, or null if it isn't one. */
+export function parseAmount(text: string): string | null {
+  const plain = text.replace(/[$,\s]/g, '').replace('\u2212', '-')
+  if (!/^-?(\d{1,12}(\.\d{0,2})?|\.\d{1,2})$/.test(plain)) return null
+  return plain.replace(/^(-?)\./, '$10.').replace(/\.$/, '')
+}

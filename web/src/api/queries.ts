@@ -1,0 +1,284 @@
+import {
+  infiniteQueryOptions,
+  queryOptions,
+  useMutation,
+  useQueryClient,
+  type InfiniteData,
+  type QueryClient,
+} from '@tanstack/react-query'
+import { request } from '@/api/client'
+import type {
+  Account,
+  AccountType,
+  BudgetMonth,
+  Category,
+  CategoryKind,
+  Dashboard,
+  PlaidItems,
+  Rule,
+  RulePattern,
+  Series,
+  SplitInput,
+  SyncRun,
+  Transaction,
+  TransactionEdit,
+  TransactionPage,
+} from '@/api/types'
+import { showNotice } from '@/lib/notice'
+
+export interface TransactionFilters {
+  search?: string
+  account_id?: number
+  category_id?: number
+  uncategorized?: boolean
+  date_from?: string
+  date_to?: string
+  reviewed?: boolean
+  excluded?: boolean
+  pending?: boolean
+  amount_min?: string
+  amount_max?: string
+}
+
+export const dashboardQuery = (month?: string) =>
+  queryOptions({
+    queryKey: ['dashboard', month ?? 'current'],
+    queryFn: () => request<Dashboard>('GET', '/dashboard', { query: { month } }),
+  })
+
+export const budgetsQuery = (month: string) =>
+  queryOptions({
+    queryKey: ['budgets', month],
+    queryFn: () => request<BudgetMonth>('GET', '/budgets', { query: { month } }),
+  })
+
+export const recurringQuery = queryOptions({
+  queryKey: ['recurring'],
+  queryFn: () => request<Series[]>('GET', '/recurring'),
+})
+
+export const accountsQuery = queryOptions({
+  queryKey: ['accounts'],
+  queryFn: () => request<Account[]>('GET', '/accounts'),
+})
+
+export const categoriesQuery = queryOptions({
+  queryKey: ['categories'],
+  queryFn: () => request<Category[]>('GET', '/categories'),
+})
+
+export const rulesQuery = queryOptions({
+  queryKey: ['rules'],
+  queryFn: () => request<Rule[]>('GET', '/rules'),
+})
+
+export const plaidItemsQuery = queryOptions({
+  queryKey: ['plaid-items'],
+  queryFn: () => request<PlaidItems>('GET', '/plaid/items'),
+  refetchInterval: 5 * 60_000,
+})
+
+export const syncRunsQuery = queryOptions({
+  queryKey: ['sync-runs'],
+  queryFn: () => request<SyncRun[]>('GET', '/sync/runs'),
+})
+
+export const reviewCountQuery = queryOptions({
+  queryKey: ['review-count'],
+  queryFn: () => request<{ count: number }>('GET', '/transactions/review-count'),
+})
+
+export const transactionsQuery = (filters: TransactionFilters, limit = 100) =>
+  infiniteQueryOptions({
+    queryKey: ['transactions', filters, limit],
+    queryFn: ({ pageParam }) =>
+      request<TransactionPage>('GET', '/transactions', {
+        query: { ...filters, cursor: pageParam, limit },
+      }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (page) => page.next_cursor ?? undefined,
+  })
+
+/** Everything calculated from transactions. Lists are left alone so rows don't jump mid-edit. */
+function refreshTotals(client: QueryClient) {
+  for (const key of ['dashboard', 'budgets', 'review-count', 'recurring']) {
+    void client.invalidateQueries({ queryKey: [key] })
+  }
+}
+
+function replaceTransaction(client: QueryClient, changed: Transaction) {
+  client.setQueriesData<InfiniteData<TransactionPage>>({ queryKey: ['transactions'] }, (data) =>
+    data
+      ? {
+          ...data,
+          pages: data.pages.map((page) => ({
+            ...page,
+            items: page.items.map((item) => (item.id === changed.id ? changed : item)),
+          })),
+        }
+      : data,
+  )
+  refreshTotals(client)
+  // Mark other cached lists as old, so they reload the next time they are opened.
+  void client.invalidateQueries({ queryKey: ['transactions'], refetchType: 'none' })
+}
+
+export function useUpdateTransaction() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, ...edit }: TransactionEdit & { id: number }) =>
+      request<Transaction>('PATCH', `/transactions/${id}`, { body: edit }),
+    onSuccess: (changed) => replaceTransaction(client, changed),
+  })
+}
+
+export function useSaveSplits() {
+  const client = useQueryClient()
+  return useMutation({
+    meta: { showsOwnError: true },
+    mutationFn: ({ id, splits }: { id: number; splits: SplitInput[] }) =>
+      request<Transaction>('PUT', `/transactions/${id}/splits`, { body: { splits } }),
+    onSuccess: (changed) => replaceTransaction(client, changed),
+  })
+}
+
+export function useReviewTransactions() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (ids: number[]) =>
+      request<{ reviewed: number; remaining: number }>('POST', '/transactions/review', {
+        body: { ids },
+      }),
+    onSuccess: () => {
+      refreshTotals(client)
+      void client.invalidateQueries({ queryKey: ['transactions'] })
+    },
+  })
+}
+
+export function useUndoReview() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (ids: number[]) =>
+      Promise.all(
+        ids.map((id) =>
+          request<Transaction>('PATCH', `/transactions/${id}`, { body: { reviewed: false } }),
+        ),
+      ),
+    onSettled: () => {
+      refreshTotals(client)
+      void client.invalidateQueries({ queryKey: ['transactions'] })
+    },
+  })
+}
+
+/** For changes that can touch any number on screen, such as rules, imports, and syncs. */
+function useChange<Input, Output>(
+  mutationFn: (input: Input) => Promise<Output>,
+  { showsOwnError = false } = {},
+) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn,
+    meta: { showsOwnError },
+    onSuccess: () =>
+      client.invalidateQueries({ predicate: (query) => query.queryKey[0] !== 'session' }),
+  })
+}
+
+export const useSetBudget = () =>
+  useChange(
+    ({ category_id, ...body }: { category_id: number; month: string; amount: string | null }) =>
+      request<BudgetMonth>('PUT', `/budgets/${category_id}`, { body }),
+  )
+
+export const useDismissSeries = () =>
+  useChange(({ id, dismissed }: { id: number; dismissed: boolean }) =>
+    request<Series>('PATCH', `/recurring/${id}`, { body: { dismissed } }),
+  )
+
+interface NewAccount {
+  name: string
+  type: AccountType
+  current_balance: string
+}
+
+export const useCreateAccount = () =>
+  useChange((body: NewAccount) => request<Account>('POST', '/accounts', { body }), {
+    showsOwnError: true,
+  })
+
+export const useUpdateAccount = () =>
+  useChange(
+    ({ id, ...body }: { id: number; name?: string; hidden?: boolean; current_balance?: string }) =>
+      request<Account>('PATCH', `/accounts/${id}`, { body }),
+    { showsOwnError: true },
+  )
+
+interface CategoryFields {
+  name: string
+  group: string
+  icon: string
+  kind: CategoryKind
+}
+
+export const useSaveCategory = () =>
+  useChange(
+    ({ id, ...body }: CategoryFields & { id?: number }) =>
+      id === undefined
+        ? request<Category>('POST', '/categories', { body })
+        : request<Category>('PATCH', `/categories/${id}`, { body }),
+    { showsOwnError: true },
+  )
+
+export const useSetRollover = () =>
+  useChange(({ id, rollover }: { id: number; rollover: boolean }) =>
+    request<Category>('PATCH', `/categories/${id}`, { body: { rollover } }),
+  )
+
+export const useDeleteCategory = () =>
+  useChange(
+    ({ id, replacement_id }: { id: number; replacement_id: number | null }) =>
+      request<void>('DELETE', `/categories/${id}`, { query: { replacement_id } }),
+    { showsOwnError: true },
+  )
+
+export const useSaveRule = () =>
+  useChange(
+    ({ id, ...body }: RulePattern & { category_id: number; id?: number }) =>
+      id === undefined
+        ? request<Rule>('POST', '/rules', { body })
+        : request<Rule>('PATCH', `/rules/${id}`, { body }),
+    { showsOwnError: true },
+  )
+
+export const useDeleteRule = () =>
+  useChange((id: number) => request<void>('DELETE', `/rules/${id}`))
+
+export const useOrderRules = () =>
+  useChange((ids: number[]) => request<Rule[]>('PUT', '/rules/order', { body: { ids } }))
+
+export const useSync = () =>
+  useChange(async () => {
+    const runs = await request<SyncRun[]>('POST', '/sync')
+    const failed = runs.find(({ status }) => status === 'failed')
+    const added = runs.reduce((sum, run) => sum + run.added, 0)
+    showNotice(
+      failed
+        ? { message: failed.error ?? "A bank couldn't sync.", tone: 'error' }
+        : { message: `Up to date. ${added} new transactions.`, tone: 'info' },
+    )
+    return runs
+  })
+
+export const useRemoveBank = () =>
+  useChange(
+    ({ id, keep_history }: { id: number; keep_history: boolean }) =>
+      request<void>('DELETE', `/plaid/items/${id}`, { query: { keep_history } }),
+    { showsOwnError: true },
+  )
+
+export const useImport = () =>
+  useChange((body: FormData) => request<{ imported: number }>('POST', '/imports', { body }), {
+    showsOwnError: true,
+  })

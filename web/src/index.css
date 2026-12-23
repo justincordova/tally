@@ -73,7 +73,46 @@
     ::before,
     ::after {
       animation-duration: 0.01ms !important;
+      animation-delay: 0ms !important;
       transition-duration: 0.01ms !important;
     }
+  }
+}
+
+@layer components {
+  .dialog-overlay[data-state='open'] {
+    animation: fade-in 150ms ease-out;
+  }
+
+  .dialog-content[data-state='open'] {
+    animation: sheet-in 200ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  .strip-stroke {
+    transform-origin: bottom;
+  }
+
+  .strip-drawing .strip-stroke {
+    animation: draw-stroke 320ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+    animation-delay: calc(var(--index) * 14ms);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    margin-bottom: -12px;
+  }
+}
+
+@keyframes draw-stroke {
+  from {
+    transform: scaleY(0);
   }
 }

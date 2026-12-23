@@ -1,0 +1,313 @@
+import { lazy, Suspense, type ReactNode } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { getRouteApi, Link } from '@tanstack/react-router'
+import { RefreshCw } from 'lucide-react'
+import { dashboardQuery, plaidItemsQuery, useSync } from '@/api/queries'
+import { useSession } from '@/api/session'
+import type { Dashboard } from '@/api/types'
+import { BudgetBar, BudgetStatus } from '@/components/BudgetBar'
+import { MonthNav } from '@/components/MonthNav'
+import { MonthStrip } from '@/components/MonthStrip'
+import { PageHeader } from '@/components/PageHeader'
+import { Empty, QueryState } from '@/components/QueryState'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/cn'
+import {
+  addMonths,
+  daysBetween,
+  formatDay,
+  formatMonth,
+  formatMonthName,
+  monthOf,
+} from '@/lib/dates'
+import { formatMoney, isNegative, isZero } from '@/lib/money'
+
+const CashFlowChart = lazy(() =>
+  import('@/components/Charts').then((charts) => ({ default: charts.CashFlowChart })),
+)
+const NetWorthChart = lazy(() =>
+  import('@/components/Charts').then((charts) => ({ default: charts.NetWorthChart })),
+)
+
+const route = getRouteApi('/')
+
+export function OverviewPage() {
+  const { today } = useSession()
+  const { month = monthOf(today) } = route.useSearch()
+  const navigate = route.useNavigate()
+  const latest = monthOf(today)
+  const query = useQuery(dashboardQuery(month === latest ? undefined : month))
+
+  return (
+    <>
+      <PageHeader title="Overview">
+        <MonthNav
+          month={month}
+          latest={latest}
+          onChange={(next) => void navigate({ search: next === latest ? {} : { month: next } })}
+        />
+        <SyncButton />
+      </PageHeader>
+      <QueryState query={query}>
+        {(data) =>
+          data.net_worth === null && !hasActivity(data) ? <FirstRun /> : <Report data={data} />
+        }
+      </QueryState>
+    </>
+  )
+}
+
+const hasActivity = ({ cash_flow }: Dashboard) =>
+  cash_flow.some(({ income, spending }) => !isZero(income) || !isZero(spending))
+
+function SyncButton() {
+  const { data } = useQuery(plaidItemsQuery)
+  const sync = useSync()
+  if (!data?.items.length) return null
+  return (
+    <Button variant="outline" size="sm" disabled={sync.isPending} onClick={() => sync.mutate()}>
+      <RefreshCw className={cn(sync.isPending && 'animate-spin')} />
+      {sync.isPending ? 'Syncing' : 'Sync now'}
+    </Button>
+  )
+}
+
+function FirstRun() {
+  return (
+    <Empty title="Add an account to get started">
+      <p>
+        Connect a bank or import a CSV file. Your spending, bills, and budgets will show up here.
+      </p>
+      <Link to="/accounts" className="font-medium text-accent underline underline-offset-2">
+        Go to Accounts
+      </Link>
+    </Empty>
+  )
+}
+
+function Report({ data }: { data: Dashboard }) {
+  return (
+    <div className="space-y-10">
+      <Headline data={data} />
+      <MonthStrip key={data.month} {...data} />
+      <div className="grid gap-x-14 gap-y-10 md:grid-cols-2">
+        {data.changes.length > 0 && (
+          <Section title="What changed" className="md:col-span-2">
+            <ul className="space-y-1.5">
+              {data.changes.map((change, index) => (
+                <li key={index}>
+                  <Change change={change} month={data.month} />
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
+        {data.is_current && <UpcomingBills bills={data.bills_due} />}
+        <ClosestBudgets data={data} />
+        <Section title="Cash flow">
+          <Suspense fallback={<div className="h-48" />}>
+            <CashFlowChart months={data.cash_flow} />
+          </Suspense>
+        </Section>
+        {data.net_worth !== null && (
+          <Section title="Net worth today">
+            <p className="text-xl font-semibold">{formatMoney(data.net_worth)}</p>
+            <Suspense fallback={<div className="h-48" />}>
+              <NetWorthChart points={data.net_worth_history} />
+            </Suspense>
+          </Section>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function Headline({ data }: { data: Dashboard }) {
+  const { left_to_spend: left, is_current, month } = data
+  if (left === null) {
+    return (
+      <section>
+        <Figure amount={data.net_spending} label={is_current ? 'spent so far' : 'spent'} />
+        <p className="mt-2 text-muted">
+          <Link
+            to="/budgets"
+            search={is_current ? {} : { month }}
+            className="font-medium text-accent underline underline-offset-2"
+          >
+            Set a budget
+          </Link>{' '}
+          to see what's left to spend.
+        </p>
+      </section>
+    )
+  }
+  const over = isNegative(left)
+  const label = is_current
+    ? over
+      ? 'over budget'
+      : 'left to spend'
+    : over
+      ? `over budget in ${formatMonthName(month)}`
+      : `left over in ${formatMonthName(month)}`
+  return (
+    <section>
+      <Figure amount={left} label={label} over={over} />
+      <p className="mt-2">
+        {is_current ? <Pace data={data} /> : `${formatMoney(data.net_spending)} spent in total.`}
+      </p>
+      <p className="mt-1 text-sm text-muted">
+        {is_current && 'Upcoming bills are not deducted. '}
+        {!isZero(data.unbudgeted_spending) && (
+          <>
+            {isNegative(data.unbudgeted_spending)
+              ? `${formatMoney(data.unbudgeted_spending, { absolute: true })} came back outside your budgets.`
+              : `Another ${formatMoney(data.unbudgeted_spending)} was spent outside your budgets.`}
+          </>
+        )}
+      </p>
+    </section>
+  )
+}
+
+function Figure({ amount, label, over }: { amount: string; label: string; over?: boolean }) {
+  return (
+    <p className="flex flex-wrap items-baseline gap-x-3">
+      <span
+        className={cn(
+          'text-[clamp(2.5rem,9vw,4rem)] leading-tight font-semibold tracking-tight',
+          over && 'text-over',
+        )}
+      >
+        {formatMoney(amount, { absolute: over })}
+      </span>
+      <span className="text-lg text-muted">{label}</span>
+    </p>
+  )
+}
+
+function Pace({ data }: { data: Dashboard }) {
+  const { pace_difference: difference, today, month } = data
+  const daysLeft = daysBetween(today, `${addMonths(month, 1)}-01`) - 1
+  const days =
+    daysLeft === 0
+      ? 'on the last day of the month'
+      : `with ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} to go`
+  if (difference === null) return null
+  if (isZero(difference)) return `Right on the expected pace, ${days}.`
+  return `${formatMoney(difference, { absolute: true })} ${isNegative(difference) ? 'over' : 'under'} the expected pace, ${days}.`
+}
+
+function Change({ change, month }: { change: Dashboard['changes'][number]; month: string }) {
+  switch (change.type) {
+    case 'category_ahead':
+      return (
+        <>
+          <Link
+            to="/activity"
+            search={{ category: change.category_id, from: `${month}-01`, to: lastDay(month) }}
+            className="font-medium underline decoration-control underline-offset-2"
+          >
+            {change.category}
+          </Link>{' '}
+          is {formatMoney(change.difference)} ahead of the same days last month.
+        </>
+      )
+    case 'price_increase':
+      return (
+        <>
+          <Link
+            to="/recurring"
+            className="font-medium underline decoration-control underline-offset-2"
+          >
+            {change.merchant}
+          </Link>{' '}
+          went up from {formatMoney(change.old_amount, { absolute: true })} to{' '}
+          {formatMoney(change.new_amount, { absolute: true })}.
+        </>
+      )
+    case 'to_review':
+      return (
+        <Link to="/review" className="font-medium underline decoration-control underline-offset-2">
+          {change.count === 1
+            ? '1 transaction is waiting for review.'
+            : `${change.count} transactions are waiting for review.`}
+        </Link>
+      )
+  }
+}
+
+function lastDay(month: string): string {
+  const end = new Date(`${addMonths(month, 1)}-01T00:00:00Z`)
+  end.setUTCDate(0)
+  return end.toISOString().slice(0, 10)
+}
+
+function UpcomingBills({ bills }: { bills: Dashboard['bills_due'] }) {
+  return (
+    <Section title="Still due this month">
+      {bills.length === 0 ? (
+        <p className="text-muted">No more bills expected this month.</p>
+      ) : (
+        <ul className="divide-y divide-line">
+          {bills.map((bill) => (
+            <li
+              key={`${bill.series_id}-${bill.expected_on}`}
+              className="flex items-baseline justify-between gap-4 py-2.5"
+            >
+              <span className="min-w-0">
+                <span className="block truncate">{bill.merchant}</span>
+                <span className={cn('text-sm text-muted', bill.overdue && 'text-warning')}>
+                  {bill.overdue ? 'Expected ' : ''}
+                  {formatDay(bill.expected_on)}
+                  {bill.overdue ? ', not seen yet' : ''}
+                </span>
+              </span>
+              <span className="whitespace-nowrap">
+                {formatMoney(bill.amount, { absolute: true })}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  )
+}
+
+function ClosestBudgets({ data }: { data: Dashboard }) {
+  return (
+    <Section title="Budgets closest to their limit">
+      {data.closest_budgets.length === 0 ? (
+        <p className="text-muted">No budgets for {formatMonth(data.month)}.</p>
+      ) : (
+        <ul className="space-y-4">
+          {data.closest_budgets.map((row) => (
+            <li key={row.category_id} className="space-y-1.5">
+              <p className="flex justify-between gap-4">
+                <span className="truncate">{row.name}</span>
+                <BudgetStatus row={row} />
+              </p>
+              <BudgetBar row={row} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  )
+}
+
+function Section({
+  title,
+  className,
+  children,
+}: {
+  title: string
+  className?: string
+  children: ReactNode
+}) {
+  return (
+    <section className={cn('min-w-0', className)}>
+      <h2 className="mb-3 text-base font-semibold">{title}</h2>
+      {children}
+    </section>
+  )
+}

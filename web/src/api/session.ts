@@ -1,13 +1,6 @@
 import { queryOptions, useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { ApiError, request, setCsrfToken } from '@/api/client'
-
-export interface SessionInfo {
-  email: string
-  csrf_token: string
-  mode: 'demo' | 'sandbox' | 'production'
-  today: string
-  plaid_configured: boolean
-}
+import type { SessionInfo } from '@/api/types'
 
 export const sessionQuery = queryOptions({
   queryKey: ['session'],
@@ -33,6 +26,7 @@ export function useSession(): SessionInfo {
 export function useLogin() {
   const client = useQueryClient()
   return useMutation({
+    meta: { isLogin: true },
     mutationFn: (body: { email: string; password: string }) =>
       request<SessionInfo>('POST', '/auth/login', { body }),
     onSuccess: (session) => {
@@ -47,8 +41,8 @@ export function useLogout() {
   return useMutation({
     mutationFn: () => request<void>('POST', '/auth/logout'),
     onSuccess: () => {
-      client.clear()
       client.setQueryData(sessionQuery.queryKey, null)
+      client.removeQueries({ predicate: (query) => query.queryKey[0] !== 'session' })
     },
   })
 }

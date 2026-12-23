@@ -1,12 +1,16 @@
 import { useQuery } from '@tanstack/react-query'
+import { RouterProvider } from '@tanstack/react-router'
 import { sessionQuery } from '@/api/session'
 import { Button } from '@/components/ui/button'
 import { LoginPage } from '@/pages/LoginPage'
+import { createAppRouter } from '@/router'
+
+const router = createAppRouter()
 
 export default function App() {
   const { data, error, isPending, refetch } = useQuery(sessionQuery)
   if (isPending) return null
-  if (error) {
+  if (error && data === undefined) {
     return (
       <main className="grid min-h-dvh place-content-center gap-4 px-6 text-center">
         <p role="alert">{error.message}</p>
@@ -14,5 +18,5 @@ export default function App() {
       </main>
     )
   }
-  return data ? <p>{data.email}</p> : <LoginPage />
+  return data ? <RouterProvider router={router} /> : <LoginPage />
 }

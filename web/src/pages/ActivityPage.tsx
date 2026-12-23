@@ -1,0 +1,258 @@
+import { useEffect, useState, type ComponentProps } from 'react'
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { getRouteApi } from '@tanstack/react-router'
+import { Search, SlidersHorizontal } from 'lucide-react'
+import { accountsQuery, categoriesQuery, transactionsQuery } from '@/api/queries'
+import type { Transaction } from '@/api/types'
+import { PageHeader } from '@/components/PageHeader'
+import { Empty, QueryState } from '@/components/QueryState'
+import { TransactionDialog } from '@/components/TransactionDialog'
+import { TransactionRow } from '@/components/TransactionRow'
+import { Button } from '@/components/ui/button'
+import { Field } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
+import { formatLongDay } from '@/lib/dates'
+import { readActivitySearch, toApiFilters, type ActivitySearch } from '@/lib/filters'
+
+const route = getRouteApi('/activity')
+
+function groupByDay(transactions: Transaction[]): [string, Transaction[]][] {
+  const days = new Map<string, Transaction[]>()
+  for (const transaction of transactions) {
+    const day = days.get(transaction.effective_date)
+    if (day) day.push(transaction)
+    else days.set(transaction.effective_date, [transaction])
+  }
+  return [...days]
+}
+
+export function ActivityPage() {
+  const search = route.useSearch()
+  const navigate = route.useNavigate()
+  const query = useInfiniteQuery(transactionsQuery(toApiFilters(search)))
+  const [open, setOpen] = useState<Transaction | null>(null)
+  const filtered = Object.keys(search).length > 0
+
+  function change(edit: Record<string, unknown>) {
+    void navigate({ search: readActivitySearch({ ...search, ...edit }), replace: true })
+  }
+
+  return (
+    <>
+      <PageHeader title="Activity" />
+      <Filters search={search} onChange={change} />
+      <QueryState query={query}>
+        {({ pages }) => {
+          const days = groupByDay(pages.flatMap((page) => page.items))
+          if (days.length === 0) {
+            return filtered ? (
+              <Empty title="Nothing matches these filters">
+                <Button variant="outline" onClick={() => void navigate({ search: {} })}>
+                  Clear filters
+                </Button>
+              </Empty>
+            ) : (
+              <Empty title="No transactions yet">
+                <p>Connect a bank or import a CSV file from the Accounts page to get started.</p>
+              </Empty>
+            )
+          }
+          return (
+            <div className="space-y-6">
+              {days.map(([day, transactions]) => (
+                <section key={day}>
+                  <h2 className="mb-1 border-b border-line px-2 pb-1.5 text-sm font-semibold">
+                    {formatLongDay(day)}
+                    <span className="font-normal text-muted">, {day.slice(0, 4)}</span>
+                  </h2>
+                  <ul>
+                    {transactions.map((transaction) => (
+                      <li key={transaction.id}>
+                        <TransactionRow
+                          transaction={transaction}
+                          onOpen={() => setOpen(transaction)}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
+              {query.hasNextPage && (
+                <Button
+                  variant="outline"
+                  disabled={query.isFetchingNextPage}
+                  onClick={() => void query.fetchNextPage()}
+                >
+                  {query.isFetchingNextPage ? 'Loading' : 'Show more'}
+                </Button>
+              )}
+            </div>
+          )
+        }}
+      </QueryState>
+      <TransactionDialog transaction={open} onClose={() => setOpen(null)} onChange={setOpen} />
+    </>
+  )
+}
+
+interface FiltersProps {
+  search: ActivitySearch
+  onChange: (edit: Record<string, unknown>) => void
+}
+
+function Filters({ search, onChange }: FiltersProps) {
+  const { data: accounts = [] } = useQuery(accountsQuery)
+  const { data: categories = [] } = useQuery(categoriesQuery)
+  const { q, ...others } = search
+  const count = Object.keys(others).length
+  const [expanded, setExpanded] = useState(count > 0)
+
+  return (
+    <div className="mb-6 space-y-4">
+      <div className="flex gap-2">
+        <div className="relative flex-1">
+          <Search className="absolute top-3 left-3 size-4 text-muted" aria-hidden />
+          <DelayedInput
+            type="search"
+            aria-label="Search transactions"
+            placeholder="Search merchants, descriptions, and notes"
+            className="pl-9"
+            value={q ?? ''}
+            onCommit={(value) => onChange({ q: value })}
+          />
+        </div>
+        <Button
+          variant="outline"
+          aria-expanded={expanded}
+          aria-controls="filters"
+          onClick={() => setExpanded(!expanded)}
+        >
+          <SlidersHorizontal />
+          Filters
+          {count > 0 && <span className="text-accent">{count}</span>}
+        </Button>
+      </div>
+      <div
+        id="filters"
+        hidden={!expanded}
+        className="grid grid-cols-2 gap-3 border-b border-line pb-5 md:grid-cols-4"
+      >
+        <Field label="Account">
+          <Select
+            value={search.account ?? ''}
+            onChange={(event) => onChange({ account: event.target.value })}
+          >
+            <option value="">All accounts</option>
+            {accounts.map(({ id, name }) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Category">
+          <Select
+            value={search.category ?? ''}
+            onChange={(event) => onChange({ category: event.target.value })}
+          >
+            <option value="">All categories</option>
+            <option value="none">Uncategorized</option>
+            {categories.map(({ id, name }) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="From">
+          <Input
+            type="date"
+            value={search.from ?? ''}
+            onChange={(event) => onChange({ from: event.target.value })}
+          />
+        </Field>
+        <Field label="To">
+          <Input
+            type="date"
+            value={search.to ?? ''}
+            onChange={(event) => onChange({ to: event.target.value })}
+          />
+        </Field>
+        <Field label="Direction">
+          <Select
+            value={search.direction ?? ''}
+            onChange={(event) => onChange({ direction: event.target.value })}
+          >
+            <option value="">{search.min || search.max ? 'Money out (default)' : 'Both'}</option>
+            <option value="out">Money out</option>
+            <option value="in">Money in</option>
+          </Select>
+        </Field>
+        <Field label="Status">
+          <Select
+            value={search.status ?? ''}
+            onChange={(event) => onChange({ status: event.target.value })}
+          >
+            <option value="">Any status</option>
+            <option value="unreviewed">Not reviewed</option>
+            <option value="pending">Pending</option>
+            <option value="excluded">Excluded</option>
+          </Select>
+        </Field>
+        <Field label="At least">
+          <DelayedInput
+            inputMode="decimal"
+            placeholder="$0"
+            value={search.min ?? ''}
+            onCommit={(min) => onChange({ min })}
+          />
+        </Field>
+        <Field label="At most">
+          <DelayedInput
+            inputMode="decimal"
+            placeholder="Any"
+            value={search.max ?? ''}
+            onCommit={(max) => onChange({ max })}
+          />
+        </Field>
+        {count > 0 && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="justify-self-start"
+            onClick={() =>
+              onChange(Object.fromEntries(Object.keys(others).map((key) => [key, undefined])))
+            }
+          >
+            Clear filters
+          </Button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+interface DelayedInputProps extends Omit<ComponentProps<typeof Input>, 'onChange' | 'value'> {
+  value: string
+  onCommit: (value: string) => void
+}
+
+/** Waits for a pause in typing, so each letter doesn't start a new search. */
+function DelayedInput({ value, onCommit, ...props }: DelayedInputProps) {
+  const [draft, setDraft] = useState(value)
+  const [committed, setCommitted] = useState(value)
+  if (value !== committed) {
+    // The URL changed elsewhere, such as "Clear filters" or the back button.
+    setCommitted(value)
+    if (value !== draft.trim()) setDraft(value)
+  }
+
+  useEffect(() => {
+    if (draft.trim() === value) return
+    const timer = setTimeout(() => onCommit(draft.trim()), 250)
+    return () => clearTimeout(timer)
+  }, [draft, value, onCommit])
+
+  return <Input {...props} value={draft} onChange={(event) => setDraft(event.target.value)} />
+}

@@ -1,3 +1,5 @@
+import { IS_STATIC_DEMO } from '@/lib/demo'
+
 export class ApiError extends Error {
   readonly status: number
   readonly code: string | undefined
@@ -15,7 +17,7 @@ export function setCsrfToken(token: string) {
   csrfToken = token
 }
 
-type Query = Record<string, string | number | boolean | null | undefined>
+export type Query = Record<string, string | number | boolean | null | undefined>
 
 function buildUrl(path: string, query: Query = {}): string {
   const params = new URLSearchParams()
@@ -50,6 +52,10 @@ export async function request<T>(
   path: string,
   { query, body }: RequestOptions = {},
 ): Promise<T> {
+  if (IS_STATIC_DEMO) {
+    const { readSavedData } = await import('@/demo/saved-data')
+    return (await readSavedData(method, path, query)) as T
+  }
   const headers: Record<string, string> = {}
   if (method !== 'GET') headers['X-CSRF-Token'] = csrfToken
   const isForm = body instanceof FormData

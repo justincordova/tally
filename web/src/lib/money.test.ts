@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatMoney, isNegative, isZero } from '@/lib/money'
+import { formatMoney, fromCents, isNegative, isZero, parseAmount, toCents } from '@/lib/money'
 
 describe('formatMoney', () => {
   it('formats large decimal strings without losing cents', () => {
@@ -17,4 +17,19 @@ it('treats zero in any form as neither negative nor positive', () => {
   expect(isNegative('-0.00')).toBe(false)
   expect(isZero('0.00')).toBe(true)
   expect(isNegative('-0.01')).toBe(true)
+})
+
+it('converts to cents and back without rounding', () => {
+  for (const amount of ['0.07', '-0.29', '1234.50', '-999999999999.99']) {
+    expect(fromCents(toCents(amount))).toBe(amount)
+  }
+  expect(toCents('12')).toBe(1200)
+})
+
+it('reads amounts the way people type them', () => {
+  expect(parseAmount('$1,200.5')).toBe('1200.5')
+  expect(parseAmount('.5')).toBe('0.5')
+  expect(parseAmount('12.')).toBe('12')
+  expect(parseAmount('12.345')).toBeNull()
+  expect(parseAmount('')).toBeNull()
 })
