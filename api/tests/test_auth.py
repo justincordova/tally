@@ -93,9 +93,11 @@ def test_modes_use_different_cookies() -> None:
     assert cookie_name(demo) != cookie_name(demo.model_copy(update={"app_mode": AppMode.SANDBOX}))
 
 
-def log_in_elsewhere(password: str = "correct horse battery") -> tuple[TestClient, int]:
+def log_in_elsewhere(
+    password: str = "correct horse battery", email: str = "test@example.com"
+) -> tuple[TestClient, int]:
     other = TestClient(create_app(), base_url="https://testserver")
-    body = {"email": "test@example.com", "password": password}
+    body = {"email": email, "password": password}
     return other, other.post("/api/auth/login", json=body).status_code
 
 
@@ -138,3 +140,17 @@ def test_logging_out_other_devices_keeps_this_one(client: TestClient) -> None:
     assert client.post("/api/auth/logout-others").status_code == 204
     assert other.get("/api/auth/session").status_code == 401
     assert client.get("/api/auth/session").status_code == 200
+
+
+def test_new_email_works_at_the_next_login(client: TestClient) -> None:
+    edit = {"email": " New@Example.com ", "current_password": "correct horse battery"}
+    assert client.patch("/api/auth/profile", json=edit).json()["email"] == "new@example.com"
+    assert log_in_elsewhere()[1] == 401
+    assert log_in_elsewhere(email="new@example.com")[1] == 200
+
+
+@pytest.mark.parametrize("edit", [{"email": "not an email"}, {"new_password": "too short"}])
+def test_invalid_login_changes_are_rejected(client: TestClient, edit: dict[str, str]) -> None:
+    body = edit | {"current_password": "correct horse battery"}
+    assert client.patch("/api/auth/profile", json=body).status_code == 422
+    assert log_in_elsewhere()[1] == 200

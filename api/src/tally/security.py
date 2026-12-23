@@ -6,6 +6,9 @@ from argon2.exceptions import InvalidHashError, VerificationError
 from cryptography.fernet import Fernet
 from pydantic import SecretStr
 
+MIN_PASSWORD_LENGTH = 12
+MAX_PASSWORD_LENGTH = 1024
+
 _hasher = PasswordHasher()
 # Checked when an email is unknown, so both failures take about the same time.
 _DUMMY_HASH = _hasher.hash(secrets.token_urlsafe(16))

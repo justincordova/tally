@@ -114,7 +114,7 @@ All money columns are `NUMERIC(14, 2)`. Timestamps are stored in UTC.
 
 | Table | Purpose and notable columns |
 |-------|-----------------------------|
-| `users` | Email and Argon2 password hash |
+| `users` | Email, display name, and Argon2 password hash |
 | `sessions` | Hashed session token, CSRF token, expiry. Deleting a row logs that session out. |
 | `plaid_items` | Encrypted access token, institution, sync cursor, status, `removed_at`. Rows are never deleted. |
 | `accounts` | Name, type, currency, current balance. `closed_at`, `hidden`. `plaid_item_id` is empty for CSV accounts, which also store their column mapping. |
@@ -224,7 +224,7 @@ The displayed category is the first one present: user, rule, Plaid, then uncateg
 - The export includes all demo transactions and a fixed range of months. Search and filters run in the browser in this build only.
 - It is browse-only. Editing controls explain that the full version runs locally.
 - It uses the repository base path and hash-based routes, so refreshing an inner page works on GitHub Pages.
-- A banner labels the data as generated and links to the repo. The build contains no login, Plaid code, or secrets.
+- A small label in the navigation says the data is a demo and links to the repo. The build contains no login, Plaid code, or secrets.
 
 ### Interface
 
@@ -296,7 +296,7 @@ Example: $3,000 is available, $1,450 rent is due on the 28th, and $1,200 is spen
 
 **Charts.** Each chart answers one question, uses direct labels where possible, and has a text or table equivalent. No pie or donut charts.
 
-**Motion.** Every movement shows where something came from or that an action worked: pages and cards rise in, popovers grow from their button, amounts roll, and rows slide up when one is reviewed. Interface motion stays under 300 ms and uses only CSS and browser features. The command menu never animates. Reduced-motion settings turn movement off.
+**Motion.** Every movement shows where something came from or that an action worked: pages and cards rise in, popovers grow from their button, amounts roll, and rows slide up when one is reviewed. Menus and page changes stay under 300 ms, while sheets, bars, and rolling amounts take up to 600 ms. It all uses CSS and browser features. The command menu never animates. Reduced-motion settings turn movement off.
 
 **Behavior**
 

@@ -33,7 +33,6 @@
   --shadow-pop: 0 12px 32px -8px light-dark(#14231b33, #000000a6);
 
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
 
   /* backwards, not both: a held transform would trap fixed elements inside the page */
   --animate-page: page 260ms var(--ease-out) backwards;
@@ -148,6 +147,11 @@
     scrollbar-color: var(--color-control) transparent;
     -webkit-tap-highlight-color: transparent;
     -webkit-text-size-adjust: 100%;
+  }
+
+  /* The gutter above already holds the scrollbar's place while a dialog is open. */
+  body[data-scroll-locked] {
+    margin-right: 0 !important;
   }
 
   html[data-theme='light'] {

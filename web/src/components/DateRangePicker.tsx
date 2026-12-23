@@ -74,8 +74,12 @@ export function DateRangePicker({ from, to, today, onChange, className }: DateRa
         <span className="flex-1 truncate text-left">{text}</span>
         <ChevronDown className="size-4 opacity-60" aria-hidden />
       </Popover.Trigger>
-      <PopoverContent align="end" aria-label="Choose dates" className="flex max-sm:flex-col">
-        <div className="flex gap-0.5 border-line p-2 max-sm:flex-wrap max-sm:border-b sm:w-36 sm:flex-col sm:border-r">
+      <PopoverContent
+        align="end"
+        aria-label="Choose dates"
+        className="flex max-sm:w-[min(21rem,calc(100vw-1.5rem))] max-sm:flex-col"
+      >
+        <div className="flex gap-0.5 border-line p-2 max-sm:grid max-sm:grid-cols-3 max-sm:border-b sm:w-36 sm:flex-col sm:border-r">
           {presets(today).map(({ label, range }) => {
             const chosen = same(range, { from, to })
             return (

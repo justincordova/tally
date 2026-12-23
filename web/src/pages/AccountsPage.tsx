@@ -150,14 +150,14 @@ function AccountRow({ account, onEdit }: { account: Account; onEdit: () => void 
       : account.hidden && 'hidden from totals',
   ].filter(Boolean)
   return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3.5">
+    <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 px-4 py-3.5 sm:flex sm:px-5">
       <span
         className="grid size-10 shrink-0 place-items-center rounded-lg bg-raised text-muted"
         aria-hidden
       >
         <Icon className="size-5" />
       </span>
-      <div className="min-w-0 flex-1 basis-40">
+      <div className="min-w-0 flex-1">
         {account.hidden ? (
           <p className="truncate font-medium">{account.name}</p>
         ) : (
@@ -171,12 +171,12 @@ function AccountRow({ account, onEdit }: { account: Account; onEdit: () => void 
         )}
         <p className="text-sm text-muted">{details.join(', ')}</p>
       </div>
-      <p className="figures font-medium">
+      <p className="figures font-medium max-sm:text-sm">
         {account.current_balance === null
           ? 'No balance yet'
           : formatMoney(account.current_balance, {}, account.currency)}
       </p>
-      <div className="flex gap-1">
+      <div className="col-start-2 -ml-3 flex gap-1 sm:ml-0">
         {isCsv && !account.closed_at && (
           <Link
             to="/accounts/$accountId/import"

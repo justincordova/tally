@@ -13,12 +13,11 @@ from tally.db import get_session_factory
 from tally.errors import TallyError
 from tally.models import User
 from tally.recurring import evaluate
+from tally.security import MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH
 from tally.services.auth import save_user
 from tally.services.backup import restore_backup, run_backup
 from tally.services.setup import prepare
 
-MIN_PASSWORD_LENGTH = 12
-MAX_PASSWORD_LENGTH = 1024
 MAX_EMAIL_LENGTH = 254
 
 

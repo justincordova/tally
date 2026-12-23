@@ -1,9 +1,12 @@
 import { screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
-import { setSidebarFolded } from '@/lib/preferences'
+import { setSidebarFolded, setTheme } from '@/lib/preferences'
 import { renderRoute } from '@/test/render'
 
-afterEach(() => setSidebarFolded(false))
+afterEach(() => {
+  setSidebarFolded(false)
+  setTheme('system')
+})
 
 async function openApp() {
   const page = renderRoute('/budgets')
@@ -41,4 +44,31 @@ it('folds the sidebar with [ but not while typing', async () => {
   await user.keyboard('{Control>}k{/Control}')
   await user.keyboard('[[')
   expect(document.documentElement.dataset.sidebar).toBe('mini')
+})
+
+it('gives focus back when the command menu closes', async () => {
+  const { user } = await openApp()
+  const month = screen.getByRole('button', { name: 'Previous month' })
+  month.focus()
+  await user.keyboard('{Control>}k{/Control}{Escape}')
+  await waitFor(() => expect(month).toHaveFocus())
+})
+
+it('changes the theme in the account menu from the keyboard', async () => {
+  const { user } = await openApp()
+  screen.getAllByRole('button', { name: /your account/i })[0]?.focus()
+  await user.keyboard('{Enter}')
+  await screen.findByRole('menuitem', { name: 'Profile' })
+  await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{Enter}')
+  expect(document.documentElement.dataset.theme).toBe('dark')
+  expect(screen.getByRole('menuitemradio', { name: 'Dark theme' })).toBeChecked()
+})
+
+it('keeps focus on the link when leaving the review inbox', async () => {
+  const { user } = renderRoute('/review')
+  await screen.findByRole('list', { name: 'Transactions to review' })
+  const link = screen.getByRole('link', { name: 'Recurring' })
+  await user.click(link)
+  await screen.findByRole('heading', { level: 1, name: 'Recurring' })
+  expect(link).toHaveFocus()
 })

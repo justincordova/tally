@@ -53,3 +53,11 @@ it('explains an amount it cannot read and keeps the text', async () => {
   expect(min).toHaveAccessibleDescription('Enter an amount like 1,200.50.')
   expect(router.state.location.search).not.toEqual({ min: '12.505' })
 })
+
+it('keeps the keyboard in the calendar while choosing a month', async () => {
+  const { user } = await openDates()
+  await user.click(screen.getByRole('button', { name: /December 2026.*another month/ }))
+  expect(screen.getByRole('button', { name: 'December 2026' })).toHaveFocus()
+  await user.click(screen.getByRole('button', { name: 'October 2026' }))
+  expect(screen.getByRole('button', { name: /October 1$/ })).toHaveFocus()
+})

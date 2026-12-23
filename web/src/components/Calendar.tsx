@@ -64,10 +64,16 @@ interface MonthGridProps {
   /** Later months can't be chosen. */
   latest?: string
   onPick: (month: string) => void
+  /** Moves focus to the chosen month when the grid replaces something else. */
+  takeFocus?: boolean
 }
 
 /** Twelve months of one year. */
-export function MonthGrid({ value, latest, onPick }: MonthGridProps) {
+export function MonthGrid({ value, latest, onPick, takeFocus = false }: MonthGridProps) {
+  const chosenMonth = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (takeFocus) chosenMonth.current?.focus()
+  }, [takeFocus])
   const [year, setYear] = useState(Number(value.slice(0, 4)))
   const lastYear = latest ? Number(latest.slice(0, 4)) : 2099
   return (
@@ -85,6 +91,7 @@ export function MonthGrid({ value, latest, onPick }: MonthGridProps) {
           return (
             <button
               key={month}
+              ref={chosen ? chosenMonth : undefined}
               type="button"
               disabled={latest !== undefined && month > latest}
               aria-label={formatMonth(month)}
@@ -125,13 +132,15 @@ export function Calendar({ from, to, today, onPick }: CalendarProps) {
     if (!moveFocus.current) return
     moveFocus.current = false
     grid.current?.querySelector<HTMLElement>(`[data-date="${cursor}"]`)?.focus()
-  }, [cursor])
+  }, [cursor, choosingMonth])
 
   if (choosingMonth) {
     return (
       <MonthGrid
         value={month}
+        takeFocus
         onPick={(next) => {
+          moveFocus.current = true
           setCursor(`${next}-01`)
           setChoosingMonth(false)
         }}
@@ -142,8 +151,9 @@ export function Calendar({ from, to, today, onPick }: CalendarProps) {
   const range = monthRange(month)
   const count = Number(range.to.slice(8))
   const days = Array.from({ length: count }, (_, index) => addDays(range.from, index))
-  const ends = start ? [start, cursor].sort() : [from ?? to, to ?? from]
-  const [first, last] = ends
+  // A range that is open on one side runs past the edge of the month.
+  const [first = '', last = '9999'] = start ? [start, cursor].sort() : [from, to]
+  const hasRange = Boolean(start ?? from ?? to)
 
   function choose(day: string) {
     setCursor(day)
@@ -199,7 +209,7 @@ export function Calendar({ from, to, today, onPick }: CalendarProps) {
         {days.map((day, index) => {
           const isFirst = day === first
           const isLast = day === last
-          const inside = first !== undefined && last !== undefined && day >= first && day <= last
+          const inside = hasRange && day >= first && day <= last
           return (
             <div
               key={day}
@@ -222,7 +232,7 @@ export function Calendar({ from, to, today, onPick }: CalendarProps) {
                 className={cn(
                   'relative grid h-9 w-full place-items-center rounded-md text-sm transition-colors duration-100',
                   isFirst || isLast ? 'bg-accent font-medium text-on-accent' : 'hover:bg-raised',
-                  day > today && !inside && 'text-muted/70',
+                  day > today && !inside && 'text-muted',
                 )}
               >
                 {Number(day.slice(8))}

@@ -10,27 +10,36 @@ interface Command {
   label: string
   icon: LucideIcon
   run: () => void
+  /** Opens another page, so focus belongs there afterward. */
+  leaves?: boolean
 }
 
 /** Jump anywhere from the keyboard. It opens many times a day, so it never animates. */
 export function CommandMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
+  // Radix only returns focus to its own trigger, and this menu opens from the keyboard.
+  const opener = useRef<Element | null>(null)
   return (
     <Radix.Root open={open} onOpenChange={(next) => !next && onClose()}>
       <Radix.Portal>
         <Radix.Overlay className="fixed inset-0 z-70 bg-black/40" />
         <Radix.Content
           aria-describedby={undefined}
+          onOpenAutoFocus={() => (opener.current = document.activeElement)}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            if (opener.current instanceof HTMLElement) opener.current.focus()
+          }}
           className="fixed inset-x-4 top-[12dvh] z-70 mx-auto max-w-lg overflow-hidden rounded-2xl border border-control bg-surface shadow-pop outline-none"
         >
           <Radix.Title className="sr-only">Search and commands</Radix.Title>
-          <Commands onClose={onClose} />
+          <Commands onClose={onClose} onLeave={() => (opener.current = null)} />
         </Radix.Content>
       </Radix.Portal>
     </Radix.Root>
   )
 }
 
-function Commands({ onClose }: { onClose: () => void }) {
+function Commands({ onClose, onLeave }: { onClose: () => void; onLeave: () => void }) {
   const navigate = useNavigate()
   const [text, setText] = useState('')
   const [active, setActive] = useState(0)
@@ -42,6 +51,7 @@ function Commands({ onClose }: { onClose: () => void }) {
     ...[...MAIN_PAGES, ...MORE_PAGES].map(({ to, label, icon }) => ({
       label,
       icon,
+      leaves: true,
       run: () => void navigate({ to }),
     })),
     { label: 'Use the light theme', icon: Sun, run: () => setTheme('light') },
@@ -53,12 +63,14 @@ function Commands({ onClose }: { onClose: () => void }) {
     commands.push({
       label: `Search activity for "${term}"`,
       icon: Search,
+      leaves: true,
       run: () => void navigate({ to: '/activity', search: { q: term } }),
     })
   }
 
   function run(command: Command | undefined) {
     if (!command) return
+    if (command.leaves) onLeave()
     onClose()
     command.run()
   }

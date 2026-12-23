@@ -11,7 +11,12 @@ from tally.errors import TallyError
 from tally.models import UserSession
 from tally.routes.deps import AppSettings, CurrentSession, cookie_name
 from tally.schemas import PatchModel
-from tally.security import hash_password, verify_password
+from tally.security import (
+    MAX_PASSWORD_LENGTH,
+    MIN_PASSWORD_LENGTH,
+    hash_password,
+    verify_password,
+)
 from tally.services import auth
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -36,7 +41,9 @@ DisplayName = Annotated[
 class ProfileEdit(PatchModel):
     name: DisplayName | None = None
     email: Email | None = None
-    new_password: str | None = Field(default=None, min_length=8, max_length=1024)
+    new_password: str | None = Field(
+        default=None, min_length=MIN_PASSWORD_LENGTH, max_length=MAX_PASSWORD_LENGTH
+    )
     current_password: str | None = Field(default=None, max_length=1024)
 
     @property

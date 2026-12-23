@@ -245,8 +245,8 @@ function PasswordForm() {
           <Field label="Current password">
             <Input name="current" type="password" autoComplete="current-password" required />
           </Field>
-          <Field label="New password" hint="At least 8 characters.">
-            <Input name="new" type="password" autoComplete="new-password" required minLength={8} />
+          <Field label="New password" hint="At least 12 characters.">
+            <Input name="new" type="password" autoComplete="new-password" required minLength={12} />
           </Field>
         </div>
         <FormError error={edit.error} />

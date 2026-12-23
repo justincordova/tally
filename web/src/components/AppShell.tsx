@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link, Outlet, useLocation } from '@tanstack/react-router'
+import { Link, Outlet, useLocation, useRouterState } from '@tanstack/react-router'
 import { ChevronsUpDown, Ellipsis, FlaskConical, PanelLeft, Search } from 'lucide-react'
 import { plaidItemsQuery, reviewCountQuery } from '@/api/queries'
 import { useSession } from '@/api/session'
@@ -146,7 +146,7 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
         <ProfileMenu>
           <button
             type="button"
-            aria-label="Your account"
+            aria-label={`${name || email}, your account`}
             className="flex h-11 w-full items-center gap-2.5 overflow-hidden rounded-lg px-[3px] text-left text-sm transition-colors duration-150 hover:bg-raised data-[state=open]:bg-raised"
           >
             <Avatar name={name} />
@@ -185,19 +185,23 @@ function DataNote({ folded }: { folded?: boolean }) {
       </span>
     )
   }
-  return (
-    <div className={cn(pill, 'flex gap-2.5 overflow-hidden px-2.5 py-2')} title={detail}>
+  const className = cn(pill, 'flex gap-2.5 overflow-hidden px-2.5 py-2')
+  const content = (
+    <>
       <FlaskConical className="size-[1.125rem] shrink-0" aria-hidden />
       <span className={cn('whitespace-nowrap', labelFade(folded))}>
-        {IS_STATIC_DEMO ? (
-          <a href={REPO_URL} className="underline underline-offset-2">
-            Demo, run it yourself
-          </a>
-        ) : (
-          label
-        )}
+        {IS_STATIC_DEMO ? 'Demo, run it yourself' : label}
         <span className="sr-only">. {detail}</span>
       </span>
+    </>
+  )
+  return IS_STATIC_DEMO ? (
+    <a href={REPO_URL} title={detail} className={cn(className, 'hover:bg-warning/20')}>
+      {content}
+    </a>
+  ) : (
+    <div title={detail} className={className}>
+      {content}
     </div>
   )
 }
@@ -313,7 +317,8 @@ function BankProblems() {
 
 export function AppShell() {
   const { mode } = useSession()
-  const { pathname } = useLocation()
+  // The page on screen, which changes later than the address while a new page loads.
+  const page = useRouterState({ select: ({ matches }) => matches.at(-1)?.pathname })
   const [searching, setSearching] = useState(false)
   useShortcuts(() => setSearching(true))
   return (
@@ -337,7 +342,7 @@ export function AppShell() {
         className="mx-auto max-w-[76rem] pt-4 pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] outline-none lg:px-8 lg:pt-8"
       >
         {mode !== 'demo' && <BankProblems />}
-        <div key={pathname} className="animate-page">
+        <div key={page} className="animate-page">
           <Outlet />
         </div>
       </main>

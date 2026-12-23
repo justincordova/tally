@@ -1,7 +1,6 @@
 const EASE_OUT = 'cubic-bezier(0.22, 1, 0.36, 1)'
 
-export const prefersReducedMotion = () =>
-  window.matchMedia('(prefers-reduced-motion: reduce)').matches
+const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** jsdom has no animation support, so tests see the end state at once. */
 const canAnimate = () => typeof Element.prototype.animate === 'function' && !prefersReducedMotion()
@@ -17,6 +16,8 @@ export function playExit(elements: (HTMLElement | null)[]) {
       copy.inert = true
       copy.removeAttribute('role')
       copy.style.pointerEvents = 'none'
+      // Dragging a sheet turns its animation off.
+      copy.style.animation = ''
       return { element, copy, scrolled: element.querySelector('[data-scroll]')?.scrollTop ?? 0 }
     })
   // React may only be re-running effects, in which case the original is still there.

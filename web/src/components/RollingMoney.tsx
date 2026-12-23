@@ -4,6 +4,9 @@ import { formatMoney } from '@/lib/money'
 
 const DIGITS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
 
+/** Longer amounts shrink, so millions still fit on a phone. */
+const FULL_SIZE_LENGTH = 11
+
 /** A large figure whose digits roll to the new amount when it changes. */
 export function RollingMoney({
   amount,
@@ -20,7 +23,11 @@ export function RollingMoney({
   return (
     <span className={cn('figures inline-block', className)}>
       <span className="sr-only">{text}</span>
-      <span aria-hidden className="inline-flex leading-[1.15]">
+      <span
+        aria-hidden
+        className="inline-flex leading-[1.15]"
+        style={{ fontSize: `${Math.min(1, FULL_SIZE_LENGTH / text.length)}em` }}
+      >
         {characters.map((character, index) => {
           // Counted from the right, so the cents stay the cents when a digit is added in front.
           const key = characters.length - index

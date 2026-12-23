@@ -3,8 +3,14 @@ import { useNavigate } from '@tanstack/react-router'
 import { Keyboard, LogOut, Monitor, Moon, Settings, Sun, UserRound } from 'lucide-react'
 import { useLogout, useSession } from '@/api/session'
 import { Avatar } from '@/components/Avatar'
-import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/components/ui/menu'
-import { Segmented } from '@/components/ui/segmented'
+import {
+  Menu,
+  MenuChoice,
+  MenuContent,
+  MenuItem,
+  MenuSeparator,
+  MenuTrigger,
+} from '@/components/ui/menu'
 import { IS_STATIC_DEMO } from '@/lib/demo'
 import { setTheme, useTheme, type Theme } from '@/lib/preferences'
 import type { SettingsSection } from '@/lib/settings'
@@ -58,7 +64,7 @@ export function ProfileMenu({ children, align = 'start' }: ProfileMenuProps) {
         <MenuSeparator />
         <div className="flex items-center justify-between py-0.5 pr-1 pl-2.5 text-sm">
           Theme
-          <Segmented label="Theme" value={theme} options={THEMES} onChange={setTheme} />
+          <MenuChoice label="Theme" value={theme} options={THEMES} onChange={setTheme} />
         </div>
         {!IS_STATIC_DEMO && (
           <>

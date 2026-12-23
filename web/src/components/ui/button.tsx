@@ -2,8 +2,7 @@ import type { ComponentProps } from 'react'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/cn'
 
-// eslint-disable-next-line react-refresh/only-export-components
-export const buttonStyles = cva(
+const buttonStyles = cva(
   'relative inline-flex shrink-0 items-center justify-center gap-2 rounded-md font-medium whitespace-nowrap transition-[background-color,border-color,color,scale] duration-150 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 aria-disabled:opacity-50 pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 [&_svg]:size-4 [&_svg]:shrink-0',
   {
     variants: {
