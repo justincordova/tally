@@ -1,0 +1,35 @@
+# Secrets and private data
+.env
+.env.*
+!.env.example
+backups/
+*.dump
+*.dump.enc
+*.csv
+!api/tests/fixtures/*.csv
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+
+# Node
+node_modules/
+dist/
+coverage/
+*.local
+*.tsbuildinfo
+
+# Generated demo export
+web/public/demo/
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.log
