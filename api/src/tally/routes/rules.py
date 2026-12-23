@@ -1,3 +1,86 @@
-from fastapi import APIRouter
+"""Category rules. Changes hold the sync lock, so a sync never saves results from old rules."""
 
-router = APIRouter(tags=["rules"])
+from fastapi import APIRouter
+from pydantic import BaseModel, ConfigDict
+
+from tally.db import DbSession
+from tally.models.enums import RuleField, RuleMatch
+from tally.schemas import Name
+from tally.services import category_admin
+from tally.services.categorize import load_rules
+from tally.services.category_admin import RuleEdit
+from tally.services.locks import sync_lock
+
+router = APIRouter(prefix="/rules", tags=["rules"])
+
+
+class RuleOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    position: int
+    field: RuleField
+    match: RuleMatch
+    value: str
+    category_id: int
+
+
+class RulePattern(BaseModel):
+    field: RuleField
+    match: RuleMatch
+    value: Name
+
+
+class RuleCreate(RulePattern):
+    category_id: int
+
+
+class RuleOrder(BaseModel):
+    ids: list[int]
+
+
+class RulePreview(BaseModel):
+    matches: int
+
+
+@router.get("")
+def list_rules(db: DbSession) -> list[RuleOut]:
+    return [RuleOut.model_validate(rule) for rule in load_rules(db)]
+
+
+@router.post("", status_code=201)
+def create_rule(body: RuleCreate, db: DbSession) -> RuleOut:
+    with sync_lock():
+        rule = category_admin.create_rule(db, body.field, body.match, body.value, body.category_id)
+        db.commit()
+    return RuleOut.model_validate(rule)
+
+
+@router.post("/preview")
+def preview_rule(body: RulePattern, db: DbSession) -> RulePreview:
+    matches = category_admin.count_rule_matches(db, body.field, body.match, body.value)
+    return RulePreview(matches=matches)
+
+
+@router.put("/order")
+def reorder_rules(body: RuleOrder, db: DbSession) -> list[RuleOut]:
+    """Set the order of all rules. The first match wins."""
+    with sync_lock():
+        rules = category_admin.reorder_rules(db, body.ids)
+        db.commit()
+    return [RuleOut.model_validate(rule) for rule in rules]
+
+
+@router.patch("/{rule_id}")
+def update_rule(rule_id: int, body: RuleEdit, db: DbSession) -> RuleOut:
+    with sync_lock():
+        rule = category_admin.update_rule(db, rule_id, body)
+        db.commit()
+    return RuleOut.model_validate(rule)
+
+
+@router.delete("/{rule_id}", status_code=204)
+def delete_rule(rule_id: int, db: DbSession) -> None:
+    with sync_lock():
+        category_admin.delete_rule(db, rule_id)
+        db.commit()

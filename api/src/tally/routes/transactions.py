@@ -1,3 +1,161 @@
-from fastapi import APIRouter
+from collections.abc import Mapping
+from datetime import date
+from typing import Annotated, Self
 
-router = APIRouter(tags=["transactions"])
+from fastapi import APIRouter, Query
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy.orm import Session
+
+from tally.db import DbSession
+from tally.models import Category, Transaction, TransactionSplit
+from tally.models.enums import AccountType, CategoryKind
+from tally.schemas import Money, Note
+from tally.services import transactions
+from tally.services.category_admin import list_categories
+from tally.services.transactions import CategorySource, TransactionEdit, TransactionQuery
+
+router = APIRouter(prefix="/transactions", tags=["transactions"])
+
+
+class CategoryRef(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    icon: str
+    kind: CategoryKind
+
+    @classmethod
+    def find(cls, category_id: int | None, categories: Mapping[int, Category]) -> Self | None:
+        return None if category_id is None else cls.model_validate(categories[category_id])
+
+
+class SplitOut(BaseModel):
+    id: int
+    category: CategoryRef | None
+    amount: Money
+    note: str
+
+
+class TransactionOut(BaseModel):
+    id: int
+    account_id: int
+    account_name: str
+    currency: str
+    effective_date: date
+    posted_date: date
+    amount: Money
+    merchant: str | None
+    description: str = Field(description="The original text from the bank or CSV file.")
+    pending: bool
+    category: CategoryRef | None
+    category_source: CategorySource
+    on_loan: bool = Field(description="Always a transfer; cannot be recategorized or split.")
+    splits: list[SplitOut]
+    notes: str
+    excluded: bool
+    reviewed: bool
+    recurring_series_id: int | None
+
+
+class TransactionPage(BaseModel):
+    items: list[TransactionOut]
+    next_cursor: str | None
+
+
+class SplitIn(BaseModel):
+    category_id: int | None = None
+    amount: Money
+    note: Note = ""
+
+
+class SplitsRequest(BaseModel):
+    splits: list[SplitIn] = Field(max_length=50)
+
+
+class ReviewRequest(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=500)
+
+
+class ReviewResult(BaseModel):
+    reviewed: int
+    remaining: int
+
+
+class ReviewCount(BaseModel):
+    count: int
+
+
+def to_out(transaction: Transaction, categories: Mapping[int, Category]) -> TransactionOut:
+    category_id, source = transactions.displayed_category(transaction)
+    return TransactionOut(
+        id=transaction.id,
+        account_id=transaction.account_id,
+        account_name=transaction.account.name,
+        currency=transaction.account.currency,
+        effective_date=transaction.effective_date,
+        posted_date=transaction.posted_date,
+        amount=transaction.amount,
+        merchant=transaction.merchant,
+        description=transaction.description,
+        pending=transaction.pending,
+        category=CategoryRef.find(category_id, categories),
+        category_source=source,
+        on_loan=transaction.account.type == AccountType.LOAN,
+        splits=[
+            SplitOut(
+                id=split.id,
+                category=CategoryRef.find(split.category_id, categories),
+                amount=split.amount,
+                note=split.note,
+            )
+            for split in transaction.splits
+        ],
+        notes=transaction.notes,
+        excluded=transaction.excluded,
+        reviewed=transaction.reviewed_at is not None,
+        recurring_series_id=transaction.recurring_series_id,
+    )
+
+
+def categories_by_id(db: Session) -> dict[int, Category]:
+    return {category.id: category for category in list_categories(db)}
+
+
+@router.get("")
+def list_transactions(
+    query: Annotated[TransactionQuery, Query()], db: DbSession
+) -> TransactionPage:
+    rows, next_cursor = transactions.list_transactions(db, query)
+    categories = categories_by_id(db)
+    return TransactionPage(items=[to_out(row, categories) for row in rows], next_cursor=next_cursor)
+
+
+@router.get("/review-count")
+def read_review_count(db: DbSession) -> ReviewCount:
+    return ReviewCount(count=transactions.count_unreviewed(db))
+
+
+@router.post("/review")
+def review_transactions(body: ReviewRequest, db: DbSession) -> ReviewResult:
+    reviewed = transactions.mark_reviewed(db, body.ids)
+    db.commit()
+    return ReviewResult(reviewed=reviewed, remaining=transactions.count_unreviewed(db))
+
+
+@router.patch("/{transaction_id}")
+def update_transaction(transaction_id: int, body: TransactionEdit, db: DbSession) -> TransactionOut:
+    transaction = transactions.update_transaction(db, transaction_id, body)
+    db.commit()
+    return to_out(transaction, categories_by_id(db))
+
+
+@router.put("/{transaction_id}/splits")
+def replace_splits(transaction_id: int, body: SplitsRequest, db: DbSession) -> TransactionOut:
+    splits = [
+        TransactionSplit(category_id=split.category_id, amount=split.amount, note=split.note)
+        for split in body.splits
+    ]
+    transaction = transactions.replace_splits(db, transaction_id, splits)
+    db.commit()
+    return to_out(transaction, categories_by_id(db))

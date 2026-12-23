@@ -1,0 +1,63 @@
+from collections.abc import Sequence
+from datetime import date
+from decimal import Decimal
+
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session, joinedload
+
+from tally.errors import NotFoundError, TallyError
+from tally.models import Account, BalanceSnapshot
+from tally.models.enums import AccountType
+from tally.schemas import Money, Name, PatchModel
+
+
+class AccountEdit(PatchModel):
+    name: Name | None = None
+    hidden: bool | None = None
+    current_balance: Money | None = None
+
+
+def list_accounts(db: Session) -> Sequence[Account]:
+    """All accounts, open ones first."""
+    return db.scalars(
+        select(Account)
+        .options(joinedload(Account.item))
+        .order_by(Account.closed_at.is_not(None), Account.name, Account.id)
+    ).all()
+
+
+def record_balance(db: Session, account: Account, balance: Decimal, today: date) -> None:
+    """Set the current balance and save today's snapshot. The last balance of the day wins."""
+    account.current_balance = balance
+    db.flush()
+    db.execute(
+        insert(BalanceSnapshot)
+        .values(account_id=account.id, date=today, balance=balance)
+        .on_conflict_do_update(index_elements=["account_id", "date"], set_={"balance": balance})
+    )
+
+
+def create_csv_account(
+    db: Session, name: str, account_type: AccountType, currency: str, balance: Decimal, today: date
+) -> Account:
+    account = Account(name=name, type=account_type, currency=currency)
+    db.add(account)
+    record_balance(db, account, balance, today)
+    return account
+
+
+def update_account(db: Session, account_id: int, edit: AccountEdit, today: date) -> Account:
+    account = db.get(Account, account_id)
+    if account is None:
+        raise NotFoundError("That account no longer exists.")
+    if edit.current_balance is not None:
+        if account.plaid_item_id is not None:
+            raise TallyError("Your bank sets this balance. You can only edit CSV accounts.")
+        record_balance(db, account, edit.current_balance, today)
+    if edit.name is not None:
+        account.name = edit.name
+    if edit.hidden is not None:
+        account.hidden = edit.hidden
+    db.flush()
+    return account
