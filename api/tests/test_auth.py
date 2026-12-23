@@ -1,0 +1,58 @@
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import SecretStr, ValidationError
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from tally.config import AppMode, Settings
+from tally.models import UserSession
+from tally.services.auth import MAX_FAILURES, save_user
+
+
+def test_health_reports_ok(anonymous: TestClient) -> None:
+    assert anonymous.get("/api/health").json() == {"status": "ok"}
+
+
+def test_login_sets_protected_cookie_and_stores_only_a_hash(
+    anonymous: TestClient, db: Session
+) -> None:
+    save_user(db, "Me@Example.com", "a long password")
+    db.commit()
+    response = anonymous.post(
+        "/api/auth/login", json={"email": " me@example.com ", "password": "a long password"}
+    )
+    cookie = response.headers["set-cookie"]
+    assert response.status_code == 200
+    assert all(flag in cookie for flag in ("HttpOnly", "Secure", "SameSite=strict"))
+    stored = db.scalars(select(UserSession)).one()
+    assert stored.token_hash not in cookie
+
+
+def test_session_requires_login(anonymous: TestClient) -> None:
+    assert anonymous.get("/api/auth/session").status_code == 401
+
+
+def test_change_without_csrf_token_is_rejected(client: TestClient) -> None:
+    del client.headers["X-CSRF-Token"]
+    assert client.post("/api/auth/logout").status_code == 403
+
+
+def test_logout_revokes_the_session(client: TestClient) -> None:
+    token = client.cookies["tally_session"]
+    assert client.post("/api/auth/logout").status_code == 204
+    client.cookies.set("tally_session", token)
+    assert client.get("/api/auth/session").status_code == 401
+
+
+def test_repeated_failures_are_blocked(client: TestClient) -> None:
+    body = {"email": "test@example.com", "password": "wrong"}
+    codes = [client.post("/api/auth/login", json=body).status_code for _ in range(MAX_FAILURES + 1)]
+    assert codes == [401] * MAX_FAILURES + [429]
+
+
+def test_mode_must_match_database() -> None:
+    with pytest.raises(ValidationError, match="tally_sandbox"):
+        Settings(
+            app_mode=AppMode.SANDBOX,
+            database_url=SecretStr("postgresql+psycopg://u:p@localhost/tally_production"),
+        )

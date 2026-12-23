@@ -1,0 +1,66 @@
+from enum import StrEnum
+from functools import lru_cache
+from pathlib import Path
+from typing import Self
+from zoneinfo import ZoneInfo
+
+from pydantic import SecretStr, field_validator, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
+
+
+class AppMode(StrEnum):
+    DEMO = "demo"
+    SANDBOX = "sandbox"
+    PRODUCTION = "production"
+
+
+class Settings(BaseSettings):
+    """Typed settings. Pydantic reads each field from the matching environment variable."""
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", env_ignore_empty=True)
+
+    app_mode: AppMode = AppMode.DEMO
+    database_url: SecretStr = SecretStr(
+        "postgresql+psycopg://tally:tally@localhost:5432/tally_demo"
+    )
+    timezone: str = "America/New_York"
+    session_days: int = 30
+
+    plaid_client_id: str | None = None
+    plaid_secret: SecretStr | None = None
+    token_encryption_key: SecretStr | None = None
+    allow_production_linking: bool = False
+
+    backup_encryption_key: SecretStr | None = None
+    backup_dir: Path = Path("backups")
+    scheduler_enabled: bool = True
+
+    @field_validator("timezone")
+    @classmethod
+    def timezone_exists(cls, value: str) -> str:
+        ZoneInfo(value)
+        return value
+
+    @model_validator(mode="after")
+    def mode_matches_database(self) -> Self:
+        expected = f"tally_{self.app_mode}"
+        actual = make_url(self.database_url.get_secret_value()).database
+        if actual != expected:
+            raise ValueError(f"APP_MODE={self.app_mode} needs database {expected}, got {actual}")
+        return self
+
+    @property
+    def is_demo(self) -> bool:
+        return self.app_mode is AppMode.DEMO
+
+    @property
+    def plaid_configured(self) -> bool:
+        return not self.is_demo and all(
+            (self.plaid_client_id, self.plaid_secret, self.token_encryption_key)
+        )
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

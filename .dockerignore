@@ -1,0 +1,17 @@
+**/.env
+**/.env.*
+!**/.env.example
+backups
+**/*.dump
+**/*.dump.enc
+.git
+.github
+docs
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/node_modules
+**/dist
+**/coverage

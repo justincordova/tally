@@ -1,0 +1,371 @@
+# Tally
+
+> Status: **Approved.**
+
+## Vision
+
+Tally is a self-hosted personal finance app for one person. It pulls transactions from banks through Plaid or CSV files and answers three questions: where did my money go, am I on budget, and what is due next?
+
+It is also a portfolio project that demonstrates Python backend work: correct money handling, reliable syncing, sound security, and meaningful tests.
+
+## Goals
+
+- Run demo mode with one Docker Compose command on Intel or ARM. Production needs a one-time volume setup first. The primary host is the developer's Mac.
+- Give correct, explainable numbers. Every total can be traced to its transactions.
+- Never lose or overwrite a user's edits during a sync.
+- Let anyone clone the repo and use demo mode without Plaid keys.
+- Offer a browse-only demo on GitHub Pages using generated data.
+- Keep the code simple enough for the developer, who is new to Python, to explain in an interview.
+
+### MVP features
+
+1. Single-user login
+2. Plaid Link, daily sync, and a "Sync now" button
+3. CSV import with column mapping, preview, and duplicate detection
+4. Transaction list: search, filter, edit category, notes, split, exclude
+5. Review inbox for new transactions
+6. Categories and rules
+7. Monthly budgets with optional rollover per category
+8. Recurring charges: upcoming bills and price increases
+9. Dashboard: spending vs budget, cash flow, net worth, upcoming bills
+10. Demo mode with realistic generated data
+
+## Non-Goals
+
+- Investments, multiple users, a mobile app, shared budgets, savings goals, or moving money
+- Currency conversion. Totals are USD only; accounts in other currencies are labeled and left out of totals.
+- Plaid webhooks. Tally polls instead.
+- Celery, Redis, LangChain, or microservices
+- Editing in the GitHub Pages demo
+
+### After the MVP
+
+Do not build these yet, and do not block them:
+
+- A scikit-learn categorizer trained on reviewed transactions, with an LLM fallback when confidence is low
+- "Chat with your money" through read-only Python functions. SQL and Python do all math, never the model.
+- Evals comparing rules, Plaid, the classifier, and the LLM on accuracy and cost
+
+## Architecture
+
+```text
+Browser ── localhost or Tailscale HTTPS ──> web (nginx: static React app)
+                                             │ /api
+                                             v
+                                            api (FastAPI + APScheduler) ──> Plaid
+                                             │
+                                             v
+                                            postgres
+```
+
+### Key Components
+
+- **web**: React, TypeScript, Vite, TanStack Query, Tailwind, shadcn/ui, Recharts, and react-plaid-link. Based on `~/cs/templates/react-starter`, with CI, Docker, and commit hook conventions borrowed from `nextjs-starter`.
+- **api**: Python 3.14, FastAPI, Pydantic, SQLAlchemy 2, Alembic, APScheduler 3.x, plaid-python 48 or later (its new SDK), cryptography, and uv. It runs as a single process because the scheduler lives inside it.
+- **postgres**: the only data store. Its major version is pinned, `api` includes the same major version of `pg_dump`, and the volume uses the path documented for that version.
+- **API types**: generated from FastAPI's OpenAPI schema with openapi-typescript. CI fails if they are out of date.
+
+### Repo layout
+
+```text
+tally/
+├── api/
+│   ├── src/tally/
+│   │   ├── main.py            # app setup
+│   │   ├── config.py          # typed settings from .env
+│   │   ├── db.py              # engine and session
+│   │   ├── models/            # database tables
+│   │   ├── routes/            # HTTP only: validate, call a service, respond
+│   │   ├── services/          # business logic
+│   │   ├── plaid/             # client wrapper, sign conversion, sync
+│   │   ├── recurring/         # pure detection logic, no database access
+│   │   ├── demo/              # data generator and Pages export
+│   │   └── cli.py             # create user, backup, restore, evaluate recurring
+│   ├── migrations/
+│   └── tests/
+├── web/src/                   # pages, components, api, lib
+├── docs/SPEC.md
+├── .github/workflows/         # checks and Pages deploy
+├── compose.yml
+├── compose.production.yml
+├── .env.example
+├── AGENTS.md
+└── CLAUDE.md                  # points to AGENTS.md
+```
+
+### Data Flow
+
+**Plaid sync**
+
+1. Take one app-wide Postgres advisory lock. If it is already held, report that a sync is running. The lock is transaction-level and lives on its own connection for the whole sync, so it always releases if the sync fails. CSV imports and recurring refreshes use the same lock.
+2. For each due Item, fetch every page from `/transactions/sync` before writing anything. On `TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION`, restart from the cursor this update began with.
+3. Fetch balances for all accounts from `/accounts/get`. The sync response can leave out accounts with no activity.
+4. In one database transaction per Item, save transaction changes, apply rules, refresh recurring series, and save balances and the new cursor.
+5. Record the result in `sync_runs`. One failed Item does not stop the others.
+
+**Scheduling.** At startup and every 15 minutes, Tally checks whether a daily sync or backup is overdue, so a sleeping Mac catches up. Failures wait at least an hour before an automatic retry. A bank that needs a new login is skipped until it is repaired. A newly linked Item stays due at every check until Plaid reports `HISTORICAL_UPDATE_COMPLETE`, because early responses can be empty. At startup, runs left unfinished by a crash are marked as failed.
+
+**Reporting.** One shared query turns each transaction into reporting lines: one line normally, or one per split. It leaves out removed and excluded transactions, hidden accounts, and non-USD accounts. Budgets, cash flow, and the dashboard all use it, so their numbers agree.
+
+### Data model
+
+All money columns are `NUMERIC(14, 2)`. Timestamps are stored in UTC.
+
+| Table | Purpose and notable columns |
+|-------|-----------------------------|
+| `users` | Email and Argon2 password hash |
+| `sessions` | Hashed session token, CSRF token, expiry. Deleting a row logs that session out. |
+| `plaid_items` | Encrypted access token, institution, sync cursor, status, `removed_at`. Rows are never deleted. |
+| `accounts` | Name, type, currency, current balance. `closed_at`, `hidden`. `plaid_item_id` is empty for CSV accounts, which also store their column mapping. |
+| `balance_snapshots` | Unique by account and date. The last balance of the day wins. |
+| `transactions` | Original values, user edits, and derived categories in separate columns (see below) |
+| `transaction_splits` | Transaction, category, amount, note |
+| `categories` | Name, group, kind (`expense`, `income`, `transfer`), `rollover_from` month |
+| `plaid_category_map` | Detailed Plaid category to Tally category |
+| `category_rules` | Order, match field, match type, value, target category |
+| `budgets` | Category, starting month, amount. Unique by category and month. An amount applies until a later row replaces it; an empty amount means the budget stopped. |
+| `recurring_series` | Normalized merchant and cadence (unique together), expected amount, next date, confidence, previous amount, price change date, detected status, user-dismissed flag |
+| `sync_runs` | Kind (`plaid`, `csv`, `backup`), `plaid_item_id` when relevant, status, timings, counts, sanitized error |
+
+`transactions` columns are grouped by who owns them:
+
+- **Original**, written only by sync or import: provider ID, pending ID, dates, amount, name, merchant, Plaid category, pending flag
+- **User**, never written by sync except for the pending and amount-change rules below: category, notes, excluded, reviewed time
+- **Derived**, safe to recalculate: Plaid-mapped category, rule category, recurring series, effective date
+- **Lifecycle**: source, CSV fingerprint, `removed_at`
+
+The displayed category is the first one present: user, rule, Plaid, then uncategorized. The exception is loan accounts, where the category is always Transfer and transactions cannot be recategorized or split.
+
+## Rules
+
+### Money
+
+- Use `Decimal` in Python, `NUMERIC` in Postgres, and strings in JSON. Never use floats.
+- Internally, **negative means money out and positive means money in**. Plaid uses the opposite. One function in `plaid/` converts it.
+- Plaid's client may deliver amounts as floats. They become `Decimal` through their string form at the same boundary.
+- The sign rule applies to transactions only. Balances on credit and loan accounts are stored as the amount owed, so positive means debt. All other accounts are assets.
+- A category's kind decides which total a transaction affects. In expense categories, money in reduces spending. In income categories, money out reduces income. Uncategorized money out counts as spending, and uncategorized money in counts as income.
+- Transfers between own accounts and credit card payments use `transfer` categories and never count as spending or income. Mortgage, car, and student loan payments count as spending on the paying account. Transactions on the loan account itself are always treated as transfers, so a payment is counted once.
+- Refunds are positive amounts in an expense category, so they reduce that category's spending.
+- Splits must add up exactly to the original amount. Every split is nonzero and has the same sign as the original.
+- Excluded transactions are left out of budgets, cash flow, and recurring detection.
+- Pending and unreviewed transactions count toward totals.
+- A transaction belongs to the month of its authorized date, or its posted date if there is none. These are plain `DATE` values and are never converted between timezones. The configured timezone only decides today, the current month, and the snapshot day.
+- Net worth is assets minus liabilities, using account balances rather than transactions. Each day uses the latest snapshot on or before that day for every non-hidden USD account that was open on that day, so one failed sync does not cause a dip.
+
+### Budgets and rollover
+
+- Only expense categories can have budgets.
+- When rollover is on, both leftovers and overspending carry forward. With a $400 budget, spending $350 makes next month $450, and spending $450 makes it $350.
+- Rollover is calculated from history, not stored. Correcting an old transaction corrects later months.
+- Carry starts at $0 in the later of `rollover_from` and the first budgeted month. Months without a budget reset it to $0.
+- Turning rollover on sets `rollover_from` to the current month. Turning it off clears it.
+
+### Pending to posted
+
+- When a posted transaction names a `pending_transaction_id`, carry over the category, notes, splits, excluded flag, and reviewed state. Do this once, when the posted row is first inserted, and hide the pending row in the same step. Later updates never repeat it.
+- If the amount changed and splits exist, apply the difference to the largest split by absolute value and return the transaction to the review inbox. If that would change the split's sign or make it zero, drop the splits and return it to the inbox. The same applies when a posted amount is modified.
+- Removed transactions are hidden, not erased, so their edits can still be carried over if the posted version arrives later.
+- Some banks never provide a pending link. Tally does not guess, so those edits stay on the hidden row.
+
+### CSV import
+
+- CSV files can only be imported into CSV accounts, so they never overlap with Plaid. The user enters each CSV account's current balance, and every change records a snapshot.
+- The user picks an account, maps columns, date format, and sign convention, then previews before saving. Tally remembers the mapping for that account.
+- Re-importing the same file adds nothing. Two genuine identical purchases in one file are both kept. The fingerprint is date, amount, original description, and occurrence number among identical rows in the file, and is unique per account. Exact matches are skipped before the check below.
+- Remaining rows with the same amount and account within three days of an existing transaction are flagged as possible duplicates, and the user decides.
+- An import saves completely or not at all. Errors name the row and column.
+
+### Plaid
+
+- Use Sandbox for all development and tests. Never call Production or link a real bank unless the developer explicitly asks.
+- The Trial plan allows 10 Production Items in total. Removing an Item does not free its slot, and duplicates count.
+- Creating a Production Item requires an explicit setting, and shows how many Items Tally has recorded. Plaid's dashboard is the authority on the count.
+- After Link succeeds and **before exchanging the public token**, compare the institution, account names, and masks with existing accounts. Exchange a likely duplicate only if the user confirms. At some banks, a second Item can break the first.
+- Request 730 days of history when first linking a bank. The default is 90, and it cannot be raised after Transactions is initialized for an Item.
+- Save the encrypted access token immediately after exchange. Losing it wastes a slot.
+- Repair expired logins with Link update mode, never a new link.
+- Use the v2 personal finance category taxonomy, the only one available to newly enabled teams.
+- Removing a bank closes its accounts, which leave net worth from that day. The user keeps or hides their history. Hiding it prevents double counting if the bank is linked again.
+- Do not set a redirect URI for now. Desktop web can use the OAuth pop-up without one.
+
+### Environments
+
+- `APP_MODE` is `demo`, `sandbox`, or `production`. Each has its own database, named `tally_<mode>`, and Tally refuses to start if they do not match.
+- The production database uses an external Docker volume, so `docker compose down -v` does not delete it. The volume is created once by hand, because Compose does not create external volumes.
+- The Plaid environment is derived from `APP_MODE` and cannot be set separately.
+- Demo mode never loads the Plaid client. Its data uses a fixed seed and date, and that date is "today" for all financial logic. Session expiry uses the real clock.
+- Demo mode needs no `.env`. Startup loads the data and creates a demo user whose login is shown in the README. This happens in demo mode only.
+
+### Security
+
+- Encrypt Plaid access tokens with Fernet. Never log them or send them to the frontend.
+- Hash passwords with Argon2 and limit login attempts. Outside demo mode, the user is created from the command line; there is no sign-up page.
+- Use HttpOnly, SameSite session cookies and a CSRF token on every request that changes data. Cookies are always marked Secure. On `http://localhost`, Safari needs version 27 or later; Chrome and Firefox also work.
+- Bind ports to localhost. Remote access uses `tailscale serve`, which provides HTTPS.
+- Commit only `.env.example`. `.gitignore` is the first file added, and `.dockerignore` keeps `.env` and backups out of images.
+- Encrypt nightly `pg_dump` backups with a separate key and document tested restore steps.
+- Write backups to a host folder that is also copied off the Mac. Keep copies of both encryption keys in a password manager, never beside the backups. Without the token key, a restored database cannot reach its banks.
+- Never use real financial data in tests, fixtures, screenshots, or commits.
+
+### Recurring detection
+
+- Input is a list of transactions and today's date: visible, non-excluded money out from USD accounts, without transfers. Output is a list of series with merchant, cadence, expected amount, next date, confidence, and price changes.
+- Approach: normalize the merchant, group with fuzzy matching (Python's built-in `difflib`), check date gaps against weekly, monthly, and yearly cadences, then allow an amount tolerance. Merchant and cadence define a series, so a lasting change beyond the tolerance is a price change, not a new series.
+- A series ends when its next charge is overdue beyond a grace period. Refreshing updates existing series and keeps the user's dismissals.
+- It is a pure function with no database access. Labeled fixtures and a script report precision and recall.
+- The agent implements it and explains it in enough depth for the developer to defend the design.
+
+### GitHub Pages demo
+
+- The same frontend is built with a demo flag that replaces API calls with saved JSON.
+- CI exports the JSON from the real FastAPI app running on generated demo data. The frontend reads "today" from the API.
+- The export includes all demo transactions and a fixed range of months. Search and filters run in the browser in this build only.
+- It is browse-only. Editing controls explain that the full version runs locally.
+- It uses the repository base path and hash-based routes, so refreshing an inner page works on GitHub Pages.
+- A banner labels the data as generated and links to the repo. The build contains no login, Plaid code, or secrets.
+
+### Interface
+
+The look is **ballpoint on ledger paper**: calm, precise, and light on decoration. Spend boldness on one element, the month strip, and keep everything around it quiet.
+
+**Dashboard, in reading order**
+
+1. **Left to spend** this month: one large figure, with a sentence comparing spending to the expected pace. The label says upcoming bills are not deducted, and unbudgeted spending is shown separately. With no budgets set, show spending so far and an invitation to set one.
+2. **Month strip**: one vertical stroke per day, like tally marks. Height is that day's net spending, including unbudgeted and uncategorized spending, with a minimum of zero. It uses a square-root scale relative to the month's largest day, so rent does not flatten everything else. Today is marked, future days are faint, and bills appear on every remaining due date this month, projected from next date and cadence. Overdue bills appear on today. Selecting a day opens its transactions.
+3. **What changed**: up to three plain sentences, such as a category ahead of the same days last month, a price increase dated this month, or items to review.
+4. Upcoming bills, then budgets closest to their limit
+5. Cash flow, then net worth
+
+**Dashboard formulas**
+
+These are calculated in Python and cover only categories budgeted this month.
+
+- **Available** = the sum of each category's budget plus carry.
+- **Left to spend** = available − net spending. Refunds raise it and overspent categories lower it.
+- **Expected pace** = bills already paid this month + max(0, available − bills paid − bills still due this month) × day of the month ÷ days in the month. Today counts as a full day. Bills are active, non-dismissed recurring series.
+- **Pace comparison** = expected pace − net spending. Positive means under pace.
+- **Close to a limit** means at least 90% of budget plus carry is spent. If budget plus carry is zero or less, any spending is over.
+
+Example: $3,000 is available, $1,450 rent is due on the 28th, and $1,200 is spent by the 23rd of a 31-day month. Expected pace is $1,550 × 23 ÷ 31 = $1,150, so spending is $50 over pace.
+
+```text
+┌──────────┬─────────────────────────────────────────────┐
+│ Tally    │ December                        Sync now    │
+│          │ $1,284.20 left to spend                     │
+│ Overview │ $96 under expected pace, 8 days to go       │
+│ Review 4 │ ╷ │ ╷ ╷ ┃ ╷ │ ╷ ╷ │ ┃ ╷ ╷ │ ╷ ▏ · · · · · · │
+│ Activity │                                             │
+│ Budgets  │ What changed            Upcoming            │
+│ Recurring│ Dining is $90 ahead…    Rent       $1,450   │
+│ Accounts │ Budgets                 Cash flow           │
+└──────────┴─────────────────────────────────────────────┘
+```
+
+**Color.** Measured contrast is at least 4.5:1 for all text colors and 3:1 for control borders, on both canvas and surface.
+
+| Token | Light | Dark | Use |
+|-------|-------|------|-----|
+| Canvas | `#F3F6F8` | `#141C26` | Page background |
+| Surface | `#FFFFFF` | `#1C2632` | Tables, dialogs, popovers |
+| Ink | `#17212B` | `#EAF0F5` | Main text and amounts |
+| Muted | `#566472` | `#A3B1BF` | Secondary text |
+| Line | `#D5DDE4` | `#33414F` | Decorative dividers only |
+| Control | `#7F8D9A` | `#708294` | Input and control borders |
+| Accent | `#2F4BC7` | `#93A8FF` | Main action, selection, strip |
+| Positive | `#1B7552` | `#69C79C` | Money in |
+| Warning | `#8A5A00` | `#E3B45C` | Close to a limit |
+| Over | `#B23A48` | `#F28B95` | Over budget or failed |
+
+- Ordinary spending uses ink, not red. Red means something needs attention.
+- Categories use an icon and name rather than a rainbow of colors.
+- Meaning is never shown by color alone. Money in has a plus sign, and budgets say "$42 left" or "$18 over".
+
+**Type.** Schibsted Grotesk, self-hosted, with system sans-serif fallbacks. Every amount uses tabular figures, and amount columns are right-aligned. Sentence case throughout.
+
+**Layout.** Group with spacing, alignment, and dividers instead of wrapping everything in cards. The transaction list is denser than the dashboard. On phones, navigation moves to the bottom and the dashboard becomes one column in the same order.
+
+**Charts.** Each chart answers one question, uses direct labels where possible, and has a text or table equivalent. No pie or donut charts.
+
+**Motion.** Limited to feedback, plus one brief drawing of the month strip on first load. Reduced-motion settings turn it off.
+
+**Behavior**
+
+- The review inbox works entirely by keyboard.
+- Every page has loading, empty, error, and out-of-date states. A failed sync shows when data was last updated and how to fix it.
+- Long merchant names, large balances, and zero transactions must not break the layout.
+
+## Key Decisions
+
+| Decision | Choice | Rationale |
+|----------|--------|-----------|
+| Frontend base | `react-starter` | FastAPI is the backend, so Next.js would add an unneeded second server |
+| Python style | Plain `def` endpoints with sync SQLAlchemy | FastAPI runs these in a thread pool; easier to learn and debug, and ample for one user |
+| Edits and originals | Separate columns in one table | A sync cannot overwrite edits, and category priority stays a simple lookup |
+| Background jobs | APScheduler with overdue checks | Handles a sleeping Mac without Celery or Redis |
+| Sync lock | One app-wide Postgres advisory lock | Protects shared data such as recurring series, needs no extra service, and releases if the process dies |
+| Rollover | Calculated, not stored | Old corrections flow through automatically |
+| Public demo | Static snapshot | Free hosting and real backend numbers, without rewriting budget logic in TypeScript |
+| Tests | Real Postgres and a fake Plaid client | Exercises real SQL and constraints without calling Plaid |
+
+### Dependencies beyond the handover
+
+The developer left these to the agent. Anything not listed here or in the handover needs approval first.
+
+| Package | Why |
+|---------|-----|
+| `psycopg` | Postgres driver for SQLAlchemy |
+| `argon2-cffi` | Password hashing |
+| `pydantic-settings` | Typed settings from `.env` |
+| `uvicorn` | Runs FastAPI |
+| `python-multipart` | File uploads for CSV import |
+| `httpx2` | FastAPI's test client |
+| `@tanstack/react-router` | Routing, with typed filters in the URL. Recommended by the starter. |
+| `clsx`, `tailwind-merge`, `class-variance-authority`, `lucide-react`, Radix packages | Used by shadcn/ui components |
+| `husky`, `lint-staged`, `commitlint` | Commit checks, as in `nextjs-starter` |
+
+## Milestones
+
+Built in one continuous run in this order of dependency, then reviewed and handed over in demo mode for testing.
+
+1. Repo, Docker Compose, CI, health check, login
+2. Schema, migrations, demo data generator
+3. Plaid Sandbox link and sync
+4. Transactions, categories, rules, review inbox
+5. Budgets and rollover
+6. Recurring detection
+7. Dashboard
+8. CSV import, backups, GitHub Pages demo, README with architecture diagram and decisions
+
+Before every commit, Ruff, mypy, pytest, the frontend lint and typecheck, frontend tests, and the build must pass. Test priorities are transfers, refunds, splits, rollover, sync, and pending-to-posted.
+
+## Edge Cases & Constraints
+
+- A sync interrupted at any point leaves each Item either fully updated or unchanged.
+- Plaid's first history load can take a while, so the interface shows that history is still arriving.
+- Yearly charges need at least two occurrences, so they may not be detected with less than about 13 months of history.
+- Two subscriptions with the same merchant and cadence are not told apart and may be missed.
+- Net worth history begins when Tally starts recording balances. It is not reconstructed.
+- Changing a rule recalculates rule categories but never changes manual ones.
+- Categories in use cannot be deleted without choosing a replacement, which also updates the Plaid map, rules, splits, and transactions. The replacement keeps its own budget.
+- When several rules match, the first in order wins.
+- The GitHub repository is public from the start, which GitHub Pages also requires on the free plan. Secrets and real data must never enter its history.
+
+## Open Questions
+
+None block milestone 1.
+
+- The developer needs a free Plaid account for Sandbox keys before milestone 3. A Production Trial plan is a separate, later decision.
+
+## References
+
+- [Plaid Transactions API](https://plaid.com/docs/api/products/transactions/)
+- [Plaid pending and posted transactions](https://plaid.com/docs/transactions/transactions-data/)
+- [Plaid transaction errors](https://plaid.com/docs/errors/transactions/)
+- [Plaid duplicate Items](https://plaid.com/docs/link/duplicate-items/)
+- [Plaid Trial plans](https://plaid.com/docs/account/billing/)
+- [Plaid Link update mode](https://plaid.com/docs/link/update-mode/)
+- [Plaid Link OAuth](https://plaid.com/docs/link/oauth/)
+- [WCAG non-text contrast](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)
+- [FastAPI: concurrency and async](https://fastapi.tiangolo.com/async/)
+- [SQLAlchemy ORM: transactions](https://docs.sqlalchemy.org/en/20/orm/session_transaction.html)
