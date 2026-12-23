@@ -1,0 +1,347 @@
+import json
+from collections.abc import Callable, Iterator, Sequence
+from datetime import date
+from typing import Any
+
+import httpx2
+import pytest
+from anthropic import APIConnectionError, APIStatusError, AuthenticationError
+from factories import make_account, make_transaction
+from fastapi.testclient import TestClient
+from sqlalchemy import select, text
+from sqlalchemy.orm import Session
+
+from tally.assistant import sdk
+from tally.assistant.client import AssistantError, Reply, ToolCall
+from tally.assistant.settings import Access
+from tally.assistant.tools import TOOLS, Context, allowed_tools, definitions
+from tally.errors import TallyError
+from tally.models import AssistantSettings, Budget, Category, CategoryRule, Transaction
+from tally.models.enums import AccountType
+from tally.routes.assistant import get_client_factory
+from tally.services.default_categories import seed_categories
+
+TODAY = date(2026, 12, 23)
+KEY = "sk-ant-test-key"
+
+
+class FakeModel:
+    """Plays back scripted turns and records what it was sent."""
+
+    def __init__(self) -> None:
+        self.turns: list[list[str | Reply]] = []
+        self.requests: list[dict[str, Any]] = []
+        self.rejects_key = False
+
+    def says(self, *parts: str, stop_reason: str = "end_turn") -> None:
+        self.turns.append([*parts, Reply("said", [], stop_reason)])
+
+    def calls(self, name: str, **values: Any) -> None:
+        self.turns.append([Reply("called", [ToolCall("call-1", name, values)], "tool_use")])
+
+    def check_key(self) -> None:
+        if self.rejects_key:
+            raise AssistantError("Anthropic didn't accept your API key.")
+
+    def stream(
+        self,
+        model: str,
+        system: str,
+        tools: Sequence[dict[str, Any]],
+        messages: Sequence[dict[str, Any]],
+    ) -> Iterator[str | Reply]:
+        self.requests.append(
+            {"model": model, "system": system, "tools": tools, "messages": list(messages)}
+        )
+        yield from self.turns.pop(0)
+
+    def tool_result(self) -> Any:
+        """What the last request told the model about its tool call."""
+        return self.requests[-1]["messages"][-1]["content"][0]
+
+
+@pytest.fixture
+def model(client: TestClient) -> FakeModel:
+    fake = FakeModel()
+    client.app.dependency_overrides[get_client_factory] = lambda: lambda _key: fake  # type: ignore[attr-defined]
+    return fake
+
+
+@pytest.fixture
+def ready(client: TestClient, model: FakeModel) -> FakeModel:
+    assert client.patch("/api/assistant/settings", json={"api_key": KEY}).status_code == 200
+    return model
+
+
+def ask(client: TestClient, message: str = "Hi") -> list[dict[str, Any]]:
+    response = client.post(
+        "/api/assistant/chat", json={"messages": [{"role": "user", "text": message}]}
+    )
+    assert response.status_code == 200, response.text
+    return [json.loads(line) for line in response.text.splitlines()]
+
+
+def run(db: Session, name: str, **values: Any) -> Any:
+    tool = TOOLS[name]
+    return tool.run(Context(db, TODAY, Access()), tool.input.model_validate(values))
+
+
+def test_settings_never_return_the_key(client: TestClient, ready: FakeModel, db: Session) -> None:
+    response = client.get("/api/assistant/settings")
+    assert response.json()["has_key"] is True
+    assert KEY not in response.text
+    saved = db.scalar(select(AssistantSettings))
+    assert saved is not None and saved.encrypted_api_key is not None
+    assert KEY not in saved.encrypted_api_key
+
+
+def test_rejected_key_is_not_saved(client: TestClient, model: FakeModel) -> None:
+    model.rejects_key = True
+    response = client.patch("/api/assistant/settings", json={"api_key": KEY})
+    assert (response.status_code, response.json()["detail"]) == (
+        400,
+        "Anthropic didn't accept your API key.",
+    )
+    assert client.get("/api/assistant/settings").json()["has_key"] is False
+
+
+def test_key_can_be_removed_without_losing_other_settings(
+    client: TestClient, ready: FakeModel
+) -> None:
+    client.patch("/api/assistant/settings", json={"can_read_bills": False})
+    removed = client.patch("/api/assistant/settings", json={"api_key": None}).json()
+    assert (removed["has_key"], removed["can_read_bills"]) == (False, False)
+    response = client.post(
+        "/api/assistant/chat", json={"messages": [{"role": "user", "text": "Hi"}]}
+    )
+    assert response.status_code == 400
+
+
+def test_chat_needs_a_login(anonymous: TestClient) -> None:
+    body = {"messages": [{"role": "user", "text": "Hi"}]}
+    assert anonymous.post("/api/assistant/chat", json=body).status_code == 401
+
+
+def test_answer_streams_text_and_tool_labels(client: TestClient, ready: FakeModel) -> None:
+    ready.calls("list_categories")
+    ready.says("You have ", "none.")
+    assert ask(client) == [
+        {"type": "tool", "label": "Looking up your categories"},
+        {"type": "text", "text": "You have "},
+        {"type": "text", "text": "none."},
+        {"type": "done"},
+    ]
+    assert ready.requests[1]["messages"][1] == {"role": "assistant", "content": "called"}
+    assert ready.tool_result()["content"] == "[]"
+
+
+def test_areas_that_are_off_are_not_offered_or_run(client: TestClient, ready: FakeModel) -> None:
+    client.patch("/api/assistant/settings", json={"can_read_accounts": False})
+    ready.calls("read_accounts")
+    ready.says("I can't see that.")
+    ask(client)
+    offered = {tool["name"] for tool in ready.requests[0]["tools"]}
+    assert "read_accounts" not in offered
+    assert "read_budgets" in offered
+    assert "turned off your access to: accounts" in ready.requests[0]["system"]
+    assert ready.tool_result()["is_error"] is True
+
+
+def test_every_area_closes_all_of_its_tools() -> None:
+    closed = Access(transactions=False, budgets=False, accounts=False, bills=False)
+    assert set(allowed_tools(closed)) == {"list_categories"}
+    assert len(definitions(allowed_tools(Access()))) == len(TOOLS)
+
+
+def test_bad_tool_input_goes_back_to_the_model(client: TestClient, ready: FakeModel) -> None:
+    ready.calls("read_budgets", month="December")
+    ready.says("Sorry.")
+    assert ask(client)[-1] == {"type": "done"}
+    assert ready.tool_result()["is_error"] is True
+
+
+def test_endless_tool_calls_stop(client: TestClient, ready: FakeModel) -> None:
+    for _ in range(20):
+        ready.calls("list_categories")
+    assert ask(client)[-1]["type"] == "error"
+
+
+@pytest.mark.parametrize("reason", ["refusal", "max_tokens"])
+def test_unfinished_answers_end_with_an_error(
+    client: TestClient, ready: FakeModel, reason: str
+) -> None:
+    ready.says("Well", stop_reason=reason)
+    assert ask(client)[-1]["type"] == "error"
+
+
+def test_suggestions_change_nothing(client: TestClient, ready: FakeModel, db: Session) -> None:
+    dining = seed_categories(db)["Dining"]
+    row = make_transaction(db, make_account(db), "-20", merchant="Cafe")
+    db.commit()
+    ready.calls("suggest_budget", category_id=dining.id, amount="300.00")
+    ready.calls("suggest_category", transaction_id=row.id, category_id=dining.id)
+    ready.calls("suggest_rule", value="Cafe", category_id=dining.id)
+    ready.says("Here you go.")
+    proposals = [event["proposal"] for event in ask(client) if event["type"] == "proposal"]
+    assert proposals == [
+        {
+            "kind": "budget",
+            "category_id": dining.id,
+            "category": "Dining",
+            "month": "2026-12",
+            "amount": "300.00",
+            "previous_amount": None,
+        },
+        {
+            "kind": "category",
+            "transaction_id": row.id,
+            "merchant": "Cafe",
+            "date": "2026-12-01",
+            "amount": "-20.00",
+            "category_id": dining.id,
+            "category": "Dining",
+            "previous_category": None,
+            "currency": "USD",
+        },
+        {
+            "kind": "rule",
+            "field": "merchant",
+            "match": "contains",
+            "value": "Cafe",
+            "category_id": dining.id,
+            "category": "Dining",
+            "matches": 1,
+        },
+    ]
+    db.expire_all()
+    assert row.user_category_id is None
+    assert db.scalar(select(Budget)) is None
+    assert db.scalar(select(CategoryRule)) is None
+
+
+def test_no_tool_writes_to_the_database(db: Session) -> None:
+    categories = seed_categories(db)
+    row = make_transaction(db, make_account(db), "-20", merchant="Cafe")
+    db.commit()
+    db.execute(text("SET TRANSACTION READ ONLY"))
+    inputs: dict[str, dict[str, Any]] = {
+        "read_totals": {"date_from": TODAY, "date_to": TODAY, "group_by": "month"},
+        "suggest_budget": {"category_id": categories["Dining"].id, "amount": "5"},
+        "suggest_category": {"transaction_id": row.id, "category_id": categories["Dining"].id},
+        "suggest_rule": {"value": "x", "category_id": categories["Dining"].id},
+    }
+    for name in TOOLS:
+        run(db, name, **inputs.get(name, {}))
+
+
+def test_totals_leave_out_transfers_hidden_accounts_and_exclusions(db: Session) -> None:
+    categories: dict[str, Category] = seed_categories(db)
+    account = make_account(db)
+    dining, transfer = categories["Dining"].id, categories["Transfer"].id
+    make_transaction(db, account, "-30", date(2026, 11, 3), merchant="A", user_category_id=dining)
+    make_transaction(db, account, "-10", date(2026, 12, 3), merchant="A", user_category_id=dining)
+    make_transaction(db, account, "-5", date(2026, 12, 4), merchant="B")
+    make_transaction(db, account, "-99", user_category_id=transfer)
+    make_transaction(db, account, "-99", excluded=True)
+    make_transaction(db, make_account(db, hidden=True), "-99")
+    make_transaction(db, make_account(db, type=AccountType.LOAN), "-99")
+    span = {"date_from": date(2026, 11, 1), "date_to": date(2026, 12, 31)}
+    result = run(db, "read_totals", **span, group_by="category")
+    assert (result["total"], result["average_per_month"]) == ("45.00", None)
+    assert result["groups"] == [
+        {"name": "Dining", "total": "40.00", "transactions": 2},
+        {"name": "Uncategorized", "total": "5.00", "transactions": 1},
+    ]
+    months = run(db, "read_totals", **span, group_by="month", category_id=dining)
+    assert [row["name"] for row in months["groups"]] == ["2026-12", "2026-11"]
+    assert run(db, "read_totals", **span, group_by="merchant", search="b")["total"] == "5.00"
+
+
+def test_account_balances_leave_out_hidden_ones(db: Session) -> None:
+    make_account(db, name="Checking", current_balance=100)
+    make_account(db, name="Secret", hidden=True)
+    assert [row["name"] for row in run(db, "read_accounts")["accounts"]] == ["Checking"]
+
+
+def test_impossible_suggestions_are_explained(db: Session) -> None:
+    categories = seed_categories(db)
+    loan = make_account(db, type=AccountType.LOAN)
+    payment: Transaction = make_transaction(db, loan, "50")
+    income = (
+        categories["Paycheck"].id
+        if "Paycheck" in categories
+        else next(row.id for row in categories.values() if row.kind == "income")
+    )
+    attempts: list[Callable[[], Any]] = [
+        lambda: run(db, "suggest_budget", category_id=income, amount="5"),
+        lambda: run(db, "suggest_budget", category_id=999, amount="5"),
+        lambda: run(db, "suggest_budget", category_id=categories["Dining"].id, amount="-5"),
+        lambda: run(
+            db, "suggest_category", transaction_id=payment.id, category_id=categories["Dining"].id
+        ),
+    ]
+    for attempt in attempts:
+        with pytest.raises(TallyError):
+            attempt()
+
+
+def test_provider_errors_become_plain_sentences() -> None:
+    request = httpx2.Request("GET", "https://api.anthropic.com")
+    denied = AuthenticationError("no", response=httpx2.Response(401, request=request), body=None)
+    for error, words in ((denied, "API key"), (APIConnectionError(request=request), "reached")):
+        with pytest.raises(AssistantError, match=words), sdk.readable_errors():
+            raise error
+
+
+def test_average_needs_whole_months_that_have_ended(db: Session) -> None:
+    make_transaction(db, make_account(db), "-60", date(2026, 10, 3))
+
+    def average(start: date, end: date) -> Any:
+        return run(db, "read_totals", date_from=start, date_to=end, group_by="month")[
+            "average_per_month"
+        ]
+
+    assert average(date(2026, 10, 1), date(2026, 11, 30)) == "30.00"
+    assert average(date(2026, 9, 24), date(2026, 11, 30)) is None
+    assert average(date(2026, 10, 1), date(2026, 12, 31)) is None
+
+
+def test_totals_explain_a_category_of_another_kind(db: Session) -> None:
+    categories = seed_categories(db)
+    span = {"date_from": TODAY, "date_to": TODAY, "group_by": "month"}
+    income = next(row for row in categories.values() if row.kind == "income")
+    for category in (categories["Transfer"], income):
+        with pytest.raises(TallyError):
+            run(db, "read_totals", **span, category_id=category.id)
+
+
+def test_foreign_amounts_name_their_currency(db: Session) -> None:
+    dining = seed_categories(db)["Dining"]
+    row = make_transaction(db, make_account(db, currency="EUR"), "-50")
+    assert run(db, "search_transactions")["transactions"][0]["currency"] == "EUR"
+    assert (
+        run(db, "suggest_category", transaction_id=row.id, category_id=dining.id).currency == "EUR"
+    )
+
+
+def test_budgets_hide_other_spending_without_transaction_access(db: Session) -> None:
+    dining = seed_categories(db)["Dining"]
+    make_transaction(db, make_account(db), "-20", TODAY, user_category_id=dining.id)
+    tool = TOOLS["read_budgets"]
+    closed = tool.run(Context(db, TODAY, Access(transactions=False)), tool.input())
+    assert (closed["categories"], closed["spent_outside_budgets"]) == ([], "not shared")
+    assert run(db, "read_budgets")["categories"][0]["name"] == "Dining"
+
+
+def test_malformed_key_is_not_repeated(client: TestClient, model: FakeModel) -> None:
+    response = client.patch("/api/assistant/settings", json={"api_key": "sk-ant-secret part2"})
+    assert response.status_code == 400
+    assert "secret" not in response.text
+
+
+def test_failures_during_an_answer_are_named() -> None:
+    response = httpx2.Response(200, request=httpx2.Request("POST", "https://api.anthropic.com"))
+    for kind, words in (("overloaded_error", "busy"), ("rate_limit_error", "limit")):
+        error = APIStatusError("x", response=response, body={"error": {"type": kind}})
+        with pytest.raises(AssistantError, match=words), sdk.readable_errors():
+            raise error

@@ -4,7 +4,7 @@ from datetime import date
 from decimal import Decimal
 from enum import StrEnum
 
-from sqlalchemy import Date, cast, func, select
+from sqlalchemy import Date, cast, delete, func, select
 from sqlalchemy.orm import Session
 
 from tally.clock import add_months
@@ -33,6 +33,8 @@ class CategoryBudget:
     category: Category
     net_spending: Decimal
     budget: Decimal | None = None
+    # True if this month has its own saved amount, instead of an earlier month's.
+    set_this_month: bool = False
     carry: Decimal | None = None
     available: Decimal | None = None
     left: Decimal | None = None
@@ -130,14 +132,16 @@ def category_budget(
 ) -> CategoryBudget:
     net_spending = spending.get((category.id, month), ZERO)
     budget = budget_in(budgets, month)
+    set_this_month = bool(budgets) and budgets[-1].month == month
     if budget is None:
-        return CategoryBudget(category, net_spending)
+        return CategoryBudget(category, net_spending, set_this_month=set_this_month)
     carry = carry_into(category, budgets, spending, month)
     available = budget + carry
     return CategoryBudget(
         category,
         net_spending,
         budget=budget,
+        set_this_month=set_this_month,
         carry=carry,
         available=available,
         left=available - net_spending,
@@ -180,3 +184,8 @@ def set_budget(db: Session, category_id: int, month: date, amount: Decimal | Non
         db.add(budget)
     budget.amount = amount
     db.flush()
+
+
+def clear_budget(db: Session, category_id: int, month: date) -> None:
+    """Remove this month's own amount, so the latest earlier one applies again."""
+    db.execute(delete(Budget).where(Budget.category_id == category_id, Budget.month == month))

@@ -1,0 +1,39 @@
+"""What Tally needs from a language model. Tests use a fake; `sdk.py` has the real one."""
+
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
+from typing import Any, Protocol
+
+
+class AssistantError(Exception):
+    """The model could not answer. The message is safe to show the user."""
+
+
+@dataclass(frozen=True, slots=True)
+class ToolCall:
+    id: str
+    name: str
+    input: Any
+
+
+@dataclass(frozen=True, slots=True)
+class Reply:
+    """A finished model turn. `content` goes back to the model unchanged if it called tools."""
+
+    content: Any
+    tool_calls: Sequence[ToolCall]
+    stop_reason: str | None
+
+
+class AssistantClient(Protocol):
+    def check_key(self) -> None:
+        """Raise AssistantError if the key does not work."""
+
+    def stream(
+        self,
+        model: str,
+        system: str,
+        tools: Sequence[dict[str, Any]],
+        messages: Sequence[dict[str, Any]],
+    ) -> Iterator[str | Reply]:
+        """Yield text as it arrives, then the finished turn."""

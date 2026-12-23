@@ -29,6 +29,7 @@ It is also a portfolio project that demonstrates Python backend work: correct mo
 8. Recurring charges: upcoming bills and price increases
 9. Dashboard: spending vs budget, cash flow, net worth, upcoming bills
 10. Demo mode with realistic generated data
+11. Assistant: answers questions about the user's own numbers and suggests changes to apply
 
 ## Non-Goals
 
@@ -43,8 +44,8 @@ It is also a portfolio project that demonstrates Python backend work: correct mo
 Do not build these yet, and do not block them:
 
 - A scikit-learn categorizer trained on reviewed transactions, with an LLM fallback when confidence is low
-- "Chat with your money" through read-only Python functions. SQL and Python do all math, never the model.
 - Evals comparing rules, Plaid, the classifier, and the LLM on accuracy and cost
+- Evals for the assistant's answers
 
 ## Architecture
 
@@ -52,7 +53,7 @@ Do not build these yet, and do not block them:
 Browser ── localhost or Tailscale HTTPS ──> web (nginx: static React app)
                                              │ /api
                                              v
-                                            api (FastAPI + APScheduler) ──> Plaid
+                                            api (FastAPI + APScheduler) ──> Plaid, and Anthropic when asked
                                              │
                                              v
                                             postgres
@@ -60,8 +61,8 @@ Browser ── localhost or Tailscale HTTPS ──> web (nginx: static React app
 
 ### Key Components
 
-- **web**: React, TypeScript, Vite, TanStack Query, Tailwind, shadcn/ui, Recharts, and react-plaid-link. Based on `~/cs/templates/react-starter`, with CI, Docker, and commit hook conventions borrowed from `nextjs-starter`.
-- **api**: Python 3.14, FastAPI, Pydantic, SQLAlchemy 2, Alembic, APScheduler 3.x, plaid-python 48 or later (its new SDK), cryptography, and uv. It runs as a single process because the scheduler lives inside it.
+- **web**: React, TypeScript, Vite, TanStack Query, Tailwind, Radix, Recharts, and react-plaid-link. Based on `~/cs/templates/react-starter`, with CI, Docker, and commit hook conventions borrowed from `nextjs-starter`.
+- **api**: Python 3.14, FastAPI, Pydantic, SQLAlchemy 2, Alembic, APScheduler 3.x, plaid-python 48 or later (its new SDK), cryptography, the Anthropic SDK, and uv. It runs as a single process because the scheduler lives inside it.
 - **postgres**: the only data store. Its major version is pinned, `api` includes the same major version of `pg_dump`, and the volume uses the path documented for that version.
 - **API types**: generated from FastAPI's OpenAPI schema with openapi-typescript. CI fails if they are out of date.
 
@@ -78,6 +79,7 @@ tally/
 │   │   ├── routes/            # HTTP only: validate, call a service, respond
 │   │   ├── services/          # business logic
 │   │   ├── plaid/             # client wrapper, sign conversion, sync
+│   │   ├── assistant/         # Claude client, read-only tools, and the chat loop
 │   │   ├── recurring/         # pure detection logic, no database access
 │   │   ├── demo/              # data generator and Pages export
 │   │   └── cli.py             # create user, backup, restore, evaluate recurring
@@ -126,6 +128,7 @@ All money columns are `NUMERIC(14, 2)`. Timestamps are stored in UTC.
 | `category_rules` | Order, match field, match type, value, target category |
 | `budgets` | Category, starting month, amount. Unique by category and month. An amount applies until a later row replaces it; an empty amount means the budget stopped. |
 | `recurring_series` | Normalized merchant and cadence (unique together), expected amount, next date, confidence, previous amount, price change date, detected status, user-dismissed flag |
+| `assistant_settings` | One row: encrypted Anthropic API key, model, and which data the assistant may read |
 | `sync_runs` | Kind (`plaid`, `csv`, `backup`), `plaid_item_id` when relevant, status, timings, counts, sanitized error |
 
 `transactions` columns are grouped by who owns them:
@@ -136,6 +139,18 @@ All money columns are `NUMERIC(14, 2)`. Timestamps are stored in UTC.
 - **Lifecycle**: source, CSV fingerprint, `removed_at`
 
 The displayed category is the first one present: user, rule, Plaid, then uncategorized. The exception is loan accounts, where the category is always Transfer and transactions cannot be recategorized or split.
+
+## Assistant
+
+"Ask Tally" is a chat panel on every page. It runs on Claude with the user's own Anthropic API key.
+
+- **Off until set up.** Settings, Assistant holds the key, the model (Haiku, Sonnet, or Opus), and one switch each for transactions, budgets, accounts, and bills. Tools for a switched-off area are never offered to the model.
+- **SQL and Python do the math.** The model gets every number from read-only tools built on the same services as the pages.
+- **It can't change anything.** It can suggest a budget, a category, or a rule. A suggestion becomes a card, and only the user's Apply button saves it, through the same endpoints as the rest of the app. Every applied card can be undone.
+- **Bank text is untrusted.** Merchant names and descriptions could contain instructions. That can at worst produce a bad suggestion, because no tool writes. Replies are shown as plain text, bold, and lists, never as links, images, or HTML.
+- **The key** is checked with Anthropic, encrypted with `TOKEN_ENCRYPTION_KEY`, and never sent back to the browser. Without that setting, as in demo mode, it is forgotten when the api restarts.
+- **Privacy.** The data a question needs is sent to Anthropic. The settings page says so. Chats are not saved in Tally, and a reload clears them.
+- The GitHub Pages demo leaves it out.
 
 ## Rules
 
@@ -265,7 +280,7 @@ Example: $3,000 is available, $1,450 rent is due on the 28th, and $1,200 is spen
 
 **Navigation.** The sidebar folds to icons with a button or `[`, and the browser remembers it. The account button at its foot opens a menu with the profile, settings, theme, and logging out. Phones get a top bar and bottom tabs. Cmd+K or Ctrl+K opens a menu that jumps to a page or searches transactions.
 
-**Settings.** Four sections: profile (name, email, password, other devices), appearance (theme, sidebar), data (accounts, categories, backups), and shortcuts. Changing the email or password needs the current password. Changing the password logs out every other device. The theme follows the device unless the user picks one, and it applies before the first paint.
+**Settings.** Five sections: profile (name, email, password, other devices), appearance (theme, sidebar), assistant (API key, model, what it can see), data (accounts, categories, backups), and shortcuts. Changing the email or password needs the current password. Changing the password logs out every other device. The theme follows the device unless the user picks one, and it applies before the first paint.
 
 **Color.** Measured contrast is at least 4.5:1 for all text colors and 3:1 for form field outlines, on both canvas and surface.
 
@@ -333,7 +348,9 @@ The developer left these to the agent. Anything not listed here or in the handov
 | `python-multipart` | File uploads for CSV import |
 | `httpx2` | FastAPI's test client |
 | `@tanstack/react-router` | Routing, with typed filters in the URL. Recommended by the starter. |
-| `clsx`, `tailwind-merge`, `class-variance-authority`, `lucide-react`, Radix packages | Used by shadcn/ui components |
+| `clsx`, `tailwind-merge`, `class-variance-authority`, Radix packages | Used by the interface components |
+| `@phosphor-icons/react`, `@fontsource-variable/besley`, `@fontsource-variable/onest` | Icons and typefaces |
+| `anthropic` | Claude, for the assistant |
 | `husky`, `lint-staged`, `commitlint` | Commit checks, as in `nextjs-starter` |
 
 ## Milestones

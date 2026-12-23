@@ -22,6 +22,9 @@ function drawn(path: string): PageIcon {
 }
 
 export const OverviewIcon = drawn('M3.5 16.5V11M8 16.5V6M12.5 16.5V9M17 16.5V3.5')
+export const AssistantIcon = drawn(
+  'M3 3.5H17V13.5H9.5L6 17V13.5H3ZM7 6.8V10.2M10 6.8V10.2M13 6.8V10.2',
+)
 export const ReviewIcon = drawn(
   'M3 11.5V16.5H17V11.5M3 11.5H7L8.2 13.5H11.8L13 11.5H17M10 3V9.5M6.5 6.8L13.5 5.2',
 )

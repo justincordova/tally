@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
 import {
   CaretRight,
+  ChatCircleText,
   Database,
   Keyboard,
   Monitor,
@@ -14,7 +15,9 @@ import {
 } from '@phosphor-icons/react'
 import { syncRunsQuery } from '@/api/queries'
 import { useEditProfile, useLogoutOthers, useSession } from '@/api/session'
+import { AssistantSettings } from '@/components/AssistantSettings'
 import { Avatar } from '@/components/Avatar'
+import { SettingRow as Row } from '@/components/SettingRow'
 import { Section } from '@/components/Section'
 import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
@@ -46,6 +49,7 @@ interface Section {
 const SECTIONS: Record<SettingsSection, Section> = {
   profile: { label: 'Profile', icon: User, Content: Profile },
   appearance: { label: 'Appearance', icon: Palette, Content: Appearance },
+  assistant: { label: 'Assistant', icon: ChatCircleText, Content: AssistantSettings },
   data: { label: 'Your data', icon: Database, Content: YourData },
   shortcuts: { label: 'Shortcuts', icon: Keyboard, Content: Shortcuts },
 }
@@ -87,18 +91,6 @@ export function SettingsPage() {
         </div>
       </div>
     </>
-  )
-}
-
-function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-3">
-      <div className="min-w-0 flex-1 basis-56 text-sm">
-        <p className="font-medium">{label}</p>
-        {hint && <p className="mt-0.5 text-muted">{hint}</p>}
-      </div>
-      {children}
-    </div>
   )
 }
 

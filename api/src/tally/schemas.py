@@ -1,6 +1,7 @@
 """Pydantic types shared by several routes."""
 
 import re
+from datetime import date
 from decimal import Decimal
 from typing import Annotated, ClassVar, Self
 
@@ -13,6 +14,8 @@ from pydantic import (
     WithJsonSchema,
     model_validator,
 )
+
+from tally.clock import month_start
 
 MONEY_PATTERN = r"^-?\d{1,12}(\.\d{1,2})?$"
 _CENT = Decimal("0.01")
@@ -40,6 +43,25 @@ Money = Annotated[
     BeforeValidator(parse_money),
     PlainSerializer(format_money, return_type=str),
     WithJsonSchema({"type": "string", "pattern": MONEY_PATTERN, "examples": ["-12.50"]}),
+]
+
+MONTH_PATTERN = r"^(19|20)\d{2}-(0[1-9]|1[0-2])$"
+
+
+def parse_month(value: object) -> date:
+    """Accept "2026-12", or a date from Python code."""
+    if isinstance(value, date):
+        return month_start(value)
+    if isinstance(value, str) and re.fullmatch(MONTH_PATTERN, value, re.ASCII):
+        return date.fromisoformat(f"{value}-01")
+    raise ValueError('Enter a month like "2026-12".')
+
+
+Month = Annotated[
+    date,
+    BeforeValidator(parse_month),
+    PlainSerializer(lambda month: month.strftime("%Y-%m"), return_type=str),
+    WithJsonSchema({"type": "string", "pattern": MONTH_PATTERN, "examples": ["2026-12"]}),
 ]
 
 # Postgres text cannot hold a NUL character, so reject it here instead of failing in the database.

@@ -60,17 +60,48 @@ export async function request<T>(
   const isForm = body instanceof FormData
   if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json'
 
+  const response = await send(buildUrl(path, query), {
+    method,
+    headers,
+    body: isForm ? body : body === undefined ? undefined : JSON.stringify(body),
+  })
+  return (response.status === 204 ? undefined : await response.json()) as T
+}
+
+async function send(url: string, init: RequestInit): Promise<Response> {
   let response: Response
   try {
-    response = await fetch(buildUrl(path, query), {
-      method,
-      headers,
-      credentials: 'same-origin',
-      body: isForm ? body : body === undefined ? undefined : JSON.stringify(body),
-    })
-  } catch {
+    response = await fetch(url, { ...init, credentials: 'same-origin' })
+  } catch (error) {
+    if (init.signal?.aborted) throw error
     throw new ApiError(0, "Can't reach Tally. Check that it's running, then try again.")
   }
   if (!response.ok) throw await readError(response)
-  return (response.status === 204 ? undefined : await response.json()) as T
+  return response
+}
+
+/** Posts JSON and yields each line of the answer as soon as it arrives. */
+export async function* streamLines<T>(
+  path: string,
+  body: unknown,
+  signal: AbortSignal,
+): AsyncGenerator<T> {
+  const response = await send(buildUrl(path), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+    body: JSON.stringify(body),
+    signal,
+  })
+  const reader = response.body?.getReader()
+  if (!reader) return
+  const decoder = new TextDecoder()
+  let waiting = ''
+  for (;;) {
+    const { done, value } = await reader.read()
+    waiting += decoder.decode(value, { stream: !done })
+    const lines = waiting.split('\n')
+    waiting = done ? '' : (lines.pop() ?? '')
+    for (const line of lines) if (line.trim()) yield JSON.parse(line) as T
+    if (done) return
+  }
 }

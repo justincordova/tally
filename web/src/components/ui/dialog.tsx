@@ -13,6 +13,8 @@ interface DialogProps {
   description?: ReactNode
   /** Slides in along the right edge on wide screens, so the page behind stays readable. */
   side?: boolean
+  /** Stays in view below the scrolling content. */
+  footer?: ReactNode
   children: ReactNode
 }
 
@@ -76,7 +78,7 @@ function useSheetDrag(close: () => void) {
 }
 
 /** A bottom sheet on phones. On larger screens, a centered dialog or a side panel. */
-export function Dialog({ open, onClose, title, description, side, children }: DialogProps) {
+export function Dialog({ open, onClose, title, description, side, footer, children }: DialogProps) {
   // Radix only returns focus to its own trigger, and these dialogs open from page state.
   const [opener] = useState(() => document.activeElement)
   const overlay = useRef<HTMLDivElement>(null)
@@ -153,6 +155,11 @@ export function Dialog({ open, onClose, title, description, side, children }: Di
           >
             {children}
           </div>
+          {footer && (
+            <div className="shrink-0 border-t border-line px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-5">
+              {footer}
+            </div>
+          )}
         </Radix.Content>
       </Radix.Portal>
     </Radix.Root>

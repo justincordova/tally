@@ -1,9 +1,10 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { MagnifyingGlass, Moon, SidebarSimple, Sun } from '@phosphor-icons/react'
-import type { PageIcon } from '@/components/PageIcons'
+import { AssistantIcon, type PageIcon } from '@/components/PageIcons'
 import { Dialog as Radix } from 'radix-ui'
 import { cn } from '@/lib/cn'
+import { IS_STATIC_DEMO } from '@/lib/demo'
 import { MAIN_PAGES, MORE_PAGES } from '@/lib/pages'
 import { setTheme, toggleSidebar } from '@/lib/preferences'
 
@@ -16,7 +17,15 @@ interface Command {
 }
 
 /** Jump anywhere from the keyboard. It opens many times a day, so it never animates. */
-export function CommandMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function CommandMenu({
+  open,
+  onClose,
+  onAsk,
+}: {
+  open: boolean
+  onClose: () => void
+  onAsk: (question: string) => void
+}) {
   // Radix only returns focus to its own trigger, and this menu opens from the keyboard.
   const opener = useRef<Element | null>(null)
   return (
@@ -33,14 +42,20 @@ export function CommandMenu({ open, onClose }: { open: boolean; onClose: () => v
           className="fixed inset-x-4 top-[12dvh] z-70 mx-auto max-w-lg overflow-hidden rounded-2xl border border-control bg-surface shadow-pop outline-none"
         >
           <Radix.Title className="sr-only">Search and commands</Radix.Title>
-          <Commands onClose={onClose} onLeave={() => (opener.current = null)} />
+          <Commands onClose={onClose} onLeave={() => (opener.current = null)} onAsk={onAsk} />
         </Radix.Content>
       </Radix.Portal>
     </Radix.Root>
   )
 }
 
-function Commands({ onClose, onLeave }: { onClose: () => void; onLeave: () => void }) {
+interface CommandsProps {
+  onClose: () => void
+  onLeave: () => void
+  onAsk: (question: string) => void
+}
+
+function Commands({ onClose, onLeave, onAsk }: CommandsProps) {
   const navigate = useNavigate()
   const [text, setText] = useState('')
   const [active, setActive] = useState(0)
@@ -66,6 +81,14 @@ function Commands({ onClose, onLeave }: { onClose: () => void; onLeave: () => vo
       icon: MagnifyingGlass,
       leaves: true,
       run: () => void navigate({ to: '/activity', search: { q: term } }),
+    })
+  }
+  if (!IS_STATIC_DEMO) {
+    commands.push({
+      label: term ? `Ask Tally "${term}"` : 'Ask Tally',
+      icon: AssistantIcon,
+      leaves: true,
+      run: () => onAsk(term),
     })
   }
 

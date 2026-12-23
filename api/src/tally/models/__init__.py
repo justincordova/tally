@@ -1,4 +1,5 @@
 from tally.models.account import Account, BalanceSnapshot, PlaidItem
+from tally.models.assistant import AssistantSettings
 from tally.models.base import Base
 from tally.models.category import Budget, Category, CategoryRule, PlaidCategoryMap
 from tally.models.run import SyncRun
@@ -7,6 +8,7 @@ from tally.models.user import User, UserSession
 
 __all__ = [
     "Account",
+    "AssistantSettings",
     "BalanceSnapshot",
     "Base",
     "Budget",

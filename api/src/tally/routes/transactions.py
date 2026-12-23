@@ -146,6 +146,11 @@ def review_transactions(body: ReviewRequest, db: DbSession) -> ReviewResult:
     return ReviewResult(reviewed=reviewed, remaining=transactions.count_unreviewed(db))
 
 
+@router.get("/{transaction_id}")
+def read_transaction(transaction_id: int, db: DbSession) -> TransactionOut:
+    return to_out(transactions.get_transaction(db, transaction_id), categories_by_id(db))
+
+
 @router.patch("/{transaction_id}")
 def update_transaction(
     transaction_id: int, body: TransactionEdit, db: DbSession, settings: AppSettings

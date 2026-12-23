@@ -193,3 +193,22 @@ def test_invalid_budgets_are_rejected(client: TestClient, db: Session) -> None:
     assert client.put(url, json={**december, "month": "2026-13"}).status_code == 422
     assert client.put("/api/budgets/999", json=december).status_code == 404
     assert client.get("/api/budgets", params={"month": "soon"}).status_code == 422
+
+
+def test_clearing_a_month_brings_back_the_earlier_amount(client: TestClient, db: Session) -> None:
+    dining = seed_categories(db)["Dining"]
+    db.commit()
+    path = f"/api/budgets/{dining.id}"
+    client.put(path, json={"month": "2026-01", "amount": "360"})
+
+    def row(month: str) -> tuple[str | None, bool]:
+        rows = client.get("/api/budgets", params={"month": month}).json()["categories"]
+        found = next(row for row in rows if row["category_id"] == dining.id)
+        return found["budget"], found["set_this_month"]
+
+    client.put(path, json={"month": "2027-02", "amount": "400"})
+    assert row("2027-02") == ("400.00", True)
+    assert client.delete(path, params={"month": "2027-02"}).status_code == 200
+    assert row("2027-02") == ("360.00", False)
+    client.put(path, json={"month": "2026-12", "amount": "420"})
+    assert row("2027-02") == ("420.00", False)

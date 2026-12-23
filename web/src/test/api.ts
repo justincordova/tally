@@ -1,6 +1,7 @@
 import { vi } from 'vitest'
 import type { SplitInput, Transaction, TransactionEdit, TransactionPage } from '@/api/types'
 import {
+  assistantSettings,
   categories,
   makeAccount,
   makeBank,
@@ -96,6 +97,7 @@ const defaultRoutes = (): Routes => ({
   'GET /rules': [makeRule()],
   'GET /plaid/items': { items: [makeBank()], recorded_count: 1, limit: 10 },
   'GET /sync/runs': [makeRun()],
+  'GET /assistant/settings': assistantSettings,
   ...transactionRoutes([makeTransaction()]),
 })
 
@@ -115,7 +117,12 @@ export function fakeApi(routes: Routes = {}) {
     const reply = replies[call.route]
     if (reply === undefined) return json({ detail: `No fake answer for ${call.route}` }, 501)
     const answer: unknown = await (typeof reply === 'function' ? reply(call) : reply)
-    return answer instanceof Response ? answer : json(answer)
+    if (!(answer instanceof Response)) return json(answer)
+    if (!init.signal || !answer.body) return answer
+    // Stopping a real request also ends an answer that is still arriving.
+    return new Response(answer.body.pipeThrough(new TransformStream(), { signal: init.signal }), {
+      status: answer.status,
+    })
   })
 
   return {

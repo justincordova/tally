@@ -1,4 +1,5 @@
 import type {
+  AssistantSettings,
   Account,
   BudgetMonth,
   Category,
@@ -85,6 +86,7 @@ export const makeBudget = (fields: Partial<CategoryBudget> = {}): CategoryBudget
   group: groceries.group,
   icon: groceries.icon,
   rollover: false,
+  set_this_month: false,
   net_spending: '358.00',
   budget: '400.00',
   carry: '0.00',
@@ -246,3 +248,13 @@ export const makeRun = (fields: Partial<SyncRun> = {}): SyncRun => ({
   error: null,
   ...fields,
 })
+
+export const assistantSettings: AssistantSettings = {
+  has_key: true,
+  key_is_temporary: false,
+  model: 'claude-sonnet-5-6',
+  can_read_transactions: true,
+  can_read_budgets: true,
+  can_read_accounts: true,
+  can_read_bills: true,
+}

@@ -6,9 +6,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from tally.clock import month_start, today
 from tally.db import DbSession
-from tally.routes.budgets import CategoryBudgetOut, Month, category_out
+from tally.routes.budgets import CategoryBudgetOut, category_out
 from tally.routes.deps import AppSettings
-from tally.schemas import Money
+from tally.schemas import Money, Month
 from tally.services import dashboard
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])

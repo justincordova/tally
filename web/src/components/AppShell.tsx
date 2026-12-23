@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, Outlet, useLocation, useRouterState } from '@tanstack/react-router'
 import {
@@ -13,6 +13,7 @@ import { useSession } from '@/api/session'
 import { Avatar } from '@/components/Avatar'
 import { CommandMenu } from '@/components/CommandMenu'
 import { Logo } from '@/components/Logo'
+import { AssistantIcon } from '@/components/PageIcons'
 import { NoticeBar } from '@/components/NoticeBar'
 import { ProfileMenu } from '@/components/ProfileMenu'
 import { Button } from '@/components/ui/button'
@@ -23,6 +24,12 @@ import { formatTime } from '@/lib/dates'
 import { IS_STATIC_DEMO, REPO_URL } from '@/lib/demo'
 import { MAIN_PAGES, MORE_PAGES, type Page } from '@/lib/pages'
 import { toggleSidebar, useSidebarFolded } from '@/lib/preferences'
+
+// Written out in full here, so that the bundler can leave the unused branch out of the build.
+const Assistant =
+  import.meta.env.VITE_STATIC_DEMO === 'true'
+    ? () => null
+    : lazy(() => import('@/components/Assistant'))
 
 function useReviewCount(): number {
   return useQuery(reviewCountQuery).data?.count ?? 0
@@ -88,7 +95,12 @@ function SideLink({ page, folded, badge }: { page: Page; folded: boolean; badge?
   )
 }
 
-function Sidebar({ onSearch }: { onSearch: () => void }) {
+interface BarProps {
+  onSearch: () => void
+  onAsk: () => void
+}
+
+function Sidebar({ onSearch, onAsk }: BarProps) {
   const reviewCount = useReviewCount()
   const folded = useSidebarFolded()
   const { name, email } = useSession()
@@ -147,6 +159,18 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
             badge={page.to === '/review' ? reviewCount : undefined}
           />
         ))}
+        {!IS_STATIC_DEMO && (
+          <button
+            type="button"
+            title={folded ? 'Ask Tally' : undefined}
+            aria-haspopup="dialog"
+            className={sideItem}
+            onClick={onAsk}
+          >
+            <AssistantIcon className="size-[1.125rem] shrink-0" aria-hidden />
+            <span className={cn('flex-1 text-left', labelFade(folded))}>Ask Tally</span>
+          </button>
+        )}
         <hr className="mx-2 my-2.5" />
         {MORE_PAGES.map((page) => (
           <SideLink key={page.to} page={page} folded={folded} />
@@ -217,7 +241,7 @@ function DataNote({ folded }: { folded?: boolean }) {
   )
 }
 
-function TopBar({ onSearch }: { onSearch: () => void }) {
+function TopBar({ onSearch, onAsk }: BarProps) {
   const { name } = useSession()
   return (
     <header className="sticky top-0 z-30 flex h-[calc(3.25rem+env(safe-area-inset-top))] items-center gap-2 bg-canvas/85 pt-[env(safe-area-inset-top)] pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] backdrop-blur-xl lg:hidden">
@@ -232,6 +256,11 @@ function TopBar({ onSearch }: { onSearch: () => void }) {
       <Button variant="ghost" size="icon" aria-label="Search" onClick={onSearch}>
         <MagnifyingGlass />
       </Button>
+      {!IS_STATIC_DEMO && (
+        <Button variant="ghost" size="icon" aria-label="Ask Tally" onClick={onAsk}>
+          <AssistantIcon className="size-5" />
+        </Button>
+      )}
       <ProfileMenu align="end">
         <button type="button" aria-label="Your account" className="rounded-full p-1">
           <Avatar name={name} />
@@ -334,6 +363,9 @@ export function AppShell() {
   // The page on screen, which changes later than the address while a new page loads.
   const page = useRouterState({ select: ({ matches }) => matches.at(-1)?.pathname })
   const [searching, setSearching] = useState(false)
+  // Stays mounted after its first use, so closing the panel keeps the conversation.
+  const [assistant, setAssistant] = useState<{ open: boolean; question: string } | null>(null)
+  const ask = (question = '') => setAssistant({ open: true, question })
   useShortcuts(() => setSearching(true))
   return (
     <div className="min-h-dvh pb-[calc(var(--dock)+1.5rem)] pl-(--side) transition-[padding-left] duration-280 ease-(--ease-out)">
@@ -348,8 +380,8 @@ export function AppShell() {
       >
         Skip to content
       </a>
-      <Sidebar onSearch={() => setSearching(true)} />
-      <TopBar onSearch={() => setSearching(true)} />
+      <Sidebar onSearch={() => setSearching(true)} onAsk={() => ask()} />
+      <TopBar onSearch={() => setSearching(true)} onAsk={() => ask()} />
       <main
         id="content"
         tabIndex={-1}
@@ -362,7 +394,12 @@ export function AppShell() {
       </main>
       <BottomNav />
       <NoticeBar />
-      <CommandMenu open={searching} onClose={() => setSearching(false)} />
+      <CommandMenu open={searching} onClose={() => setSearching(false)} onAsk={ask} />
+      {assistant && (
+        <Suspense>
+          <Assistant {...assistant} onClose={() => setAssistant({ open: false, question: '' })} />
+        </Suspense>
+      )}
     </div>
   )
 }

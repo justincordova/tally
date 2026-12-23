@@ -5,6 +5,7 @@ description = "Self-hosted personal finance API"
 requires-python = ">=3.14,<3.15"
 dependencies = [
     "alembic>=1.20.1",
+    "anthropic>=2.25.0",
     "apscheduler>=3.11,<4",
     "argon2-cffi>=25.1.0",
     "cryptography>=51.0.1",

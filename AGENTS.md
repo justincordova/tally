@@ -32,5 +32,6 @@ All of these must pass before a commit. Use conventional commits with no AI attr
   docstring says so.
 - Raise `TallyError` (or a subclass) for problems the user can fix.
 - Plaid Sandbox only. Never call Production, log tokens, or commit real financial data.
+- Assistant tools only read. Changes are suggested, and the browser applies them after a click.
 - Never delete `plaid_items` rows or the production volume.
 - Ask before adding a dependency.

@@ -30,6 +30,7 @@ Use Chrome, Firefox, or Safari 27 and later. Older Safari versions refuse secure
 - **Recurring**: finds subscriptions and bills, and points out price increases
 - **Rules**: "when the merchant contains X, use category Y", in an order you choose
 - **Imports**: daily Plaid syncs, and CSV files with any column layout
+- **Ask Tally**: an optional assistant that answers from your own numbers and suggests changes you can apply or undo
 - **Settings**: profile, password, light or dark theme, and a sidebar that folds
 - **Backups**: encrypted every day, and restored with one command
 
@@ -41,6 +42,7 @@ flowchart LR
     web -->|/api| api[api<br>FastAPI and APScheduler]
     api --> db[(Postgres)]
     api -->|daily and on request| plaid[Plaid]
+    api -->|only when you ask| claude[Anthropic]
     api -->|daily, encrypted| backups[/Backup folder/]
 ```
 
@@ -63,6 +65,7 @@ If anything fails, that bank stays exactly as it was and the others still update
 | One query decides what counts as spending | Budgets, cash flow, and the overview can't disagree about transfers, refunds, or splits. |
 | Rollover is calculated, not stored | Fixing an old transaction fixes every later month. |
 | The scheduler checks what's overdue every 15 minutes | A laptop that slept through a sync catches up. No Celery or Redis is needed. |
+| The assistant can read but not write | A merchant name could contain instructions for the model. Its suggestions are only saved when you press Apply. |
 | Endpoints are synchronous | FastAPI runs them in threads, which is plenty for one user and simpler to debug. |
 | Tests use a real Postgres and a fake Plaid | Locks, constraints, and SQL are tested for real, without calling a bank. |
 
@@ -109,6 +112,10 @@ The steps below set up Plaid's Sandbox, which uses test banks. For CSV files alo
 If port 8080 is still taken, the demo is running. Stop it with `docker compose -p tally-demo down`.
 
 In Plaid's Sandbox, log in to any bank with `user_good` and `pass_good`.
+
+### Ask Tally
+
+The assistant is off until you add an [Anthropic API key](https://platform.claude.com/settings/keys) in Settings, under Assistant. There you also choose the model and whether it can see your transactions, budgets, accounts, and bills. What a question needs is sent to Anthropic, which bills you for what you use. In demo mode, Tally forgets the key when it restarts.
 
 ### Real accounts
 
@@ -174,6 +181,7 @@ docker compose -f compose.test.yml up -d --wait   # test database
 | `api/src/tally/routes` | HTTP endpoints |
 | `api/src/tally/services` | Budgets, reporting, imports, backups, and scheduling |
 | `api/src/tally/plaid` | The Plaid client and sync |
+| `api/src/tally/assistant` | The assistant's tools and chat loop |
 | `api/src/tally/recurring` | Recurring charge detection |
 | `web/src/pages` | One file for each page |
 

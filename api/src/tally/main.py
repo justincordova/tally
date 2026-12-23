@@ -14,6 +14,7 @@ from tally.db import DbSession, get_session_factory
 from tally.errors import TallyError
 from tally.routes import (
     accounts,
+    assistant,
     auth,
     budgets,
     categories,
@@ -31,8 +32,9 @@ from tally.services.runs import fail_unfinished_runs
 from tally.services.scheduler import Job, plaid_jobs, recurring_job, start_scheduler
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
-# httpx logs every request URL at INFO; keep provider traffic out of the logs.
-logging.getLogger("httpx").setLevel(logging.WARNING)
+# These log every request URL at INFO; keep provider traffic out of the logs.
+for name in ("httpx", "httpx2"):
+    logging.getLogger(name).setLevel(logging.WARNING)
 logger = logging.getLogger(__name__)
 
 
@@ -79,6 +81,7 @@ def create_app() -> FastAPI:
     app.include_router(auth.router, prefix="/api")
     for module in (
         accounts,
+        assistant,
         budgets,
         categories,
         dashboard,

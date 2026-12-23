@@ -127,6 +127,47 @@ export interface paths {
     patch: operations['update_account_api_accounts__account_id__patch']
     trace?: never
   }
+  '/api/assistant/settings': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Read Settings */
+    get: operations['read_settings_api_assistant_settings_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    /**
+     * Edit Settings
+     * @description Save the changes. A new key is tried first, so a typo is caught here.
+     */
+    patch: operations['edit_settings_api_assistant_settings_patch']
+    trace?: never
+  }
+  '/api/assistant/chat': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Chat
+     * @description Stream the answer as one JSON event per line. Chats are not saved.
+     */
+    post: operations['chat_api_assistant_chat_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/budgets': {
     parameters: {
       query?: never
@@ -155,7 +196,11 @@ export interface paths {
     /** Set Budget */
     put: operations['set_budget_api_budgets__category_id__put']
     post?: never
-    delete?: never
+    /**
+     * Clear Budget
+     * @description Remove the month's own amount, so the latest earlier one applies again.
+     */
+    delete: operations['clear_budget_api_budgets__category_id__delete']
     options?: never
     head?: never
     patch?: never
@@ -545,7 +590,8 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    get?: never
+    /** Read Transaction */
+    get: operations['read_transaction_api_transactions__transaction_id__get']
     put?: never
     post?: never
     delete?: never
@@ -660,6 +706,50 @@ export interface components {
      * @enum {string}
      */
     AppMode: 'demo' | 'sandbox' | 'production'
+    /**
+     * AssistantModel
+     * @enum {string}
+     */
+    AssistantModel: 'claude-sonnet-5-6' | 'claude-opus-5-6' | 'claude-haiku-5-5'
+    /** AssistantSettingsEdit */
+    AssistantSettingsEdit: {
+      /**
+       * Api Key
+       * @description Null removes the saved key.
+       */
+      api_key?: string | null
+      model?: components['schemas']['AssistantModel'] | null
+      /** Can Read Transactions */
+      can_read_transactions?: boolean | null
+      /** Can Read Budgets */
+      can_read_budgets?: boolean | null
+      /** Can Read Accounts */
+      can_read_accounts?: boolean | null
+      /** Can Read Bills */
+      can_read_bills?: boolean | null
+    }
+    /**
+     * AssistantSettingsOut
+     * @description The key itself is never sent to the browser.
+     */
+    AssistantSettingsOut: {
+      /** Has Key */
+      has_key: boolean
+      /**
+       * Key Is Temporary
+       * @description True if a restart forgets the key.
+       */
+      key_is_temporary: boolean
+      model: components['schemas']['AssistantModel']
+      /** Can Read Transactions */
+      can_read_transactions: boolean
+      /** Can Read Budgets */
+      can_read_budgets: boolean
+      /** Can Read Accounts */
+      can_read_accounts: boolean
+      /** Can Read Bills */
+      can_read_bills: boolean
+    }
     /** Body_import_file_api_imports_post */
     Body_import_file_api_imports_post: {
       /**
@@ -808,6 +898,11 @@ export interface components {
       net_spending: string
       /** Budget */
       budget: string | null
+      /**
+       * Set This Month
+       * @description True if this month has its own saved amount, not an earlier month's.
+       */
+      set_this_month: boolean
       /** Carry */
       carry: string | null
       /** Available */
@@ -880,6 +975,21 @@ export interface components {
      * @enum {string}
      */
     CategorySource: 'manual' | 'rule' | 'plaid' | 'none'
+    /** ChatMessage */
+    ChatMessage: {
+      /**
+       * Role
+       * @enum {string}
+       */
+      role: 'user' | 'assistant'
+      /** Text */
+      text: string
+    }
+    /** ChatRequest */
+    ChatRequest: {
+      /** Messages */
+      messages: components['schemas']['ChatMessage'][]
+    }
     /**
      * CsvMapping
      * @description How to read one account's files. Columns are named by their header.
@@ -1902,6 +2012,105 @@ export interface operations {
       }
     }
   }
+  read_settings_api_assistant_settings_get: {
+    parameters: {
+      query?: never
+      header?: {
+        'x-csrf-token'?: string | null
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AssistantSettingsOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  edit_settings_api_assistant_settings_patch: {
+    parameters: {
+      query?: never
+      header?: {
+        'x-csrf-token'?: string | null
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AssistantSettingsEdit']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AssistantSettingsOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  chat_api_assistant_chat_post: {
+    parameters: {
+      query?: never
+      header?: {
+        'x-csrf-token'?: string | null
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ChatRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   read_budgets_api_budgets_get: {
     parameters: {
       query?: {
@@ -1951,6 +2160,41 @@ export interface operations {
         'application/json': components['schemas']['BudgetEdit']
       }
     }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['BudgetMonthOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  clear_budget_api_budgets__category_id__delete: {
+    parameters: {
+      query: {
+        month: string
+      }
+      header?: {
+        'x-csrf-token'?: string | null
+      }
+      path: {
+        category_id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
     responses: {
       /** @description Successful Response */
       200: {
@@ -2855,6 +3099,39 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['ReviewResult']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  read_transaction_api_transactions__transaction_id__get: {
+    parameters: {
+      query?: never
+      header?: {
+        'x-csrf-token'?: string | null
+      }
+      path: {
+        transaction_id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TransactionOut']
         }
       }
       /** @description Validation Error */

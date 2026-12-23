@@ -63,3 +63,9 @@ class RunStatus(StrEnum):
     RUNNING = "running"
     SUCCEEDED = "succeeded"
     FAILED = "failed"
+
+
+class AssistantModel(StrEnum):
+    SONNET = "claude-sonnet-5-6"
+    OPUS = "claude-opus-5-6"
+    HAIKU = "claude-haiku-5-5"
