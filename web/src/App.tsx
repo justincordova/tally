@@ -18,5 +18,7 @@ export default function App() {
       </main>
     )
   }
-  return data ? <RouterProvider router={router} /> : <LoginPage />
+  // Written out in full here, so that the bundler can leave the unused branch out of the build.
+  if (data || import.meta.env.VITE_STATIC_DEMO === 'true') return <RouterProvider router={router} />
+  return <LoginPage />
 }

@@ -76,10 +76,10 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
     list.current?.querySelector<HTMLElement>(`[data-row="${id}"]`)?.focus()
   }
 
-  // Keeps the keyboard working when a row leaves, without taking focus from anything else.
+  // Keeps the keyboard working when a row leaves or the details close, without taking focus from anything else.
   useEffect(() => {
     if (document.activeElement === document.body) focusRow(currentId)
-  }, [currentId])
+  }, [currentId, open])
 
   function bringBack(ids: number[]) {
     setDone((before) => new Set([...before].filter((id) => !ids.includes(id))))

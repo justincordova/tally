@@ -1,0 +1,198 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import { expect, it } from 'vitest'
+import type { Transaction } from '@/api/types'
+import { failWith, neverAnswers, transactionRoutes, type Routes } from '@/test/api'
+import { dining, groceries, makeTransaction, refTo } from '@/test/fixtures'
+import { renderRoute } from '@/test/render'
+
+const coffee = makeTransaction({ id: 1, merchant: 'Blue Door Coffee' })
+const market = makeTransaction({ id: 2, merchant: 'Green Market', amount: '-64.10' })
+const books = makeTransaction({ id: 3, merchant: 'Page Turner Books', amount: '-18.00' })
+
+const rows = () =>
+  within(screen.getByRole('list', { name: 'Transactions to review' })).getAllByRole('listitem')
+const row = (name: string) => {
+  const found = rows().find((item) => item.textContent?.includes(name))
+  if (!found) throw new Error(`${name} is not in the list`)
+  return found
+}
+const names = () =>
+  [coffee, market, books]
+    .map(({ merchant }) => merchant ?? '')
+    .filter((name) => screen.queryByRole('button', { name: `Mark ${name} reviewed` }))
+
+/** Opens the inbox. The first row takes focus by itself. */
+async function openInbox(
+  transactions: Transaction[] = [coffee, market, books],
+  routes: Routes = {},
+) {
+  const page = renderRoute('/review', { ...transactionRoutes(transactions), ...routes })
+  await screen.findByRole('list', { name: 'Transactions to review' })
+  await waitFor(() => expect(rows()[0]).toHaveFocus())
+  return page
+}
+
+it('moves between rows with J and K and stops at the ends', async () => {
+  const { user } = await openInbox()
+  await user.keyboard('k')
+  expect(row('Blue Door Coffee')).toHaveFocus()
+  await user.keyboard('jj')
+  expect(row('Page Turner Books')).toHaveFocus()
+  await user.keyboard('j')
+  expect(row('Page Turner Books')).toHaveFocus()
+  await user.keyboard('k')
+  expect(row('Green Market')).toHaveFocus()
+})
+
+it('removes a reviewed row before the server answers and moves focus on', async () => {
+  const { api, user } = await openInbox(undefined, { 'POST /transactions/review': neverAnswers })
+  await user.keyboard('j{Enter}')
+  expect(names()).toEqual(['Blue Door Coffee', 'Page Turner Books'])
+  expect(row('Page Turner Books')).toHaveFocus()
+
+  await user.keyboard('{Enter}')
+  expect(names()).toEqual(['Blue Door Coffee'])
+  expect(row('Blue Door Coffee')).toHaveFocus()
+  expect(api.callsTo('POST /transactions/review').map(({ body }) => body)).toEqual([
+    { ids: [2] },
+    { ids: [3] },
+  ])
+})
+
+it('brings a row back with U', async () => {
+  const { api, user } = await openInbox()
+  await user.keyboard('{Enter}')
+  expect(await screen.findByText('Marked as reviewed.')).toBeVisible()
+  expect(names()).toEqual(['Green Market', 'Page Turner Books'])
+
+  await user.keyboard('u')
+  await waitFor(() =>
+    expect(names()).toEqual(['Blue Door Coffee', 'Green Market', 'Page Turner Books']),
+  )
+  expect(api.callsTo('PATCH /transactions/1')[0]?.body).toEqual({ reviewed: false })
+  expect(row('Green Market')).toHaveFocus()
+})
+
+it('brings every row back with the Undo in the notice', async () => {
+  const { user } = await openInbox()
+  await user.click(screen.getByRole('button', { name: 'Mark all 3 reviewed' }))
+  expect(await screen.findByText('Marked 3 as reviewed.')).toBeVisible()
+  expect(screen.getByText("You're all caught up")).toBeVisible()
+
+  await user.click(screen.getByRole('button', { name: 'Undo' }))
+  await waitFor(() =>
+    expect(names()).toEqual(['Blue Door Coffee', 'Green Market', 'Page Turner Books']),
+  )
+  expect(screen.queryByText('Marked 3 as reviewed.')).not.toBeInTheDocument()
+})
+
+it('brings a row back and says why when a review fails', async () => {
+  const { user } = await openInbox(undefined, { 'POST /transactions/review': failWith(500) })
+  await user.keyboard('{Enter}')
+  expect(await screen.findByText('The database is resting.')).toBeVisible()
+  expect(names()).toEqual(['Blue Door Coffee', 'Green Market', 'Page Turner Books'])
+  expect(screen.queryByText('Marked as reviewed.')).not.toBeInTheDocument()
+})
+
+it('excludes and includes a row with X', async () => {
+  const { api, user } = await openInbox()
+  await user.keyboard('x')
+  await waitFor(() => expect(row('Blue Door Coffee')).toHaveTextContent('excluded'))
+  await user.keyboard('x')
+  await waitFor(() => expect(row('Blue Door Coffee')).not.toHaveTextContent('excluded'))
+  expect(api.callsTo('PATCH /transactions/1').map(({ body }) => body)).toEqual([
+    { excluded: true },
+    { excluded: false },
+  ])
+})
+
+it('changes a category with C without leaving the keyboard', async () => {
+  const { user } = await openInbox()
+  await user.keyboard('jc')
+  const search = await screen.findByRole('combobox', { name: 'Search categories' })
+  await waitFor(() => expect(search).toHaveFocus())
+  expect(search).toHaveValue('')
+
+  await user.keyboard('groc{Enter}')
+  expect(
+    await screen.findByRole('button', { name: 'Category for Green Market: Groceries' }),
+  ).toBeVisible()
+  await waitFor(() => expect(row('Green Market')).toHaveFocus())
+  await user.keyboard('j')
+  expect(row('Page Turner Books')).toHaveFocus()
+})
+
+it('treats shortcut letters as text while typing', async () => {
+  const { api, user } = await openInbox()
+  await user.keyboard('c')
+  const search = await screen.findByRole('combobox', { name: 'Search categories' })
+  await waitFor(() => expect(search).toHaveFocus())
+  await user.keyboard('xujk')
+  expect(search).toHaveValue('xujk')
+  await user.keyboard('{Escape}')
+  await waitFor(() => expect(row('Blue Door Coffee')).toHaveFocus())
+
+  await user.keyboard('o')
+  const notes = within(await screen.findByRole('dialog')).getByLabelText('Notes')
+  await user.type(notes, 'xu{Enter}jk')
+  expect(notes).toHaveValue('xu\njk')
+  await user.clear(notes)
+  await user.keyboard('{Escape}')
+  expect(names()).toHaveLength(3)
+  expect(api.callsTo('PATCH /transactions/1')).toEqual([])
+  expect(api.callsTo('POST /transactions/review')).toEqual([])
+})
+
+it('returns to the row after the details close', async () => {
+  const { user } = await openInbox()
+  await user.keyboard('jo')
+  expect(await screen.findByRole('dialog', { name: 'Green Market' })).toBeVisible()
+  await user.keyboard('{Escape}')
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  await waitFor(() => expect(row('Green Market')).toHaveFocus())
+})
+
+it('moves to the next row when a transaction is reviewed in its details', async () => {
+  const { user } = await openInbox()
+  await user.keyboard('o')
+  await user.click(await screen.findByRole('switch', { name: 'Reviewed' }))
+  await waitFor(() => expect(screen.getByRole('switch', { name: 'Reviewed' })).toBeChecked())
+  await user.keyboard('{Escape}')
+  expect(names()).toEqual(['Green Market', 'Page Turner Books'])
+  await waitFor(() => expect(row('Green Market')).toHaveFocus())
+})
+
+it('opens the details instead of the picker for loan and split rows', async () => {
+  const loan = makeTransaction({
+    id: 2,
+    merchant: 'Green Market',
+    category: null,
+    category_source: 'none',
+    on_loan: true,
+  })
+  const split = makeTransaction({
+    id: 3,
+    merchant: 'Page Turner Books',
+    amount: '-18.00',
+    splits: [
+      { id: 1, category: refTo(groceries), amount: '-10.00', note: '' },
+      { id: 2, category: refTo(dining), amount: '-8.00', note: 'Lunch' },
+    ],
+  })
+  const { user } = await openInbox([loan, split])
+  expect(row('Green Market')).toHaveTextContent('Transfer')
+  expect(row('Page Turner Books')).toHaveTextContent('Split 2 ways')
+  expect(screen.queryByRole('button', { name: /^Category for/ })).not.toBeInTheDocument()
+
+  await user.keyboard('c')
+  expect(await screen.findByRole('dialog', { name: 'Green Market' })).toHaveTextContent(
+    'Activity on a loan account always counts as a transfer',
+  )
+  await user.keyboard('{Escape}')
+
+  row('Page Turner Books').focus()
+  await user.keyboard('c')
+  const details = await screen.findByRole('dialog', { name: 'Page Turner Books' })
+  expect(within(details).getByText('Dining out').closest('li')).toHaveTextContent('(Lunch)$8.00')
+  expect(within(details).getByRole('button', { name: 'Edit split' })).toBeVisible()
+})

@@ -1,5 +1,3 @@
-import { IS_STATIC_DEMO } from '@/lib/demo'
-
 export class ApiError extends Error {
   readonly status: number
   readonly code: string | undefined
@@ -52,7 +50,8 @@ export async function request<T>(
   path: string,
   { query, body }: RequestOptions = {},
 ): Promise<T> {
-  if (IS_STATIC_DEMO) {
+  // Written out in full here, so that the bundler can leave the unused branch out of the build.
+  if (import.meta.env.VITE_STATIC_DEMO === 'true') {
     const { readSavedData } = await import('@/demo/saved-data')
     return (await readSavedData(method, path, query)) as T
   }

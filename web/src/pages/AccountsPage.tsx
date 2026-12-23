@@ -23,11 +23,14 @@ import { Select } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/cn'
 import { formatFullDay, formatTime } from '@/lib/dates'
-import { IS_STATIC_DEMO } from '@/lib/demo'
 import { formatMoney, parseAmount } from '@/lib/money'
 
 // The browse-only build must not contain any Plaid code.
-const PlaidConnect = IS_STATIC_DEMO ? () => null : lazy(() => import('@/components/PlaidConnect'))
+// Written out in full here, so that the bundler can leave the unused branch out of the build.
+const PlaidConnect =
+  import.meta.env.VITE_STATIC_DEMO === 'true'
+    ? () => null
+    : lazy(() => import('@/components/PlaidConnect'))
 
 const TYPES: Record<AccountType, string> = {
   depository: 'Checking or savings',
