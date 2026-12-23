@@ -1,0 +1,11 @@
+# Use with: docker compose -f compose.yml -f compose.production.yml up -d
+# Create the volume once first: docker volume create tally-production-postgres
+services:
+  postgres:
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+
+volumes:
+  postgres:
+    name: tally-production-postgres
+    external: true

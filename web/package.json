@@ -1,7 +1,7 @@
 {
-  "name": "react-starter",
+  "name": "tally-web",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.1.0",
   "type": "module",
   "packageManager": "pnpm@11.24.0",
   "engines": {
@@ -20,9 +20,19 @@
     "typecheck": "tsc -b --noEmit"
   },
   "dependencies": {
+    "@fontsource-variable/schibsted-grotesk": "^5.3.1",
     "@tailwindcss/vite": "^4.3.3",
+    "@tanstack/react-query": "^5.108.9",
+    "@tanstack/react-router": "^1.171.0",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "lucide-react": "^1.95.0",
+    "radix-ui": "^1.9.1",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
+    "react-plaid-link": "^5.0.0",
+    "recharts": "^3.11.3",
+    "tailwind-merge": "^3.7.3",
     "tailwindcss": "^4.3.3"
   },
   "devDependencies": {
@@ -42,6 +52,7 @@
     "eslint-plugin-react-refresh": "^0.5.5",
     "globals": "^17.11.0",
     "jsdom": "^29.1.1",
+    "openapi-typescript": "^7.13.0",
     "prettier": "^3.9.6",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.68.0",
