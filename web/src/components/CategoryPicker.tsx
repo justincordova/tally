@@ -1,7 +1,7 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Popover } from 'radix-ui'
-import { Check, ChevronDown } from 'lucide-react'
+import { CaretDown, Check } from '@phosphor-icons/react'
 import { categoriesQuery } from '@/api/queries'
 import type { Category } from '@/api/types'
 import { CategoryIcon } from '@/components/CategoryIcon'
@@ -92,7 +92,7 @@ export function CategoryPicker(props: CategoryPickerProps) {
         <span className={cn('flex-1 truncate', !selected && 'text-muted')}>
           {selected?.name ?? clearLabel ?? 'Choose a category'}
         </span>
-        <ChevronDown className="size-4 shrink-0 text-muted" aria-hidden />
+        <CaretDown className="size-4 shrink-0 text-muted" aria-hidden />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content

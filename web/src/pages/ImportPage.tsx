@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
-import { ChevronLeft } from 'lucide-react'
+import { CaretLeft } from '@phosphor-icons/react'
 import { request } from '@/api/client'
 import { accountsQuery, useImport } from '@/api/queries'
 import type {
@@ -57,7 +57,7 @@ export function ImportPage() {
         to="/accounts"
         className="mb-3 inline-flex items-center gap-1 text-sm text-muted transition-colors hover:text-ink"
       >
-        <ChevronLeft className="size-4" aria-hidden />
+        <CaretLeft className="size-4" aria-hidden />
         Accounts
       </Link>
       <PageHeader title="Import a CSV file" />
@@ -350,7 +350,7 @@ function Preview({ preview, saving, error, onBack, onSave }: PreviewProps) {
         <p className="text-sm text-muted">
           Nothing was saved. This is often a wrong column or date format.
         </p>
-        <ul className="card divide-y divide-line text-sm">
+        <ul className="rows text-sm">
           {preview.errors.slice(0, 20).map(({ row, column, message }, index) => (
             <li key={index} className="px-5 py-2.5">
               Row {row}
@@ -393,7 +393,7 @@ function Preview({ preview, saving, error, onBack, onSave }: PreviewProps) {
               Skip all
             </Button>
           </div>
-          <ul className="card divide-y divide-line text-sm">
+          <ul className="rows text-sm">
             {uncertain.map((row) => (
               <li
                 key={row.fingerprint}

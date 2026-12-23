@@ -1,14 +1,14 @@
 import {
-  CalendarClock,
-  Inbox,
-  Landmark,
-  LayoutDashboard,
-  ReceiptText,
-  Settings,
-  Tags,
-  Target,
-  type LucideIcon,
-} from 'lucide-react'
+  AccountsIcon,
+  ActivityIcon,
+  BudgetsIcon,
+  CategoriesIcon,
+  OverviewIcon,
+  RecurringIcon,
+  ReviewIcon,
+  SettingsIcon,
+  type PageIcon,
+} from '@/components/PageIcons'
 
 export interface Page {
   to:
@@ -21,19 +21,19 @@ export interface Page {
     | '/categories'
     | '/settings'
   label: string
-  icon: LucideIcon
+  icon: PageIcon
 }
 
 export const MAIN_PAGES: Page[] = [
-  { to: '/', label: 'Overview', icon: LayoutDashboard },
-  { to: '/review', label: 'Review', icon: Inbox },
-  { to: '/activity', label: 'Activity', icon: ReceiptText },
-  { to: '/budgets', label: 'Budgets', icon: Target },
+  { to: '/', label: 'Overview', icon: OverviewIcon },
+  { to: '/review', label: 'Review', icon: ReviewIcon },
+  { to: '/activity', label: 'Activity', icon: ActivityIcon },
+  { to: '/budgets', label: 'Budgets', icon: BudgetsIcon },
 ]
 
 export const MORE_PAGES: Page[] = [
-  { to: '/recurring', label: 'Recurring', icon: CalendarClock },
-  { to: '/accounts', label: 'Accounts', icon: Landmark },
-  { to: '/categories', label: 'Categories', icon: Tags },
-  { to: '/settings', label: 'Settings', icon: Settings },
+  { to: '/recurring', label: 'Recurring', icon: RecurringIcon },
+  { to: '/accounts', label: 'Accounts', icon: AccountsIcon },
+  { to: '/categories', label: 'Categories', icon: CategoriesIcon },
+  { to: '/settings', label: 'Settings', icon: SettingsIcon },
 ]

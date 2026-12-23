@@ -1,4 +1,4 @@
-import { UserRound } from 'lucide-react'
+import { User } from '@phosphor-icons/react'
 import { cn } from '@/lib/cn'
 
 /** Initials from the display name, or a plain figure when there isn't one. */
@@ -12,11 +12,11 @@ export function Avatar({ name, className }: { name: string; className?: string }
     <span
       aria-hidden
       className={cn(
-        'grid size-8 shrink-0 place-items-center rounded-full bg-accent text-xs font-semibold text-on-accent',
+        'grid size-8 shrink-0 place-items-center rounded-md bg-pine text-xs font-semibold text-on-pine',
         className,
       )}
     >
-      {initials || <UserRound className="size-4" />}
+      {initials || <User className="size-4" />}
     </span>
   )
 }

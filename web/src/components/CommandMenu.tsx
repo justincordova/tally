@@ -1,6 +1,7 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { Moon, PanelLeft, Search, Sun, type LucideIcon } from 'lucide-react'
+import { MagnifyingGlass, Moon, SidebarSimple, Sun } from '@phosphor-icons/react'
+import type { PageIcon } from '@/components/PageIcons'
 import { Dialog as Radix } from 'radix-ui'
 import { cn } from '@/lib/cn'
 import { MAIN_PAGES, MORE_PAGES } from '@/lib/pages'
@@ -8,7 +9,7 @@ import { setTheme, toggleSidebar } from '@/lib/preferences'
 
 interface Command {
   label: string
-  icon: LucideIcon
+  icon: PageIcon
   run: () => void
   /** Opens another page, so focus belongs there afterward. */
   leaves?: boolean
@@ -56,13 +57,13 @@ function Commands({ onClose, onLeave }: { onClose: () => void; onLeave: () => vo
     })),
     { label: 'Use the light theme', icon: Sun, run: () => setTheme('light') },
     { label: 'Use the dark theme', icon: Moon, run: () => setTheme('dark') },
-    { label: 'Fold or unfold the sidebar', icon: PanelLeft, run: toggleSidebar },
+    { label: 'Fold or unfold the sidebar', icon: SidebarSimple, run: toggleSidebar },
   ]
   const commands = all.filter(({ label }) => label.toLowerCase().includes(term.toLowerCase()))
   if (term) {
     commands.push({
       label: `Search activity for "${term}"`,
-      icon: Search,
+      icon: MagnifyingGlass,
       leaves: true,
       run: () => void navigate({ to: '/activity', search: { q: term } }),
     })
@@ -89,7 +90,7 @@ function Commands({ onClose, onLeave }: { onClose: () => void; onLeave: () => vo
   return (
     <>
       <div className="flex items-center gap-3 border-b border-line px-4">
-        <Search className="size-4 shrink-0 text-muted" aria-hidden />
+        <MagnifyingGlass className="size-4 shrink-0 text-muted" aria-hidden />
         <input
           role="combobox"
           aria-expanded

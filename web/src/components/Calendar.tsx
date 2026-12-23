@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
+import { CaretDown, CaretLeft, CaretRight } from '@phosphor-icons/react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/cn'
 import {
@@ -38,7 +38,7 @@ function Heading({ label, unit, onStep, nextDisabled, onOpen }: HeadingProps) {
   )
   return (
     <div className="mb-2 flex items-center justify-between">
-      {step(-1, <ChevronLeft />)}
+      {step(-1, <CaretLeft />)}
       {onOpen ? (
         <button
           type="button"
@@ -46,7 +46,7 @@ function Heading({ label, unit, onStep, nextDisabled, onOpen }: HeadingProps) {
           className="flex h-8 items-center gap-1 rounded-md px-2 text-sm font-semibold hover:bg-raised"
         >
           <span aria-live="polite">{label}</span>
-          <ChevronDown className="size-3.5 text-muted" aria-hidden />
+          <CaretDown className="size-3.5 text-muted" aria-hidden />
           <span className="sr-only">, choose another month</span>
         </button>
       ) : (
@@ -54,7 +54,7 @@ function Heading({ label, unit, onStep, nextDisabled, onOpen }: HeadingProps) {
           {label}
         </span>
       )}
-      {step(1, <ChevronRight />)}
+      {step(1, <CaretRight />)}
     </div>
   )
 }

@@ -20,13 +20,14 @@
     "typecheck": "tsc -b --noEmit"
   },
   "dependencies": {
+    "@fontsource-variable/besley": "^5.3.1",
     "@fontsource-variable/onest": "^5.3.2",
+    "@phosphor-icons/react": "^2.1.10",
     "@tailwindcss/vite": "^4.3.3",
     "@tanstack/react-query": "^5.108.9",
     "@tanstack/react-router": "^1.171.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "lucide-react": "^1.95.0",
     "radix-ui": "^1.9.1",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",

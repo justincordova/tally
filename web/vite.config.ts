@@ -20,5 +20,7 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     css: true,
+    // The icon package has thousands of files, so load it as one bundle.
+    deps: { optimizer: { client: { enabled: true, include: ['@phosphor-icons/react'] } } },
   },
 })

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { Dialog as Radix } from 'radix-ui'
-import { X } from 'lucide-react'
+import { X } from '@phosphor-icons/react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/cn'
 import { currentShift, releaseDirection, trackVelocity } from '@/lib/gesture'

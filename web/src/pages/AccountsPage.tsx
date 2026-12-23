@@ -1,7 +1,14 @@
-import { lazy, Suspense, useState, type FormEvent, type ReactNode } from 'react'
+import { lazy, Suspense, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { ChartLine, CreditCard, HandCoins, Landmark, Wallet, type LucideIcon } from 'lucide-react'
+import {
+  Bank,
+  ChartLine,
+  CreditCard,
+  HandCoins,
+  Wallet,
+  type Icon as PhosphorIcon,
+} from '@phosphor-icons/react'
 import {
   accountsQuery,
   dashboardQuery,
@@ -15,7 +22,7 @@ import {
 import { useSession } from '@/api/session'
 import type { Account, AccountType, PlaidItem } from '@/api/types'
 import { MoneyInput } from '@/components/MoneyInput'
-import { Card } from '@/components/Card'
+import { Section } from '@/components/Section'
 import { PageHeader } from '@/components/PageHeader'
 import { Empty, QueryState } from '@/components/QueryState'
 import { RollingMoney } from '@/components/RollingMoney'
@@ -44,8 +51,8 @@ const TYPES: Record<AccountType, string> = {
   other: 'Other',
 }
 
-const TYPE_ICONS: Record<AccountType, LucideIcon> = {
-  depository: Landmark,
+const TYPE_ICONS: Record<AccountType, PhosphorIcon> = {
+  depository: Bank,
   credit: CreditCard,
   loan: HandCoins,
   investment: ChartLine,
@@ -74,7 +81,7 @@ export function AccountsPage() {
       <QueryState query={accounts}>
         {(rows) =>
           rows.length === 0 ? (
-            <Empty icon={Landmark} title="No accounts yet">
+            <Empty icon={Bank} title="No accounts yet">
               <p>
                 {plaid_configured
                   ? 'Connect a bank to sync it every day, or add an account and import CSV files.'
@@ -84,15 +91,15 @@ export function AccountsPage() {
           ) : (
             <div className="space-y-8">
               {dashboard?.net_worth != null && (
-                <Card index={0}>
+                <Section index={0}>
                   <p className="flex flex-wrap items-baseline gap-x-3">
                     <RollingMoney
                       amount={dashboard.net_worth}
-                      className="text-[2.5rem] font-semibold tracking-[-0.03em]"
+                      className="font-display text-[2.75rem] font-semibold tracking-[-0.03em]"
                     />
                     <span className="text-lg text-muted">net worth</span>
                   </p>
-                </Card>
+                </Section>
               )}
               <AccountGroups accounts={rows} onEdit={setEditing} />
             </div>
@@ -125,14 +132,13 @@ function AccountGroups({
   return groups.map(
     ({ title, rows }) =>
       rows.length > 0 && (
-        <section key={title}>
-          <h2 className="mb-2 px-1 font-semibold tracking-tight">{title}</h2>
-          <ul className="card divide-y divide-line overflow-hidden">
+        <Section key={title} title={title}>
+          <ul className="rows">
             {rows.map((account) => (
               <AccountRow key={account.id} account={account} onEdit={() => onEdit(account)} />
             ))}
           </ul>
-        </section>
+        </Section>
       ),
   )
 }
@@ -150,13 +156,8 @@ function AccountRow({ account, onEdit }: { account: Account; onEdit: () => void 
       : account.hidden && 'hidden from totals',
   ].filter(Boolean)
   return (
-    <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 px-4 py-3.5 sm:flex sm:px-5">
-      <span
-        className="grid size-10 shrink-0 place-items-center rounded-lg bg-raised text-muted"
-        aria-hidden
-      >
-        <Icon className="size-5" />
-      </span>
+    <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 px-3 py-3.5 sm:flex">
+      <Icon weight="duotone" className="size-[1.375rem] shrink-0 text-muted" aria-hidden />
       <div className="min-w-0 flex-1">
         {account.hidden ? (
           <p className="truncate font-medium">{account.name}</p>
@@ -353,7 +354,7 @@ function Banks() {
             </Button>
           }
         >
-          <ul className="card divide-y divide-line overflow-hidden">
+          <ul className="rows">
             {items.map((item) => {
               const broken = item.status !== 'active'
               return (
@@ -446,7 +447,7 @@ function RecentRuns({ items }: { items: PlaidItem[] }) {
     items.find((item) => item.id === id)?.institution_name ?? null
   return (
     <Section title="Recent activity">
-      <ul className="card divide-y divide-line overflow-hidden text-sm">
+      <ul className="rows text-sm">
         {data.slice(0, 8).map((run) => (
           <li key={run.id} className="flex flex-wrap justify-between gap-x-6 gap-y-0.5 px-5 py-2.5">
             <span>{bankName(run.plaid_item_id) ?? RUN_KIND[run.kind]}</span>
@@ -466,25 +467,5 @@ function RecentRuns({ items }: { items: PlaidItem[] }) {
         ))}
       </ul>
     </Section>
-  )
-}
-
-function Section({
-  title,
-  action,
-  children,
-}: {
-  title: string
-  action?: ReactNode
-  children: ReactNode
-}) {
-  return (
-    <section className="mt-10">
-      <div className="mb-3 flex min-h-8 items-center justify-between gap-4">
-        <h2 className="font-semibold">{title}</h2>
-        {action}
-      </div>
-      {children}
-    </section>
   )
 }

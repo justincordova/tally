@@ -1,4 +1,4 @@
-import { CircleAlert, CircleCheck, X } from 'lucide-react'
+import { CheckCircle, WarningCircle, X } from '@phosphor-icons/react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/cn'
 
@@ -18,7 +18,7 @@ export function NoticeBar() {
 
 function Toast({ notice }: { notice: Notice }) {
   const isError = notice.tone === 'error'
-  const Icon = isError ? CircleAlert : CircleCheck
+  const Icon = isError ? WarningCircle : CheckCircle
   return (
     <div
       data-notice

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { Keyboard, LogOut, Monitor, Moon, Settings, Sun, UserRound } from 'lucide-react'
+import { GearSix, Keyboard, Monitor, Moon, SignOut, Sun, User } from '@phosphor-icons/react'
 import { useLogout, useSession } from '@/api/session'
 import { Avatar } from '@/components/Avatar'
 import {
@@ -49,12 +49,12 @@ export function ProfileMenu({ children, align = 'start' }: ProfileMenuProps) {
         <MenuSeparator />
         {!IS_STATIC_DEMO && (
           <MenuItem onSelect={open('profile')}>
-            <UserRound aria-hidden />
+            <User aria-hidden />
             Profile
           </MenuItem>
         )}
         <MenuItem onSelect={open('appearance')}>
-          <Settings aria-hidden />
+          <GearSix aria-hidden />
           Settings
         </MenuItem>
         <MenuItem onSelect={open('shortcuts')}>
@@ -70,7 +70,7 @@ export function ProfileMenu({ children, align = 'start' }: ProfileMenuProps) {
           <>
             <MenuSeparator />
             <MenuItem onSelect={() => logout.mutate()}>
-              <LogOut aria-hidden />
+              <SignOut aria-hidden />
               Log out
             </MenuItem>
           </>

@@ -1,15 +1,28 @@
-export function Logo({ className }: { className?: string }) {
+import { cn } from '@/lib/cn'
+
+interface LogoProps {
+  className?: string
+  /** Counts out the mark, stroke by stroke. */
+  draw?: boolean
+}
+
+/** Four strokes and the one that closes the bundle. */
+export function Logo({ className, draw }: LogoProps) {
   return (
     <svg
-      viewBox="0 0 32 32"
+      viewBox="0 0 28 28"
       fill="none"
       stroke="currentColor"
-      strokeWidth="2.8"
+      strokeWidth="3"
       strokeLinecap="round"
-      className={className}
+      className={cn(draw && 'draw-mark', className)}
       aria-hidden="true"
     >
-      <path d="M7 7v18M13 7v18M19 7v18M25 7v18M3.5 22 28.5 10" />
+      <path pathLength="1" d="M6 5.5V22.5" />
+      <path pathLength="1" d="M11.3 4.5V23.5" />
+      <path pathLength="1" d="M16.7 5V23" />
+      <path pathLength="1" d="M22 4.5V22.5" />
+      <path pathLength="1" d="M2.5 19.5L25.5 8.5" />
     </svg>
   )
 }

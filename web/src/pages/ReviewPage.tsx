@@ -7,7 +7,7 @@ import {
   type KeyboardEvent,
 } from 'react'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, CircleCheckBig } from 'lucide-react'
+import { Check } from '@phosphor-icons/react'
 import {
   transactionsQuery,
   useReviewTransactions,
@@ -20,6 +20,8 @@ import { CategoryPicker } from '@/components/CategoryPicker'
 import { PageHeader } from '@/components/PageHeader'
 import { Empty, QueryState } from '@/components/QueryState'
 import { TransactionDialog } from '@/components/TransactionDialog'
+import { Logo } from '@/components/Logo'
+import { TallyCount } from '@/components/Tally'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { cn } from '@/lib/cn'
@@ -61,6 +63,9 @@ interface Review {
   saved: Promise<boolean>
 }
 
+/** Beyond this many strokes, the number says it better. */
+const COUNT_SHOWN = 50
+
 interface InboxProps {
   transactions: Transaction[]
   hasMore: boolean
@@ -77,6 +82,8 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
   const [lastReviewed, setLastReviewed] = useState<Review | null>(null)
   const [activeId, setActiveId] = useState<number | null>(null)
   const [picking, setPicking] = useState<number | null>(null)
+  /** How many were reviewed since the page opened. */
+  const [counted, setCounted] = useState(0)
   const [open, setOpen] = useState<Transaction | null>(null)
   const list = useRef<HTMLUListElement>(null)
   const emptyInbox = useRef<HTMLDivElement>(null)
@@ -124,6 +131,7 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
     const { ids, saved } = latest
     undone.current.add(latest)
     setLastReviewed(null)
+    setCounted((count) => count - ids.length)
     bringBack(ids)
     // The review has to reach the server first, or it would overwrite the undo.
     if (await saved) undoReview.mutate(ids)
@@ -147,6 +155,7 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
     const last = rows.findIndex(({ id }) => id === ids.at(-1))
     setActiveId((rows[last + 1] ?? rows[last - 1])?.id ?? null)
     before.current = measureRows(list.current)
+    setCounted((count) => count + ids.length)
     setDone((hidden) => new Set([...hidden, ...ids]))
     // Each call is awaited on its own, because several can be in progress at once.
     // The shared error handler shows the message when one fails.
@@ -157,6 +166,9 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
     const latest = { ids, saved }
     setLastReviewed(latest)
     if (!(await saved)) {
+      // An undo in the meantime has already put these back.
+      if (undone.current.has(latest)) return
+      setCounted((count) => count - ids.length)
       bringBack(ids)
       return
     }
@@ -220,7 +232,7 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
       <>
         <div ref={emptyInbox} onKeyDown={onEmptyKeyDown}>
           <Empty
-            icon={CircleCheckBig}
+            mark={<Logo draw className="mb-5 size-16 text-accent" />}
             title={hasMore ? 'This batch is done' : "You're all caught up"}
           >
             {hasMore ? (
@@ -261,12 +273,13 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
           Mark all {rows.length} reviewed
         </Button>
       </div>
-      <ul
-        ref={list}
-        aria-label="Transactions to review"
-        onKeyDown={onKeyDown}
-        className="card relative divide-y divide-line overflow-hidden"
-      >
+      {counted > 0 && (
+        <p className="mb-4 flex items-center gap-3 text-sm text-muted">
+          <TallyCount count={Math.min(counted, COUNT_SHOWN)} className="text-accent" />
+          {counted} reviewed
+        </p>
+      )}
+      <ul ref={list} aria-label="Transactions to review" onKeyDown={onKeyDown} className="rows">
         {rows.map((transaction) => (
           <li
             key={transaction.id}
@@ -274,8 +287,8 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
             tabIndex={transaction.id === currentId ? 0 : -1}
             onFocus={() => setActiveId(transaction.id)}
             className={cn(
-              'grid grid-cols-[minmax(0,1fr)_6.5rem] items-center gap-x-4 gap-y-1 bg-surface first:rounded-t-xl last:rounded-b-xl py-2 pr-2 pl-4 -outline-offset-2 md:grid-cols-[minmax(0,1fr)_13rem_7.5rem_2.5rem]',
-              transaction.id === currentId && 'bg-raised/60',
+              'grid grid-cols-[minmax(0,1fr)_6.5rem] items-center gap-x-4 gap-y-1 bg-canvas rounded-md px-3 py-2 -outline-offset-2 md:grid-cols-[minmax(0,1fr)_13rem_7.5rem_2.5rem]',
+              transaction.id === currentId && 'bg-raised',
             )}
           >
             <button

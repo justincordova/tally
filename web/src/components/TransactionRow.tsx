@@ -1,7 +1,7 @@
-import { Repeat, Split } from 'lucide-react'
+import { ArrowsSplit, Repeat } from '@phosphor-icons/react'
 import type { Transaction } from '@/api/types'
 import { Amount } from '@/components/Amount'
-import { CategoryTile } from '@/components/CategoryIcon'
+import { CategoryIcon } from '@/components/CategoryIcon'
 import { cn } from '@/lib/cn'
 import { categoryLabel, nameOf } from '@/lib/transactions'
 
@@ -18,14 +18,12 @@ export function TransactionRow({
     <button
       type="button"
       onClick={onOpen}
-      className="grid w-full grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-2.5 text-left text-sm -outline-offset-2 transition-colors duration-100 hover:bg-raised/60 md:grid-cols-[2.25rem_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_7.5rem]"
+      className="grid w-full grid-cols-[1.375rem_minmax(0,1fr)_auto] items-center gap-x-3 rounded-md px-3 py-2.5 text-left text-sm -outline-offset-2 transition-colors duration-100 hover:bg-raised/60 md:grid-cols-[1.375rem_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_7.5rem]"
     >
       {transaction.splits.length > 0 ? (
-        <span className="grid size-9 place-items-center rounded-lg bg-raised" aria-hidden>
-          <Split className="size-[1.125rem] text-muted" />
-        </span>
+        <ArrowsSplit weight="duotone" className="size-[1.375rem] text-muted" aria-hidden />
       ) : (
-        <CategoryTile icon={transaction.category?.icon ?? null} />
+        <CategoryIcon icon={transaction.category?.icon ?? null} className="size-[1.375rem]" />
       )}
       <span className="min-w-0">
         <span className="flex items-center gap-1.5">
@@ -38,7 +36,7 @@ export function TransactionRow({
             {nameOf(transaction)}
           </span>
           {transaction.recurring_series_id !== null && (
-            <Repeat className="size-3.5 shrink-0 text-muted" aria-label="Recurring" />
+            <Repeat className="size-3.5 shrink-0 text-muted" role="img" aria-label="Recurring" />
           )}
           {transaction.pending && <Flag>Pending</Flag>}
           {transaction.excluded && <Flag>Excluded</Flag>}

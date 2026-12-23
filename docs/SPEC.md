@@ -228,12 +228,12 @@ The displayed category is the first one present: user, rule, Plaid, then uncateg
 
 ### Interface
 
-The look is calm, precise, and soft: quiet pine green on near-white or near-black, rounded cards, and smooth, short motion. The largest figure on a page answers its main question, and everything around it stays quiet.
+The look comes from the tally mark: four strokes and one that crosses them. Budgets, daily spending, review progress, the logo, and the menu icons are all drawn with the same round stroke. Everything else is calm: pages without boxes, thin lines, and smooth, short motion. The largest figure on a page answers its main question, and everything around it stays quiet.
 
 **Dashboard, in reading order**
 
 1. **Left to spend** this month: one large figure, a bar of how much is used with the expected pace marked on it, and a sentence comparing spending to the expected pace. The label says upcoming bills are not deducted, and unbudgeted spending is shown separately. With no budgets set, show spending so far and an invitation to set one.
-2. **Month strip**: one bar per day. Height is that day's net spending, including unbudgeted and uncategorized spending, with a minimum of zero. It uses a square-root scale relative to the month's largest day, so rent does not flatten everything else. Today is marked, future days are faint, and bills appear on every remaining due date this month, projected from next date and cadence. Overdue bills appear on today. Selecting a day opens its transactions.
+2. **Month strip**: one stroke per day. Height is that day's net spending, including unbudgeted and uncategorized spending, with a minimum of zero. It uses a square-root scale relative to the month's largest day, so rent does not flatten everything else. Today is marked, future days are faint, and bills appear on every remaining due date this month, projected from next date and cadence. Overdue bills appear on today. Selecting a day opens its transactions.
 3. **What changed**: up to three plain sentences, such as a category ahead of the same days last month, a price increase dated this month, or items to review.
 4. Upcoming bills, then budgets closest to their limit
 5. Cash flow, then net worth
@@ -271,12 +271,12 @@ Example: $3,000 is available, $1,450 rent is due on the 28th, and $1,200 is spen
 
 | Token | Light | Dark | Use |
 |-------|-------|------|-----|
-| Canvas | `#F5F7F5` | `#0D100E` | Page background |
-| Surface | `#FFFFFF` | `#151917` | Cards, dialogs, popovers |
+| Canvas | `#FAFBFA` | `#0D110F` | Page background |
+| Surface | `#FFFFFF` | `#151917` | Fields, dialogs, popovers |
 | Raised | `#EDF0ED` | `#212623` | Hover, tracks, small labels |
 | Ink | `#171A18` | `#EFF3F0` | Main text and amounts |
 | Muted | `#59615C` | `#A0AAA4` | Secondary text |
-| Line | `#E3E7E4` | `#252B28` | Card edges and dividers |
+| Line | `#E3E7E4` | `#252B28` | Dividers |
 | Control | `#C9D0CB` | `#3B443F` | Button and popover edges |
 | Field | `#87918B` | `#66716B` | Form field outlines and switches |
 | Accent | `#0F6B4F` | `#5CC79A` | Main action, selection, charts |
@@ -285,18 +285,21 @@ Example: $3,000 is available, $1,450 rent is due on the 28th, and $1,200 is spen
 | Over | `#B8323F` | `#FF939A` | Over budget or failed |
 
 - Ordinary spending uses ink, not red. Red means something needs attention.
-- Category icons sit on a small tinted tile, in one of seven soft tones. The tone helps scanning and never carries meaning, because the name is always there.
+- One panel on the overview is solid brand green (`#0F3D30`) in both themes, and nothing else competes with it.
+- Category icons have two layers in one of seven soft tones. The tone helps scanning and never carries meaning, because the name is always there.
 - Meaning is never shown by color alone. Money in has a plus sign, and budgets say "$42 left" or "$18 over".
 
-**Type.** Onest, self-hosted, with system sans-serif fallbacks. Amounts use tabular figures, body text does not, and amount columns are right-aligned. Sentence case throughout.
+**Type.** Besley, a slab face with the feel of banknote numerals, for page titles and large amounts. Onest for everything else. Both are self-hosted with system fallbacks. Amounts use tabular figures, body text does not, and amount columns are right-aligned. Sentence case throughout.
 
-**Layout.** Cards group related things and never nest. The transaction list is denser than the dashboard. On phones the dashboard becomes one column in the same order, and dialogs become sheets that can be dragged away. On larger screens, transaction details open in a side panel, so the list stays in place.
+**Tally meter.** A budget is fifty strokes in ten bundles, so each bundle is a tenth. The last stroke is only drawn when the budget is used up. The amounts beside it say the same thing in words.
+
+**Layout.** Headings, space, and thin lines group things instead of boxes. The transaction list is denser than the dashboard. On phones the dashboard becomes one column in the same order, and dialogs become sheets that can be dragged away. On larger screens, transaction details open in a side panel, so the list stays in place.
 
 **Dates.** Activity filters by ready-made ranges or by two days picked on a calendar, which also works by keyboard. Months are picked from a grid of twelve.
 
 **Charts.** Each chart answers one question, uses direct labels where possible, and has a text or table equivalent. No pie or donut charts.
 
-**Motion.** Every movement shows where something came from or that an action worked: pages and cards rise in, popovers grow from their button, amounts roll, and rows slide up when one is reviewed. Menus and page changes stay under 300 ms, while sheets, bars, and rolling amounts take up to 600 ms. It all uses CSS and browser features. The command menu never animates. Reduced-motion settings turn movement off.
+**Motion.** Every movement shows where something came from or that an action worked: pages and sections rise in, tally marks are drawn stroke by stroke, popovers grow from their button, amounts roll, and rows slide up when one is reviewed. Menus and page changes stay under 300 ms, while sheets, bars, and rolling amounts take up to 600 ms. It all uses CSS and browser features. The command menu never animates. Reduced-motion settings turn movement off.
 
 **Behavior**
 

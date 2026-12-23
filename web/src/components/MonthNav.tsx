@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { CaretLeft, CaretRight } from '@phosphor-icons/react'
 import { Popover } from 'radix-ui'
 import { MonthGrid } from '@/components/Calendar'
 import { Button } from '@/components/ui/button'
@@ -22,7 +22,7 @@ export function MonthNav({ month, latest, onChange }: MonthNavProps) {
         aria-label="Previous month"
         onClick={() => onChange(addMonths(month, -1))}
       >
-        <ChevronLeft />
+        <CaretLeft />
       </Button>
       <Popover.Root open={open} onOpenChange={setOpen}>
         <Popover.Trigger className="h-full min-w-32 rounded-md px-2 text-sm font-medium transition-colors duration-150 hover:bg-raised">
@@ -47,7 +47,7 @@ export function MonthNav({ month, latest, onChange }: MonthNavProps) {
         disabled={month >= latest}
         onClick={() => onChange(addMonths(month, 1))}
       >
-        <ChevronRight />
+        <CaretRight />
       </Button>
     </div>
   )

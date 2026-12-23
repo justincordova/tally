@@ -109,12 +109,12 @@ export function MonthStrip({ daily, bills_due, today }: StripData) {
                   {!day.future && (
                     <span
                       className={cn(
-                        'strip-stroke w-full max-w-4 rounded-[3px] transition-colors duration-150 group-hover:bg-accent sm:rounded',
+                        'strip-stroke w-full max-w-2.5 rounded-xs transition-colors duration-150 group-hover:bg-accent',
                         isZero(day.amount)
-                          ? 'bg-control/60'
+                          ? 'bg-control'
                           : isToday || day.date === selected
                             ? 'bg-accent'
-                            : 'bg-accent/35',
+                            : 'bg-ink/80',
                       )}
                       style={stroke(Number(day.amount), index)}
                     />
@@ -122,14 +122,14 @@ export function MonthStrip({ daily, bills_due, today }: StripData) {
                   {due > 0 && (
                     <span
                       className={cn(
-                        'strip-stroke w-full max-w-4 rounded-[3px] border-[1.5px] border-dashed border-accent bg-accent-soft sm:rounded',
-                        day.bills.some((bill) => bill.overdue) && 'border-warning bg-warning/10',
+                        'strip-stroke w-full max-w-2.5 rounded-xs border-[1.5px] border-accent',
+                        day.bills.some((bill) => bill.overdue) && 'border-warning',
                       )}
                       style={stroke(due, index)}
                     />
                   )}
                   {day.future && due === 0 && (
-                    <span className="mb-px h-1 w-full max-w-4 rounded-full bg-raised" />
+                    <span className="mb-px h-1 w-full max-w-2.5 rounded-xs bg-raised" />
                   )}
                 </span>
                 <span
@@ -161,10 +161,7 @@ export function MonthStrip({ daily, bills_due, today }: StripData) {
         )}
         {bills_due.length > 0 && (
           <p className="flex items-center gap-2">
-            <span
-              className="size-3 rounded-[3px] border-[1.5px] border-dashed border-accent bg-accent-soft"
-              aria-hidden
-            />
+            <span className="h-3.5 w-2 rounded-xs border-[1.5px] border-accent" aria-hidden />
             Bill still due
           </p>
         )}

@@ -1,7 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, Outlet, useLocation, useRouterState } from '@tanstack/react-router'
-import { ChevronsUpDown, Ellipsis, FlaskConical, PanelLeft, Search } from 'lucide-react'
+import {
+  CaretUpDown,
+  DotsThree,
+  Flask,
+  MagnifyingGlass,
+  SidebarSimple,
+} from '@phosphor-icons/react'
 import { plaidItemsQuery, reviewCountQuery } from '@/api/queries'
 import { useSession } from '@/api/session'
 import { Avatar } from '@/components/Avatar'
@@ -50,7 +56,7 @@ const labelFade = (folded: boolean) =>
   )
 
 const sideItem =
-  'flex h-9 w-full shrink-0 items-center gap-2.5 overflow-hidden rounded-md px-2.5 text-sm font-medium text-muted transition-colors duration-150 hover:bg-raised hover:text-ink pointer-coarse:h-11 data-[status=active]:bg-accent-soft! data-[status=active]:text-accent!'
+  'flex h-9 w-full shrink-0 items-center gap-2.5 overflow-hidden rounded-md px-2.5 text-sm font-medium text-muted transition-colors duration-150 hover:bg-raised hover:text-ink pointer-coarse:h-11 data-[status=active]:bg-raised data-[status=active]:font-semibold data-[status=active]:text-ink! data-[status=active]:[&_svg]:stroke-[2.3] data-[status=active]:[&_svg]:text-accent'
 
 function SideLink({ page, folded, badge }: { page: Page; folded: boolean; badge?: number }) {
   const { to, label, icon: Icon } = page
@@ -96,7 +102,12 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
       >
         <Link to="/" className="flex h-8 items-center gap-2.5 rounded-md pl-1.5" aria-label="Tally">
           <Logo className="size-7 shrink-0 text-accent" />
-          <span className={cn('text-lg font-semibold tracking-[-0.03em]', labelFade(folded))}>
+          <span
+            className={cn(
+              'font-display text-xl font-semibold tracking-[-0.02em]',
+              labelFade(folded),
+            )}
+          >
             Tally
           </span>
         </Link>
@@ -111,7 +122,7 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
             folded && 'translate-y-9',
           )}
         >
-          <PanelLeft className="size-[1.125rem]" aria-hidden />
+          <SidebarSimple className="size-[1.125rem]" aria-hidden />
         </button>
       </div>
       <button
@@ -121,7 +132,7 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
         title={folded ? 'Search' : undefined}
         className={cn(sideItem, 'mb-3 border border-line bg-surface px-[9px]')}
       >
-        <Search className="size-[1.125rem] shrink-0" aria-hidden />
+        <MagnifyingGlass className="size-[1.125rem] shrink-0" aria-hidden />
         <span className={cn('flex-1 text-left font-normal', labelFade(folded))}>Search</span>
         <span className={labelFade(folded)} aria-hidden>
           <Kbd>{/Mac|iP/.test(navigator.userAgent) ? '⌘K' : 'Ctrl K'}</Kbd>
@@ -151,7 +162,7 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
           >
             <Avatar name={name} />
             <span className={cn('flex-1 font-medium', labelFade(folded))}>{name || email}</span>
-            <ChevronsUpDown
+            <CaretUpDown
               className={cn('mr-2 size-4 shrink-0 text-muted', labelFade(folded))}
               aria-hidden
             />
@@ -188,7 +199,7 @@ function DataNote({ folded }: { folded?: boolean }) {
   const className = cn(pill, 'flex gap-2.5 overflow-hidden px-2.5 py-2')
   const content = (
     <>
-      <FlaskConical className="size-[1.125rem] shrink-0" aria-hidden />
+      <Flask className="size-[1.125rem] shrink-0" aria-hidden />
       <span className={cn('whitespace-nowrap', labelFade(folded))}>
         {IS_STATIC_DEMO ? 'Demo, run it yourself' : label}
         <span className="sr-only">. {detail}</span>
@@ -210,13 +221,16 @@ function TopBar({ onSearch }: { onSearch: () => void }) {
   const { name } = useSession()
   return (
     <header className="sticky top-0 z-30 flex h-[calc(3.25rem+env(safe-area-inset-top))] items-center gap-2 bg-canvas/85 pt-[env(safe-area-inset-top)] pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] backdrop-blur-xl lg:hidden">
-      <Link to="/" className="mr-auto flex items-center gap-2 text-lg font-semibold tracking-tight">
+      <Link
+        to="/"
+        className="mr-auto flex items-center gap-2 font-display text-xl font-semibold tracking-tight"
+      >
         <Logo className="size-6 text-accent" />
         Tally
       </Link>
       <DataNote />
       <Button variant="ghost" size="icon" aria-label="Search" onClick={onSearch}>
-        <Search />
+        <MagnifyingGlass />
       </Button>
       <ProfileMenu align="end">
         <button type="button" aria-label="Your account" className="rounded-full p-1">
@@ -264,7 +278,7 @@ function BottomNav() {
         className={cn(tab, inMore && 'text-accent')}
         onClick={() => setOpen(true)}
       >
-        <Ellipsis className="size-[1.375rem]" aria-hidden />
+        <DotsThree className="size-[1.375rem]" aria-hidden />
         More
       </button>
       {open && (

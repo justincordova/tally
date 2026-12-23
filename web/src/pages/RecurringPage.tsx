@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { CalendarClock } from 'lucide-react'
+import { CalendarDots } from '@phosphor-icons/react'
 import { recurringQuery, useDismissSeries } from '@/api/queries'
 import { useSession } from '@/api/session'
 import type { Series } from '@/api/types'
@@ -35,7 +35,7 @@ function SeriesLists({ series }: { series: Series[] }) {
 
   if (series.length === 0) {
     return (
-      <Empty icon={CalendarClock} title="No recurring charges found yet">
+      <Empty icon={CalendarDots} title="No recurring charges found yet">
         <p>Tally looks for charges that repeat weekly, monthly, or yearly at a steady price.</p>
       </Empty>
     )
@@ -77,13 +77,13 @@ function List({ rows }: { rows: Series[] }) {
   const { today } = useSession()
   const dismiss = useDismissSeries()
   return (
-    <ul className="card divide-y divide-line overflow-hidden">
+    <ul className="rows">
       {rows.map((row) => {
         const current = row.status === 'active' && !row.dismissed
         return (
           <li
             key={row.id}
-            className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-1 px-5 py-3.5 text-sm md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_7rem_8.5rem]"
+            className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-1 px-3 py-3.5 text-sm md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_7rem_8.5rem]"
           >
             <div className="min-w-0">
               <Link

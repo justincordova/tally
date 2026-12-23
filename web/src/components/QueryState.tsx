@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import type { UseQueryResult } from '@tanstack/react-query'
-import type { LucideIcon } from 'lucide-react'
+import type { Icon as PhosphorIcon } from '@phosphor-icons/react'
 import { Button } from '@/components/ui/button'
 
 type QueryLike<T> = Pick<UseQueryResult<T>, 'data' | 'error' | 'refetch' | 'isFetching'>
@@ -55,19 +55,18 @@ function Loading() {
 
 interface EmptyProps {
   title: string
-  icon?: LucideIcon
+  icon?: PhosphorIcon
+  /** Shown instead of an icon. */
+  mark?: ReactNode
   children?: ReactNode
 }
 
-export function Empty({ title, icon: Icon, children }: EmptyProps) {
+export function Empty({ title, icon: Icon, mark, children }: EmptyProps) {
   return (
-    <div className="card flex flex-col items-center px-6 py-14 text-center">
-      {Icon && (
-        <span className="mb-4 grid size-12 place-items-center rounded-xl bg-accent-soft text-accent">
-          <Icon className="size-6" aria-hidden />
-        </span>
-      )}
-      <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
+    <div className="flex flex-col items-center border-y border-line px-6 py-14 text-center">
+      {mark}
+      {Icon && <Icon weight="duotone" className="mb-4 size-9 text-accent" aria-hidden />}
+      <h2 className="font-display text-xl font-semibold tracking-tight">{title}</h2>
       <div className="mt-1.5 max-w-prose space-y-4 text-sm text-muted">{children}</div>
     </div>
   )

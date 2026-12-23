@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useId, useRef, useState, type ComponentProps } from 'react'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
-import { ReceiptText, Search, SearchX, SlidersHorizontal } from 'lucide-react'
+import { MagnifyingGlass, Receipt, SlidersHorizontal } from '@phosphor-icons/react'
 import { accountsQuery, categoriesQuery, recurringQuery, transactionsQuery } from '@/api/queries'
 import { useSession } from '@/api/session'
 import type { Transaction } from '@/api/types'
@@ -50,13 +50,13 @@ export function ActivityPage() {
           const days = groupByDay(pages.flatMap((page) => page.items))
           if (days.length === 0) {
             return filtered ? (
-              <Empty icon={SearchX} title="Nothing matches these filters">
+              <Empty icon={MagnifyingGlass} title="Nothing matches these filters">
                 <Button variant="outline" onClick={() => void navigate({ search: {} })}>
                   Clear filters
                 </Button>
               </Empty>
             ) : (
-              <Empty icon={ReceiptText} title="No transactions yet">
+              <Empty icon={Receipt} title="No transactions yet">
                 <p>Connect a bank or import a CSV file from the Accounts page to get started.</p>
               </Empty>
             )
@@ -65,11 +65,11 @@ export function ActivityPage() {
             <div className="space-y-5">
               {days.map(([day, transactions]) => (
                 <section key={day}>
-                  <h2 className="mb-2 px-1 text-sm font-semibold">
+                  <h2 className="mb-2 text-sm font-semibold">
                     {formatLongDay(day)}
                     <span className="font-normal text-muted">, {day.slice(0, 4)}</span>
                   </h2>
-                  <ul className="card divide-y divide-line overflow-hidden">
+                  <ul className="rows">
                     {transactions.map((transaction) => (
                       <li key={transaction.id}>
                         <TransactionRow
@@ -118,7 +118,7 @@ function Filters({ search, onChange }: FiltersProps) {
     <div className="mb-6">
       <div className="flex flex-wrap gap-2">
         <div className="relative flex-1 max-sm:basis-full">
-          <Search
+          <MagnifyingGlass
             className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted"
             aria-hidden
           />

@@ -4,14 +4,15 @@ import { getRouteApi, Link } from '@tanstack/react-router'
 import { budgetsQuery, useSetBudget, useSetRollover } from '@/api/queries'
 import { useSession } from '@/api/session'
 import type { BudgetMonth, CategoryBudget } from '@/api/types'
-import { BudgetBar, BudgetStatus, Meter } from '@/components/BudgetBar'
-import { Card } from '@/components/Card'
-import { CategoryTile } from '@/components/CategoryIcon'
+import { BudgetBar, BudgetStatus } from '@/components/BudgetBar'
+import { Section } from '@/components/Section'
+import { CategoryIcon } from '@/components/CategoryIcon'
 import { MoneyInput } from '@/components/MoneyInput'
 import { MonthNav } from '@/components/MonthNav'
 import { PageHeader } from '@/components/PageHeader'
 import { QueryState } from '@/components/QueryState'
 import { RollingMoney } from '@/components/RollingMoney'
+import { TallyMeter } from '@/components/Tally'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/field'
@@ -51,16 +52,16 @@ function Budgets({ data, isLatest }: { data: BudgetMonth; isLatest: boolean }) {
   const over = isNegative(data.left)
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-8">
       {budgeted.length > 0 ? (
         <>
-          <Card index={0}>
+          <Section index={0}>
             <p className="flex flex-wrap items-baseline gap-x-3">
               <RollingMoney
                 amount={data.left}
                 absolute
                 className={cn(
-                  'text-[2.5rem] font-semibold tracking-[-0.03em]',
+                  'font-display text-[2.75rem] font-semibold tracking-[-0.03em]',
                   over && 'text-over',
                 )}
               />
@@ -68,19 +69,16 @@ function Budgets({ data, isLatest }: { data: BudgetMonth; isLatest: boolean }) {
                 {over ? 'over your budgets' : 'left in your budgets'}
               </span>
             </p>
-            <Meter
-              className="mt-3 h-2"
+            <TallyMeter
+              className="mt-3 max-w-md"
               share={over ? 1 : Number(data.net_spending) / (Number(data.available) || 1)}
               status={over ? 'over' : 'on_track'}
             />
             <p className="figures mt-3 text-sm text-muted">
               {formatMoney(data.net_spending)} spent of {formatMoney(data.available)}
             </p>
-          </Card>
-          <ul
-            className="card stagger divide-y divide-line overflow-hidden"
-            style={{ '--index': 1 } as CSSProperties}
-          >
+          </Section>
+          <ul className="rows stagger" style={{ '--index': 1 } as CSSProperties}>
             {budgeted.map((row) => (
               <li key={row.category_id}>
                 <BudgetRow
@@ -100,7 +98,7 @@ function Budgets({ data, isLatest }: { data: BudgetMonth; isLatest: boolean }) {
       )}
 
       {others.length > 0 && (
-        <Card title="Without a budget" index={2}>
+        <Section title="Without a budget" index={2}>
           <p className="mb-3 text-sm text-muted">
             {formatMoney(data.unbudgeted_spending)} spent, including anything uncategorized.
           </p>
@@ -110,7 +108,7 @@ function Budgets({ data, isLatest }: { data: BudgetMonth; isLatest: boolean }) {
                 key={row.category_id}
                 className="flex items-center gap-3 border-t border-line py-2 text-sm"
               >
-                <CategoryTile icon={row.icon} />
+                <CategoryIcon icon={row.icon} className="size-[1.375rem]" />
                 <span className="min-w-0 flex-1 truncate">{row.name}</span>
                 {!isZero(row.net_spending) && (
                   <span className="figures text-muted">{formatMoney(row.net_spending)}</span>
@@ -127,7 +125,7 @@ function Budgets({ data, isLatest }: { data: BudgetMonth; isLatest: boolean }) {
               </li>
             ))}
           </ul>
-        </Card>
+        </Section>
       )}
 
       {editing && (
@@ -154,20 +152,20 @@ function BudgetRow({ row, month, onEdit }: BudgetRowProps) {
     <button
       type="button"
       onClick={onEdit}
-      className="flex w-full items-center gap-4 px-5 py-4 text-left -outline-offset-2 transition-colors duration-100 hover:bg-raised/60"
+      className="grid w-full grid-cols-[1.375rem_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2.5 rounded-md px-3 py-4 text-left -outline-offset-2 transition-colors duration-100 hover:bg-raised md:grid-cols-[1.375rem_minmax(0,1fr)_18rem_8rem]"
     >
-      <CategoryTile icon={row.icon} className="size-10" />
-      <span className="min-w-0 flex-1 space-y-2">
-        <span className="flex items-center gap-3">
-          <span className="min-w-0 flex-1 truncate font-medium">{row.name}</span>
-          <BudgetStatus row={row} className="font-medium" />
-        </span>
-        <BudgetBar row={row} />
+      <CategoryIcon icon={row.icon} className="size-[1.375rem]" />
+      <span className="min-w-0">
+        <span className="block truncate font-medium">{row.name}</span>
         <span className="figures block text-sm text-muted">
           {formatMoney(row.net_spending)} of {formatMoney(row.available ?? '0')}
           {carry &&
             `, including ${formatMoney(carry, { absolute: true })} ${isNegative(carry) ? 'overspent' : 'left over'} from ${formatMonthName(addMonths(month, -1))}`}
         </span>
+      </span>
+      <BudgetStatus row={row} className="text-right font-medium md:order-1" />
+      <span className="col-start-2 -col-end-1 md:col-auto">
+        <BudgetBar row={row} />
       </span>
     </button>
   )

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CalendarDays, ChevronDown } from 'lucide-react'
+import { CalendarBlank, CaretDown } from '@phosphor-icons/react'
 import { Popover } from 'radix-ui'
 import { Calendar } from '@/components/Calendar'
 import { PopoverContent } from '@/components/ui/popover'
@@ -70,9 +70,9 @@ export function DateRangePicker({ from, to, today, onChange, className }: DateRa
           className,
         )}
       >
-        <CalendarDays className="size-4" aria-hidden />
+        <CalendarBlank className="size-4" aria-hidden />
         <span className="flex-1 truncate text-left">{text}</span>
-        <ChevronDown className="size-4 opacity-60" aria-hidden />
+        <CaretDown className="size-4 opacity-60" aria-hidden />
       </Popover.Trigger>
       <PopoverContent
         align="end"

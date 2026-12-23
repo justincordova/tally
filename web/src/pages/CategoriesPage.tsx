@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowDown, ArrowUp, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, X } from '@phosphor-icons/react'
 import { request } from '@/api/client'
 import {
   categoriesQuery,
@@ -12,7 +12,7 @@ import {
   useSaveRule,
 } from '@/api/queries'
 import type { Category, CategoryKind, Rule } from '@/api/types'
-import { CategoryIcon, CategoryTile } from '@/components/CategoryIcon'
+import { CategoryIcon } from '@/components/CategoryIcon'
 import { CategoryPicker } from '@/components/CategoryPicker'
 import { PageHeader } from '@/components/PageHeader'
 import { QueryState } from '@/components/QueryState'
@@ -102,10 +102,10 @@ function CategoryGroups({
 }) {
   const groups = [...new Set(categories.map(({ group }) => group))]
   return (
-    <div className="columns-1 gap-4 sm:columns-2 lg:columns-3">
+    <div className="columns-1 gap-10 sm:columns-2 lg:columns-3">
       {groups.map((group) => (
-        <section key={group} className="card mb-4 break-inside-avoid p-2">
-          <h2 className="px-2 pt-1.5 pb-1 text-sm font-semibold">{group}</h2>
+        <section key={group} className="mb-8 break-inside-avoid">
+          <h2 className="border-t border-line pt-3 pb-1 text-sm font-semibold">{group}</h2>
           <ul>
             {categories
               .filter((category) => category.group === group)
@@ -114,9 +114,9 @@ function CategoryGroups({
                   <button
                     type="button"
                     onClick={() => onEdit(category)}
-                    className="flex h-12 w-full items-center gap-3 rounded-lg px-2 text-left text-sm transition-colors duration-100 hover:bg-raised"
+                    className="-mx-2 flex h-10 w-[calc(100%+1rem)] items-center gap-3 rounded-md px-2 pointer-coarse:h-11 text-left text-sm transition-colors duration-100 hover:bg-raised"
                   >
-                    <CategoryTile icon={category.icon} />
+                    <CategoryIcon icon={category.icon} className="size-[1.375rem]" />
                     <span className="truncate">{category.name}</span>
                   </button>
                 </li>
@@ -290,12 +290,12 @@ function RuleList({ rules, categories, onEdit }: RuleListProps) {
   }
   return (
     <>
-      <ol className="card divide-y divide-line overflow-hidden text-sm">
+      <ol className="rows text-sm">
         {rules.map((rule, index) => {
           const category = categories.find(({ id }) => id === rule.category_id)
           const text = describeRule(rule)
           return (
-            <li key={rule.id} className="flex items-center gap-1 bg-surface py-1.5 pr-2 pl-2">
+            <li key={rule.id} className="flex items-center gap-1 bg-canvas py-1.5 pr-2 pl-2">
               <button
                 type="button"
                 onClick={() => onEdit(rule)}

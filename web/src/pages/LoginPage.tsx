@@ -14,15 +14,21 @@ export function LoginPage() {
   }
 
   return (
-    <main className="grid min-h-dvh place-items-center px-6 py-12">
-      <form onSubmit={submit} className="card stagger w-full max-w-sm space-y-5 p-8">
-        <Logo className="size-10 text-accent" />
-        <h1 className="text-2xl font-semibold tracking-tight">Log in to Tally</h1>
-        <label className="block space-y-1.5 text-sm font-medium">
+    <main className="grid min-h-dvh lg:grid-cols-2">
+      <div className="slab grid place-items-center rounded-none py-12 max-lg:hidden">
+        <Logo draw className="w-1/2 max-w-80 text-accent" />
+      </div>
+      <form
+        onSubmit={submit}
+        className="stagger mx-auto w-full max-w-sm space-y-5 self-center px-6 py-12"
+      >
+        <Logo className="size-10 text-accent lg:hidden" />
+        <h1 className="font-display text-3xl font-semibold tracking-tight">Log in to Tally</h1>
+        <label className="grid gap-1.5 text-sm font-medium">
           <span>Email</span>
           <Input name="email" type="email" autoComplete="username" required autoFocus />
         </label>
-        <label className="block space-y-1.5 text-sm font-medium">
+        <label className="grid gap-1.5 text-sm font-medium">
           <span>Password</span>
           <Input name="password" type="password" autoComplete="current-password" required />
         </label>

@@ -2,20 +2,20 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
 import {
-  ChevronRight,
+  CaretRight,
   Database,
   Keyboard,
   Monitor,
   Moon,
   Palette,
   Sun,
-  UserRound,
-  type LucideIcon,
-} from 'lucide-react'
+  User,
+  type Icon as PhosphorIcon,
+} from '@phosphor-icons/react'
 import { syncRunsQuery } from '@/api/queries'
 import { useEditProfile, useLogoutOthers, useSession } from '@/api/session'
 import { Avatar } from '@/components/Avatar'
-import { Card } from '@/components/Card'
+import { Section } from '@/components/Section'
 import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Field, FormError } from '@/components/ui/field'
@@ -39,12 +39,12 @@ const route = getRouteApi('/settings')
 
 interface Section {
   label: string
-  icon: LucideIcon
+  icon: PhosphorIcon
   Content: () => ReactNode
 }
 
 const SECTIONS: Record<SettingsSection, Section> = {
-  profile: { label: 'Profile', icon: UserRound, Content: Profile },
+  profile: { label: 'Profile', icon: User, Content: Profile },
   appearance: { label: 'Appearance', icon: Palette, Content: Appearance },
   data: { label: 'Your data', icon: Database, Content: YourData },
   shortcuts: { label: 'Shortcuts', icon: Keyboard, Content: Shortcuts },
@@ -72,7 +72,7 @@ export function SettingsPage() {
                 className={cn(
                   'flex h-9 shrink-0 items-center gap-2.5 rounded-md px-3 text-sm font-medium transition-colors duration-150 pointer-coarse:h-11',
                   name === section
-                    ? 'bg-accent-soft text-accent'
+                    ? 'bg-raised font-semibold text-ink [&_svg]:text-accent'
                     : 'text-muted hover:bg-raised hover:text-ink',
                 )}
               >
@@ -82,7 +82,7 @@ export function SettingsPage() {
             )
           })}
         </nav>
-        <div key={section} className="max-w-2xl min-w-0 animate-page space-y-4">
+        <div key={section} className="max-w-2xl min-w-0 animate-page space-y-8">
           <Content />
         </div>
       </div>
@@ -117,7 +117,7 @@ function Profile() {
 
   return (
     <>
-      <Card title="Profile">
+      <Section title="Profile">
         <form onSubmit={submit} className="space-y-4 pt-1">
           <div className="flex items-end gap-4">
             <Avatar name={name} className="size-14 text-lg" />
@@ -136,10 +136,10 @@ function Profile() {
             Save name
           </Button>
         </form>
-      </Card>
+      </Section>
       <EmailForm />
       <PasswordForm />
-      <Card title="Other devices">
+      <Section title="Other devices">
         <Row
           label="Log out everywhere else"
           hint="Ends every session except this one. Changing your password does this too."
@@ -156,7 +156,7 @@ function Profile() {
             Log out others
           </Button>
         </Row>
-      </Card>
+      </Section>
     </>
   )
 }
@@ -182,7 +182,7 @@ function EmailForm() {
   }
 
   return (
-    <Card title="Email">
+    <Section title="Email">
       <form onSubmit={submit} className="space-y-4 pt-1">
         <Field label="Login email">
           <Input
@@ -210,7 +210,7 @@ function EmailForm() {
           Save email
         </Button>
       </form>
-    </Card>
+    </Section>
   )
 }
 
@@ -237,7 +237,7 @@ function PasswordForm() {
   }
 
   return (
-    <Card title="Password">
+    <Section title="Password">
       <form onSubmit={submit} className="space-y-4 pt-1">
         {/* Tells password managers which login this is. */}
         <input type="hidden" name="username" autoComplete="username" value={email} />
@@ -254,11 +254,11 @@ function PasswordForm() {
           Change password
         </Button>
       </form>
-    </Card>
+    </Section>
   )
 }
 
-const themeOption = (value: Theme, Icon: LucideIcon, text: string) => ({
+const themeOption = (value: Theme, Icon: PhosphorIcon, text: string) => ({
   value,
   label: (
     <>
@@ -277,7 +277,7 @@ function Appearance() {
   const theme = useTheme()
   const folded = useSidebarFolded()
   return (
-    <Card title="Appearance">
+    <Section title="Appearance">
       <Row label="Theme" hint="Device follows your computer or phone. Saved in this browser.">
         <Segmented label="Theme" value={theme} options={THEMES} onChange={setTheme} />
       </Row>
@@ -290,7 +290,7 @@ function Appearance() {
           />
         </Row>
       </div>
-    </Card>
+    </Section>
   )
 }
 
@@ -304,13 +304,13 @@ function DataLink({ to, label, hint }: DataLinkProps) {
   return (
     <Link
       to={to}
-      className="group flex items-center justify-between gap-4 px-5 py-4 text-sm -outline-offset-2 transition-colors duration-100 hover:bg-raised/60"
+      className="group flex items-center justify-between gap-4 px-3 py-4 text-sm -outline-offset-2 transition-colors duration-100 hover:bg-raised/60"
     >
       <span>
         <span className="block font-medium">{label}</span>
         <span className="mt-0.5 block text-muted">{hint}</span>
       </span>
-      <ChevronRight
+      <CaretRight
         className="size-4 shrink-0 text-muted transition-transform duration-150 group-hover:translate-x-0.5"
         aria-hidden
       />
@@ -321,7 +321,7 @@ function DataLink({ to, label, hint }: DataLinkProps) {
 function YourData() {
   return (
     <>
-      <div className="card divide-y divide-line overflow-hidden">
+      <div className="rows">
         <DataLink
           to="/accounts"
           label="Accounts and banks"
@@ -333,9 +333,9 @@ function YourData() {
           hint="Rename categories and decide how new transactions are sorted."
         />
       </div>
-      <Card title="Backups">
+      <Section title="Backups">
         <BackupStatus />
-      </Card>
+      </Section>
     </>
   )
 }
@@ -381,7 +381,7 @@ const SHORTCUTS: { title: string; keys: [string[], string][] }[] = [
 
 function Shortcuts() {
   return SHORTCUTS.map(({ title, keys }) => (
-    <Card key={title} title={title}>
+    <Section key={title} title={title}>
       <dl className="divide-y divide-line text-sm">
         {keys.map(([combination, action]) => (
           <div key={action} className="flex items-center justify-between gap-4 py-2.5 last:pb-0">
@@ -394,6 +394,6 @@ function Shortcuts() {
           </div>
         ))}
       </dl>
-    </Card>
+    </Section>
   ))
 }

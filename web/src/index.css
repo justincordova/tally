@@ -1,11 +1,15 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/besley/wght.css';
 @import '@fontsource-variable/onest/wght.css';
 
 /* Every color holds its light and dark value. color-scheme picks one, from the device or the setting. */
 @theme static {
   --font-sans: 'Onest Variable', ui-sans-serif, system-ui, sans-serif;
 
-  --color-canvas: light-dark(#f5f7f5, #0d100e);
+  /* Headlines and large amounts, in the kind of face banknotes are numbered with */
+  --font-display: 'Besley Variable', ui-serif, Georgia, serif;
+
+  --color-canvas: light-dark(#fafbfa, #0d110f);
   --color-surface: light-dark(#ffffff, #151917);
   --color-raised: light-dark(#edf0ed, #212623);
   --color-line: light-dark(#e3e7e4, #252b28);
@@ -21,11 +25,16 @@
   --color-warning: light-dark(#8a5700, #efbd68);
   --color-over: light-dark(#b8323f, #ff939a);
 
-  --radius-sm: 0.3125rem;
-  --radius-md: 0.5rem;
-  --radius-lg: 0.625rem;
-  --radius-xl: 0.875rem;
-  --radius-2xl: 1.25rem;
+  /* The brand's own green, the same in both themes */
+  --color-pine: #0f3d30;
+  --color-on-pine: #eff5f1;
+
+  --radius-xs: 0.125rem;
+  --radius-sm: 0.1875rem;
+  --radius-md: 0.3125rem;
+  --radius-lg: 0.4375rem;
+  --radius-xl: 0.5rem;
+  --radius-2xl: 0.75rem;
 
   /* Cards lift off a light canvas. On a dark one their lighter fill does it. */
   --shadow-card:
@@ -110,6 +119,41 @@
   border-radius: var(--radius-xl);
   background-color: var(--color-surface);
   box-shadow: var(--shadow-card);
+}
+
+/* The one loud surface: brand green with the dark theme's colors on it */
+@utility slab {
+  --color-surface: #0f3d30;
+  --color-raised: #1d5040;
+  --color-control: #4b7a6a;
+  --color-muted: #b3cbc0;
+  --color-accent: #8fe0b8;
+  color-scheme: dark;
+  border-radius: var(--radius-xl);
+  background-color: var(--color-pine);
+  color: var(--color-on-pine);
+}
+
+/* A list on the page itself. Rows reach past the text on both sides so a hover has room,
+   while the lines between them stay in line with the headings. */
+@utility rows {
+  margin-inline: -0.75rem;
+
+  & > * {
+    position: relative;
+  }
+
+  /* Keeps the next row's line from crossing the focus outline */
+  & > *:focus-within {
+    z-index: 1;
+  }
+
+  & > *::before {
+    content: '';
+    position: absolute;
+    inset: -1px 0.75rem auto;
+    border-top: 1px solid var(--color-line);
+  }
 }
 
 /* Lines up digits in columns and keeps changing figures from jittering */
@@ -221,11 +265,36 @@
     animation-delay: calc(var(--index) * 12ms);
   }
 
-  .bar-fill {
-    transition: transform 500ms var(--ease-out);
+  .tally-fill {
+    clip-path: inset(-2px 0);
+    transition: clip-path 700ms var(--ease-out);
 
     @starting-style {
-      transform: translateX(-100%);
+      clip-path: inset(-2px 100% -2px 0);
+    }
+  }
+
+  /* Strokes are drawn in the order they are counted, and the crossing one comes last */
+  .draw-mark path,
+  .draw-count path {
+    stroke-dasharray: 1 2;
+    animation: draw 260ms var(--ease-out) backwards;
+  }
+
+  .draw-mark path {
+    animation-duration: 420ms;
+
+    &:nth-child(2) {
+      animation-delay: 130ms;
+    }
+    &:nth-child(3) {
+      animation-delay: 250ms;
+    }
+    &:nth-child(4) {
+      animation-delay: 360ms;
+    }
+    &:nth-child(5) {
+      animation-delay: 620ms;
     }
   }
 
@@ -327,5 +396,11 @@
 @keyframes grow-up {
   from {
     transform: scaleY(0);
+  }
+}
+
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1.1;
   }
 }
