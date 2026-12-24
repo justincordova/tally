@@ -9,14 +9,9 @@ from tally.db import DbSession
 from tally.routes.deps import AppSettings
 from tally.schemas import Money
 from tally.services import csv_import
-from tally.services.csv_import import (
-    CsvMapping,
-    DateFormat,
-    Decision,
-    ParsedRow,
-    RowStatus,
-    SuggestedMapping,
-)
+from tally.services.csv_file import MAX_FILE_BYTES, CsvMapping, DateFormat, ParsedRow, RowStatus
+from tally.services.csv_import import Decision
+from tally.services.csv_suggest import SuggestedMapping
 
 router = APIRouter(prefix="/imports", tags=["imports"])
 
@@ -85,7 +80,7 @@ class ImportOut(BaseModel):
 
 def read_upload(file: UploadFile) -> bytes:
     # One extra byte is enough for the service to see that the file is too large.
-    return file.file.read(csv_import.MAX_FILE_BYTES + 1)
+    return file.file.read(MAX_FILE_BYTES + 1)
 
 
 def row_out(row: ParsedRow) -> RowOut:

@@ -13,8 +13,8 @@ from sqlalchemy.orm import Session
 from tally.errors import TallyError
 from tally.models import CategoryRule, PlaidItem, RecurringSeries, SyncRun, Transaction
 from tally.models.enums import AccountType, RuleField, RuleMatch, RunKind, RunStatus
-from tally.services import csv_import
-from tally.services.csv_import import (
+from tally.services import csv_file, csv_import
+from tally.services.csv_file import (
     CsvMapping,
     DateFormat,
     DecimalSeparator,
@@ -63,7 +63,7 @@ def rows(*lines: str) -> str:
     return "\n".join(("Date,Description,Amount", *lines))
 
 
-def parse(text: str, **changes: Any) -> csv_import.Preview:
+def parse(text: str, **changes: Any) -> csv_file.Preview:
     return parse_file(text.encode(), CsvMapping.model_validate({**MAPPING, **changes}))
 
 
@@ -170,7 +170,7 @@ def test_errors_name_the_row_and_column() -> None:
         (b"Date,Other\n2026-12-01,1", "all of these columns"),
         (b"Date,Description,Amount\n", "no transactions"),
         (b'Date,Description,Amount\n2026-12-01,"open,1.00\n2026-12-02,x,2.00', "malformed"),
-        (b"x" * (csv_import.MAX_FILE_BYTES + 1), "larger than 5 MB"),
+        (b"x" * (csv_file.MAX_FILE_BYTES + 1), "larger than 5 MB"),
         (b"Date,Description,Amount\n" + b"2026-12-01,x,1\n" * 10_001, "more than 10,000 rows"),
     ],
 )
@@ -426,10 +426,10 @@ def test_only_csv_accounts_accept_files(client: TestClient, db: Session) -> None
 
 def test_too_many_columns_are_rejected() -> None:
     with pytest.raises(TallyError, match="columns"):
-        csv_import.header_names([""] * (csv_import.MAX_COLUMNS + 1))
+        csv_file.header_names([""] * (csv_file.MAX_COLUMNS + 1))
 
 
 def test_negative_credit_is_a_reversed_deposit() -> None:
     changes = {"amount_column": None, "debit_column": "Debit", "credit_column": "Credit"}
-    mapping = csv_import.CsvMapping.model_validate({**MAPPING, **changes})
-    assert csv_import.read_amount({"Debit": "", "Credit": "-50.00"}, mapping) == Decimal(-50)
+    mapping = CsvMapping.model_validate({**MAPPING, **changes})
+    assert csv_file.read_amount({"Debit": "", "Credit": "-50.00"}, mapping) == Decimal(-50)
