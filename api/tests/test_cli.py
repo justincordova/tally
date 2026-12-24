@@ -3,6 +3,8 @@ from pathlib import Path
 
 import pytest
 from cryptography.fernet import Fernet
+from pydantic import SecretStr
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 
 from tally import cli
@@ -10,6 +12,7 @@ from tally.config import AppMode, Settings, get_settings
 from tally.models import User
 from tally.recurring import evaluate
 from tally.security import verify_password
+from tally.services import backup
 
 PASSWORD = "a long enough password"
 
@@ -118,3 +121,72 @@ def test_unknown_command_exits_with_an_error() -> None:
     with pytest.raises(SystemExit) as caught:
         cli.main(["unknown"])
     assert caught.value.code == 2
+
+
+def test_prepare_loads_the_first_data(db: Session) -> None:
+    assert cli.main(["prepare"]) == 0
+    assert db.get(User, 1) is not None
+
+
+def test_backup_and_restore_report_what_they_did(
+    db: Session,
+    sandbox: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    key = SecretStr(Fernet.generate_key().decode())
+    changes = {"backup_encryption_key": key, "backup_dir": tmp_path}
+    monkeypatch.setattr(cli, "get_settings", lambda: sandbox.model_copy(update=changes))
+    monkeypatch.setattr(backup, "run_tool", lambda *_: b"PGDMP")
+    assert cli.main(["backup"]) == 0
+    [path] = tmp_path.iterdir()
+    assert str(path) in capsys.readouterr().out
+    # The test database already holds tables.
+    assert cli.main(["restore", str(path)]) == 1
+    assert "not empty" in capsys.readouterr().err
+    monkeypatch.setattr(backup, "is_empty", lambda _: True)
+    assert cli.main(["restore", str(path)]) == 0
+    assert "Restore finished" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("statement", "message"),
+    [("SELECT * FROM missing_table", "alembic upgrade head"), (None, "can't connect")],
+)
+def test_database_problems_say_what_to_do(
+    db: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    statement: str | None,
+    message: str,
+) -> None:
+    def broken(*_: object) -> None:
+        if statement:
+            db.execute(text(statement))
+        create_engine("postgresql+psycopg://u:hunter2@localhost:1/x").connect()
+
+    monkeypatch.setattr(cli, "prepare", broken)
+    assert cli.main(["prepare"]) == 1
+    error = capsys.readouterr().err
+    assert message in error
+    assert "hunter2" not in error
+
+
+def test_cancelling_is_not_a_crash(
+    sandbox: Settings, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def cancel(_: str) -> str:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("getpass.getpass", cancel)
+    assert cli.main(["create-user", "me@example.com"]) == 1
+    assert "Cancelled" in capsys.readouterr().err
+
+
+def test_missing_examples_are_explained(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    monkeypatch.setattr(evaluate, "FIXTURES", tmp_path / "missing.json")
+    assert cli.main(["evaluate-recurring"]) == 1
+    assert "copy of the repo" in capsys.readouterr().err

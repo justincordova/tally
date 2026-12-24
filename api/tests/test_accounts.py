@@ -1,13 +1,14 @@
 from datetime import date
 from decimal import Decimal
 
-from factories import make_account
+import pytest
+from factories import make_account, make_transaction
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from tally.clock import DEMO_TODAY
-from tally.models import BalanceSnapshot, PlaidItem
+from tally.models import Account, BalanceSnapshot, PlaidItem
 from tally.models.enums import AccountType
 
 URL = "/api/accounts"
@@ -81,3 +82,60 @@ def test_plaid_account_can_be_renamed_and_hidden_but_not_rebalanced(
 
 def test_unknown_account_is_not_found(client: TestClient) -> None:
     assert client.patch(f"{URL}/9", json={"name": "x"}).status_code == 404
+
+
+def test_csv_account_type_and_currency_can_be_corrected(client: TestClient, db: Session) -> None:
+    body = {"name": "Card", "type": "depository", "currency": "EUR", "current_balance": "200"}
+    created = client.post(URL, json=body).json()
+    assert (created["currency"], created["is_liability"]) == ("EUR", False)
+    account = db.get_one(Account, created["id"])
+    db.add(BalanceSnapshot(account_id=account.id, date=date(2026, 12, 1), balance=Decimal(150)))
+    for month in range(7, 13):
+        make_transaction(db, account, "-30", date(2026, month, 5), merchant="Gym")
+    db.commit()
+    url = f"{URL}/{account.id}"
+    assert client.get("/api/dashboard").json()["net_worth"] is None
+    assert client.get("/api/recurring").json() == []
+
+    changed = client.patch(url, json={"type": "credit", "currency": "USD"}).json()
+    assert (changed["type"], changed["currency"], changed["is_liability"]) == (
+        "credit",
+        "USD",
+        True,
+    )
+    history = client.get("/api/dashboard").json()["net_worth_history"]
+    assert (history[0]["amount"], history[-1]["amount"]) == ("-150.00", "-200.00")
+    assert len(client.get("/api/recurring").json()) == 1
+
+    client.patch(url, json={"type": "loan"})
+    assert client.get("/api/recurring").json()[0]["status"] == "ended"
+    assert client.patch(url, json={"currency": "usd"}).status_code == 422
+    assert client.patch(url, json={"type": None}).status_code == 422
+
+
+def test_closing_a_csv_account_keeps_its_transactions(client: TestClient, db: Session) -> None:
+    body = {"name": "Old", "type": "depository", "current_balance": "200"}
+    url = f"{URL}/{client.post(URL, json=body).json()['id']}"
+    account = db.scalars(select(Account)).one()
+    make_transaction(db, account, "-30")
+    db.commit()
+    assert client.patch(url, json={"closed": True}).json()["closed_at"] == str(DEMO_TODAY)
+    dashboard = client.get("/api/dashboard").json()
+    assert (dashboard["net_worth"], dashboard["net_spending"]) == ("0.00", "30.00")
+    db.refresh(account)
+    account.closed_at = date(2026, 11, 1)
+    db.commit()
+    assert client.patch(url, json={"closed": True}).json()["closed_at"] == "2026-11-01"
+    assert client.patch(url, json={"closed": False}).json()["closed_at"] is None
+    assert client.get("/api/dashboard").json()["net_worth"] == "200.00"
+
+
+@pytest.mark.parametrize("edit", [{"type": "loan"}, {"currency": "EUR"}, {"closed": False}])
+def test_bank_decides_its_own_accounts_details(
+    client: TestClient, db: Session, edit: dict[str, object]
+) -> None:
+    account = make_account(db, plaid_item_id=make_item(db).id)
+    db.commit()
+    response = client.patch(f"{URL}/{account.id}", json=edit)
+    assert response.status_code == 400
+    assert "CSV accounts" in response.json()["detail"]

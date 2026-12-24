@@ -45,6 +45,8 @@ class RuleMatch(StrEnum):
 class Cadence(StrEnum):
     WEEKLY = "weekly"
     MONTHLY = "monthly"
+    QUARTERLY = "quarterly"
+    HALF_YEARLY = "half_yearly"
     YEARLY = "yearly"
 
 

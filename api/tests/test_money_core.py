@@ -2,15 +2,17 @@ from decimal import Decimal
 
 import pytest
 from factories import make_account, make_transaction
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
+from tally.db import get_engine
 from tally.errors import ConflictError, TallyError
 from tally.models import CategoryRule, PlaidCategoryMap, TransactionSplit
 from tally.models.enums import AccountType, RuleField, RuleMatch
 from tally.services.categorize import categorize, map_plaid_category
 from tally.services.default_categories import seed_categories
-from tally.services.locks import sync_lock
+from tally.services.locks import sync_lock, take_lock
 from tally.services.reporting import reporting_lines
 from tally.services.splits import change_amount, set_splits
 
@@ -134,3 +136,10 @@ def test_common_bank_categories_land_where_people_expect(db: Session) -> None:
     }
     found = {key: names[map_plaid_category(key, mapping) or 0] for key in expected}
     assert found == expected
+
+
+def test_waiting_for_the_lock_hides_no_other_database_error() -> None:
+    with get_engine().connect() as connection:
+        connection.execute(text("SET LOCAL statement_timeout = 50"))
+        with sync_lock(), pytest.raises(OperationalError, match="statement timeout"):
+            take_lock(connection, wait=True)

@@ -1,7 +1,7 @@
 """Bring each bank up to date. A sync saves everything for a bank in one transaction, or nothing."""
 
 import logging
-import traceback
+import time
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
@@ -81,6 +81,7 @@ def fetch_update(client: PlaidClient, access_token: str, cursor: str | None) -> 
         except PlaidError as error:
             if error.code != MUTATED_DURING_PAGINATION:
                 raise
+            logger.info("The bank's data changed while it was being read. Starting over.")
     return fetch_pages(client, access_token, cursor)
 
 
@@ -222,20 +223,18 @@ def save_update(db: Session, item: PlaidItem, update: Update, day: date) -> Coun
 
 
 def describe_failure(error: Exception, item_id: int) -> str:
-    """Return a message that is safe to store and show.
-
-    Unexpected errors can quote financial data, so only their type and code location are logged.
-    """
+    """Log a failure and return a message that is safe to store and show."""
     if isinstance(error, TallyError):
-        logger.warning("Sync of bank %s failed: %s", item_id, error)
+        logger.warning("Sync of bank %d failed: %s", item_id, error)
         return str(error)
-    location = "".join(traceback.format_tb(error.__traceback__))
-    logger.error("Sync of bank %s failed: %s\n%s", item_id, type(error).__name__, location)
+    logger.error("Sync of bank %d failed", item_id, exc_info=error)
     return "Something went wrong during the sync. The server log has details."
 
 
 def sync_item(client: PlaidClient, settings: Settings, item_id: int) -> SyncRun:
     """Sync one bank and commit the result. The caller holds the sync lock."""
+    started = time.perf_counter()
+    logger.info("Sync of bank %d started", item_id)
     with get_session_factory()() as db:
         item = db.get_one(PlaidItem, item_id)
         run = runs.start_run(db, RunKind.PLAID, item_id)
@@ -249,6 +248,14 @@ def sync_item(client: PlaidClient, settings: Settings, item_id: int) -> SyncRun:
             counts = save_update(db, item, update, today(settings))
             runs.finish_run(run, counts.added, counts.modified, counts.removed)
             db.commit()
+            logger.info(
+                "Sync of bank %d finished in %.1f s: %d added, %d modified, %d removed",
+                item_id,
+                time.perf_counter() - started,
+                counts.added,
+                counts.modified,
+                counts.removed,
+            )
         except Exception as error:
             db.rollback()
             needs_login = isinstance(error, PlaidError) and error.code == LOGIN_REQUIRED

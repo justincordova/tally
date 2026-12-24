@@ -347,6 +347,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/imports/{run_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /**
+     * Undo Import
+     * @description Remove everything one import added.
+     */
+    delete: operations['undo_import_api_imports__run_id__delete']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/plaid/link-token': {
     parameters: {
       query?: never
@@ -358,7 +378,7 @@ export interface paths {
     put?: never
     /**
      * Create Link Token
-     * @description Start Link for a new bank, or to repair the login of the bank in `item_id`.
+     * @description Start Link for a new bank, or to repair or change the bank in `item_id`.
      */
     post: operations['create_link_token_api_plaid_link_token_post']
     delete?: never
@@ -712,7 +732,10 @@ export interface components {
        */
       current_balance: string
     }
-    /** AccountEdit */
+    /**
+     * AccountEdit
+     * @description A bank sets everything but the name and `hidden` on its own accounts.
+     */
     AccountEdit: {
       /** Name */
       name?: string | null
@@ -720,6 +743,14 @@ export interface components {
       hidden?: boolean | null
       /** Current Balance */
       current_balance?: string | null
+      type?: components['schemas']['AccountType'] | null
+      /** Currency */
+      currency?: string | null
+      /**
+       * Closed
+       * @description A closed account leaves net worth from today on.
+       */
+      closed?: boolean | null
     }
     /** AccountOut */
     AccountOut: {
@@ -938,7 +969,7 @@ export interface components {
      * Cadence
      * @enum {string}
      */
-    Cadence: 'weekly' | 'monthly' | 'yearly'
+    Cadence: 'weekly' | 'monthly' | 'quarterly' | 'half_yearly' | 'yearly'
     /** CategoryAheadOut */
     CategoryAheadOut: {
       /**
@@ -1253,12 +1284,22 @@ export interface components {
     }
     /** ImportOut */
     ImportOut: {
+      /**
+       * Run Id
+       * @description Undo this import with `DELETE /imports/{run_id}`.
+       */
+      run_id: number
       /** Imported */
       imported: number
       /** Duplicates */
       duplicates: number
       /** Skipped */
       skipped: number
+      /**
+       * Uncategorized
+       * @description Imported rows that still have no category.
+       */
+      uncategorized: number
     }
     /** InspectOut */
     InspectOut: {
@@ -1309,6 +1350,12 @@ export interface components {
     LinkTokenRequest: {
       /** Item Id */
       item_id?: number | null
+      /**
+       * Select Accounts
+       * @description Let the user change which accounts the bank in `item_id` shares.
+       * @default false
+       */
+      select_accounts?: boolean
     }
     /** LinkTokenResponse */
     LinkTokenResponse: {
@@ -1418,6 +1465,22 @@ export interface components {
       duplicate_count: number
       /** Possible Duplicate Count */
       possible_duplicate_count: number
+      /**
+       * Money Out
+       * @description What the new rows spend in total. Never negative.
+       * @example -12.50
+       */
+      money_out: string
+      /** Money Out Count */
+      money_out_count: number
+      /**
+       * Money In
+       * @description What the new rows bring in in total.
+       * @example -12.50
+       */
+      money_in: string
+      /** Money In Count */
+      money_in_count: number
     }
     /** PriceIncreaseOut */
     PriceIncreaseOut: {
@@ -1462,14 +1525,28 @@ export interface components {
       /** Count */
       count: number
     }
-    /** ReviewRequest */
+    /**
+     * ReviewRequest
+     * @description Choose transactions by `ids`, or every one dated earlier than `before`.
+     */
     ReviewRequest: {
       /** Ids */
-      ids: number[]
+      ids?: number[] | null
+      /** Before */
+      before?: string | null
+      /**
+       * Reviewed
+       * @description False returns `ids` to the inbox.
+       * @default true
+       */
+      reviewed?: boolean
     }
     /** ReviewResult */
     ReviewResult: {
-      /** Reviewed */
+      /**
+       * Reviewed
+       * @description How many changed, in either direction.
+       */
       reviewed: number
       /** Remaining */
       remaining: number
@@ -1759,6 +1836,12 @@ export interface components {
       removed: number
       /** Error */
       error: string | null
+      /**
+       * Can Undo
+       * @description True for a CSV import that still has transactions.
+       * @default false
+       */
+      can_undo?: boolean
     }
     /** ToReviewOut */
     ToReviewOut: {
@@ -1842,6 +1925,11 @@ export interface components {
       items: components['schemas']['TransactionOut'][]
       /** Next Cursor */
       next_cursor: string | null
+    }
+    /** UndoOut */
+    UndoOut: {
+      /** Deleted */
+      deleted: number
     }
     /** ValidationError */
     ValidationError: {
@@ -2673,6 +2761,39 @@ export interface operations {
       }
     }
   }
+  undo_import_api_imports__run_id__delete: {
+    parameters: {
+      query?: never
+      header?: {
+        'x-csrf-token'?: string | null
+      }
+      path: {
+        run_id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['UndoOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   create_link_token_api_plaid_link_token_post: {
     parameters: {
       query?: never
@@ -3188,6 +3309,7 @@ export interface operations {
   list_transactions_api_transactions_get: {
     parameters: {
       query?: {
+        /** @description Text, or an amount in either direction. */
         search?: string
         account_id?: number | null
         category_id?: number | null
@@ -3234,6 +3356,7 @@ export interface operations {
   summarize_transactions_api_transactions_summary_get: {
     parameters: {
       query?: {
+        /** @description Text, or an amount in either direction. */
         search?: string
         account_id?: number | null
         category_id?: number | null

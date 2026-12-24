@@ -97,7 +97,7 @@ def guess_table(text: str) -> Table:
         try:
             widths = Counter(len(r) for _, r in islice(read_rows(text, delimiter), DETECTION_ROWS))
         except TallyError:
-            continue
+            continue  # The wrong delimiter can make the quotes look broken.
         cells = max((width * count for width, count in widths.items() if width > 1), default=0)
         best = max(best, (cells, delimiter), key=lambda option: option[0])
     if not best[0]:

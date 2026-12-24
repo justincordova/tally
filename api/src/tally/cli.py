@@ -11,6 +11,7 @@ from sqlalchemy.exc import OperationalError, ProgrammingError
 from tally.config import get_settings
 from tally.db import get_session_factory
 from tally.errors import TallyError
+from tally.log import setup_logging
 from tally.models import User
 from tally.recurring import evaluate
 from tally.security import MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH
@@ -59,19 +60,25 @@ def create_user(email: str) -> None:
 
 
 def prepare_database() -> None:
+    settings = get_settings()
+    setup_logging(settings.log_level)
     with get_session_factory()() as db:
-        prepare(db, get_settings())
+        prepare(db, settings)
         db.commit()
 
 
 def back_up() -> None:
+    settings = get_settings()
+    setup_logging(settings.log_level)
     with get_session_factory()() as db:
-        path = run_backup(db, get_settings())
+        path = run_backup(db, settings)
     say(f"Backup saved to {path}")
 
 
 def restore(path: Path) -> None:
-    restore_backup(path, get_settings())
+    settings = get_settings()
+    setup_logging(settings.log_level)
+    restore_backup(path, settings)
     say("Restore finished.")
 
 
@@ -125,8 +132,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         warn(f"Error: {error}")
     except ValidationError as error:
         # Printing the whole error would show the database password.
-        problems = "; ".join(f"{'.'.join(map(str, e['loc']))} {e['msg']}" for e in error.errors())
-        warn(f"Error: check your settings. {problems.strip()}")
+        problems = [
+            f"{'.'.join(map(str, e['loc']))} {e['msg'].removeprefix('Value error, ')}".strip()
+            for e in error.errors()
+        ]
+        warn(f"Error: check your settings. {'; '.join(problems)}")
     except OperationalError:
         warn("Error: can't connect to the database. Check that it is running and DATABASE_URL.")
     except ProgrammingError:

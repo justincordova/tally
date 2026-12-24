@@ -1,5 +1,6 @@
 """Import CSV files into an account. The file is sent again for each step, and never stored."""
 
+import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -7,12 +8,12 @@ from decimal import Decimal
 from enum import StrEnum
 
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from tally.errors import ConflictError, NotFoundError, TallyError
-from tally.models import Account, Transaction
-from tally.models.enums import RunKind, TransactionSource
+from tally.models import Account, SyncRun, Transaction
+from tally.models.enums import AccountType, RunKind, TransactionSource
 from tally.recurring.service import refresh_recurring
 from tally.services import runs
 from tally.services.categorize import categorize
@@ -32,6 +33,8 @@ from tally.services.locks import sync_lock
 
 DUPLICATE_WINDOW = timedelta(days=3)
 SAMPLE_SIZE = 5
+logger = logging.getLogger(__name__)
+
 UNEXPECTED_ERROR = "Something went wrong. Nothing was imported."
 
 
@@ -52,9 +55,11 @@ class Inspection:
 
 @dataclass(frozen=True, slots=True)
 class ImportResult:
+    run_id: int
     imported: int
     duplicates: int
     skipped: int
+    uncategorized: int
 
 
 def get_csv_account(db: Session, account_id: int) -> Account:
@@ -70,6 +75,7 @@ def load_mapping(account: Account) -> CsvMapping | None:
     try:
         return CsvMapping.model_validate(account.csv_mapping) if account.csv_mapping else None
     except ValidationError:
+        # Saved by another version of Tally. The user maps the columns again.
         return None
 
 
@@ -159,6 +165,7 @@ def describe_errors(errors: Sequence[RowError]) -> str:
 
 def save_rows(
     db: Session,
+    run_id: int,
     account_id: int,
     data: bytes,
     mapping: CsvMapping,
@@ -179,16 +186,26 @@ def save_rows(
             description=row.description,
             merchant=row.merchant,
             csv_fingerprint=row.fingerprint,
+            import_run_id=run_id,
         )
         for row in chosen
     ]
     categorize(db, transactions)
     db.add_all(transactions)
-    get_csv_account(db, account_id).csv_mapping = mapping.model_dump(mode="json")
+    account = get_csv_account(db, account_id)
+    account.csv_mapping = mapping.model_dump(mode="json")
     db.flush()
     refresh_recurring(db, today)
     duplicates = sum(row.status is RowStatus.DUPLICATE for row in preview.rows)
-    return ImportResult(imported=len(chosen), duplicates=duplicates, skipped=skipped)
+    # Loan rows never need a category, because they are always transfers.
+    needs_category = account.type != AccountType.LOAN
+    return ImportResult(
+        run_id=run_id,
+        imported=len(chosen),
+        duplicates=duplicates,
+        skipped=skipped,
+        uncategorized=sum(needs_category and row.rule_category_id is None for row in transactions),
+    )
 
 
 def import_file(
@@ -204,12 +221,38 @@ def import_file(
         run = runs.start_run(db, RunKind.CSV)
         db.commit()
         try:
-            result = save_rows(db, account_id, data, mapping, decisions, today)
+            result = save_rows(db, run.id, account_id, data, mapping, decisions, today)
             runs.finish_run(run, added=result.imported)
             db.commit()
+            logger.info(
+                "Import %d saved: %d imported, %d duplicates, %d skipped",
+                run.id,
+                result.imported,
+                result.duplicates,
+                result.skipped,
+            )
         except Exception as error:
             db.rollback()
+            # The message can quote the file. The user sees it, but the log must not.
+            logger.warning("Import %d failed: %s", run.id, type(error).__name__)
             runs.fail_run(run, str(error) if isinstance(error, TallyError) else UNEXPECTED_ERROR)
             db.commit()
             raise
     return result
+
+
+def undo_import(db: Session, run_id: int) -> int:
+    """Delete every transaction one import added, along with any edits made to them since.
+
+    The caller holds the sync lock, refreshes recurring charges, and commits.
+    """
+    run = db.get(SyncRun, run_id)
+    if run is None or run.kind != RunKind.CSV:
+        raise NotFoundError("That import does not exist.")
+    deleted = db.scalars(
+        delete(Transaction).where(Transaction.import_run_id == run_id).returning(Transaction.id)
+    ).all()
+    if not deleted:
+        raise ConflictError("This import has no transactions left to remove.")
+    run.removed = len(deleted)
+    return len(deleted)

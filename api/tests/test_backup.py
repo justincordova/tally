@@ -4,6 +4,7 @@ import stat
 import subprocess
 from collections.abc import Iterator
 from datetime import timedelta
+from io import StringIO
 from pathlib import Path
 
 import pytest
@@ -299,3 +300,52 @@ def test_restore_rejects_a_backup_from_another_mode(settings: Settings, tmp_path
     )
     with pytest.raises(TallyError, match="demo mode"):
         backup.restore_backup(path, demo)
+
+
+def test_a_bad_backup_key_is_explained(settings: Settings) -> None:
+    broken = settings.model_copy(update={"backup_encryption_key": SecretStr("not-a-key")})
+    with pytest.raises(TallyError, match="not a valid Fernet key"):
+        backup.create_backup(broken)
+
+
+def test_a_stuck_or_unusable_tool_is_explained(
+    settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PATH", str(tmp_path), prepend=os.pathsep)
+    install_tool(tmp_path, "slow_tool", "exec sleep 5")
+    monkeypatch.setattr(backup, "TIMEOUT_SECONDS", 0.1)
+    with pytest.raises(TallyError, match="took too long"):
+        backup.run_tool(["slow_tool"], settings)
+    (tmp_path / "wrong_format").write_text("not a program")
+    (tmp_path / "wrong_format").chmod(0o755)
+    with pytest.raises(TallyError, match="can't be started"):
+        backup.run_tool(["wrong_format"], settings)
+
+
+def test_incomplete_dumps_and_unwritable_folders_are_reported(
+    settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(backup, "run_tool", lambda *_: b"")
+    with pytest.raises(TallyError, match="valid backup"):
+        backup.create_backup(settings)
+    monkeypatch.setattr(backup, "run_tool", lambda *_: DUMP)
+    (tmp_path / "file").write_text("")
+    blocked = settings.model_copy(update={"backup_dir": tmp_path / "file" / "backups"})
+    with pytest.raises(TallyError, match="Can't write to the backup folder"):
+        backup.create_backup(blocked)
+    with pytest.raises(TallyError, match="Can't read"):
+        backup.restore_backup(tmp_path, settings)
+    with pytest.raises(TallyError, match="There is no file"):
+        backup.restore_backup(tmp_path / "missing", settings)
+
+
+def test_backup_results_are_logged(
+    db: Session, settings: Settings, fake_dump: None, logs: StringIO
+) -> None:
+    backup.run_backup(db, settings)
+    assert "INFO tally.services.backup [-] Backup saved to" in logs.getvalue()
+    blocked = settings.model_copy(update={"backup_encryption_key": SecretStr("private-key")})
+    with pytest.raises(TallyError):
+        backup.run_backup(db, blocked)
+    assert "ERROR tally.services.backup [-] Backup failed\nTraceback" in logs.getvalue()
+    assert "private-key" not in logs.getvalue()

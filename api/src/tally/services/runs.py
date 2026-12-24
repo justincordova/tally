@@ -1,5 +1,6 @@
 """The log of syncs, imports, and backups, and the rules for when the next one is due."""
 
+import logging
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 
@@ -7,8 +8,10 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from tally.clock import utc_now
-from tally.models import PlaidItem, SyncRun
+from tally.models import PlaidItem, SyncRun, Transaction
 from tally.models.enums import ItemStatus, RunKind, RunStatus
+
+logger = logging.getLogger(__name__)
 
 RUN_EVERY = timedelta(days=1)
 RETRY_AFTER = timedelta(hours=1)
@@ -51,7 +54,13 @@ def fail_unfinished_runs(
         query = query.where(
             SyncRun.kind == kind, SyncRun.plaid_item_id.is_not_distinct_from(plaid_item_id)
         )
-    db.execute(query.values(status=RunStatus.FAILED, finished_at=utc_now(), error=UNFINISHED))
+    closed = db.scalars(
+        query.values(status=RunStatus.FAILED, finished_at=utc_now(), error=UNFINISHED).returning(
+            SyncRun.id
+        )
+    ).all()
+    if closed:
+        logger.warning("Marked %d unfinished runs as failed", len(closed))
 
 
 def latest_run(db: Session, kind: RunKind, plaid_item_id: int | None = None) -> SyncRun | None:
@@ -66,6 +75,14 @@ def recent_runs(db: Session, limit: int, kind: RunKind | None = None) -> Sequenc
     if kind is not None:
         query = query.where(SyncRun.kind == kind)
     return db.scalars(query).all()
+
+
+def undoable_run_ids(db: Session, run_ids: Sequence[int]) -> set[int]:
+    """Which of these runs are imports that still have transactions."""
+    rows = db.scalars(
+        select(Transaction.import_run_id).where(Transaction.import_run_id.in_(run_ids)).distinct()
+    )
+    return {run_id for run_id in rows if run_id is not None}
 
 
 def is_due(latest: SyncRun | None, now: datetime) -> bool:

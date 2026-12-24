@@ -111,7 +111,9 @@ class SdkPlaidClient:
     def __init__(self, plaid: Plaid) -> None:
         self._plaid = plaid
 
-    def create_link_token(self, access_token: str | None = None) -> str:
+    def create_link_token(
+        self, access_token: str | None = None, select_accounts: bool = False
+    ) -> str:
         # History length and products are fixed when a bank is first linked.
         purpose: dict[str, Any] = (
             {"access_token": access_token}
@@ -121,6 +123,8 @@ class SdkPlaidClient:
                 "transactions": {"days_requested": HISTORY_DAYS},
             }
         )
+        if access_token and select_accounts:
+            purpose["update"] = {"account_selection_enabled": True}
         with safe_errors():
             response = self._plaid.link.create_token(
                 client_name="Tally",

@@ -15,7 +15,7 @@ from sqlalchemy.pool import NullPool
 
 from tally.clock import utc_now
 from tally.config import Settings, get_settings
-from tally.db import get_session_factory
+from tally.db import CONNECT_TIMEOUT_SECONDS, get_session_factory
 from tally.errors import ConflictError, NotFoundError, TallyError
 from tally.models.enums import RunKind
 from tally.services import runs
@@ -68,6 +68,8 @@ def run_tool(command: list[str], settings: Settings, data: bytes | None = None) 
         )
     except FileNotFoundError:
         raise TallyError(f"{tool} is not installed. Run this inside the api container.") from None
+    except OSError as error:
+        raise TallyError(f"{tool} can't be started: {error.strerror}.") from error
     except subprocess.TimeoutExpired:
         raise TallyError(f"{tool} took too long and was stopped.") from None
     if result.returncode != 0:
@@ -130,9 +132,11 @@ def run_backup(db: Session, settings: Settings) -> Path:
     except BaseException as error:
         runs.fail_run(run, str(error) if isinstance(error, TallyError) else UNEXPECTED_ERROR)
         db.commit()
+        logger.error("Backup failed", exc_info=error)
         raise
     runs.finish_run(run)
     db.commit()
+    logger.info("Backup saved to %s", path)
     return path
 
 
@@ -145,15 +149,17 @@ def run_backup_if_due(settings: Settings | None = None) -> None:
         if not runs.is_due(runs.latest_run(db, RunKind.BACKUP), utc_now()):
             return
         try:
-            path = run_backup(db, settings)
-        except TallyError as error:
-            logger.error("Backup failed: %s", error)
-            return
-    logger.info("Backup saved to %s", path)
+            run_backup(db, settings)
+        except TallyError:
+            return  # It is already logged and recorded, and is tried again in an hour.
 
 
 def is_empty(settings: Settings) -> bool:
-    engine = create_engine(settings.database_url.get_secret_value(), poolclass=NullPool)
+    engine = create_engine(
+        settings.database_url.get_secret_value(),
+        poolclass=NullPool,
+        connect_args={"connect_timeout": CONNECT_TIMEOUT_SECONDS},
+    )
     with engine.connect() as connection:
         found = connection.scalar(
             text(
@@ -187,4 +193,5 @@ def restore_backup(path: Path, settings: Settings) -> None:
         raise ConflictError("The database is not empty. Restore only into a new, empty database.")
     database = make_url(settings.database_url.get_secret_value()).database
     command = ["pg_restore", "--no-owner", "--no-privileges", "--single-transaction"]
+    logger.info("Restoring a backup into the empty database")
     run_tool([*command, f"--dbname={database}"], settings, dump)

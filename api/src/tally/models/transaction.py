@@ -15,7 +15,7 @@ class RecurringSeries(Base):
     id: Mapped[PrimaryKey]
     merchant_key: Mapped[str]
     merchant: Mapped[str]
-    cadence: Mapped[Cadence] = mapped_column(String(10))
+    cadence: Mapped[Cadence] = mapped_column(String(20))
     expected_amount: Mapped[Money]
     previous_amount: Mapped[Money | None]
     price_changed_on: Mapped[date | None]
@@ -65,6 +65,7 @@ class Transaction(Base):
     effective_date: Mapped[date]
 
     csv_fingerprint: Mapped[str | None]
+    import_run_id: Mapped[int | None] = mapped_column(ForeignKey("sync_runs.id"), index=True)
     removed_at: Mapped[datetime | None]
     created_at: Mapped[CreatedAt]
 

@@ -12,7 +12,7 @@ from tally.clock import add_months, month_start
 from tally.models import Category, RecurringSeries
 from tally.models.enums import CategoryKind, SeriesStatus
 from tally.recurring.schedule import due_dates
-from tally.services.budgets import ZERO, BudgetMonth, CategoryBudget, read_month
+from tally.services.budgets import ZERO, BudgetMonth, BudgetStatus, CategoryBudget, read_month
 from tally.services.net_worth import NetWorthPoint, net_worth_history
 from tally.services.reporting import reporting_lines
 from tally.services.transactions import count_unreviewed
@@ -327,19 +327,24 @@ def price_increases(bills: dict[int, RecurringSeries], month: date) -> list[Chan
 
 
 def what_changed(ahead: list[Change], prices: list[Change], to_review: int) -> list[Change]:
-    """Show the biggest change of each type first, then fill any space left."""
+    """Show the biggest change of each type first. Items to review only fill a space left over."""
     review: list[Change] = [ToReview(to_review)] if to_review else []
-    return [*ahead[:1], *prices[:1], *review, *ahead[1:], *prices[1:]][:MAX_CHANGES]
+    return [*ahead[:1], *prices[:1], *ahead[1:], *prices[1:], *review][:MAX_CHANGES]
 
 
 def closest_budgets(budget: BudgetMonth) -> list[CategoryBudget]:
-    """Budgets with spending, ordered by the share used. Overspent empty budgets come first."""
+    """Budgets with spending, ordered by the share used. Overspent empty budgets come first.
+
+    Overspending carried into a new month counts even before anything is spent.
+    """
 
     def share_used(row: CategoryBudget) -> Decimal:
         available = row.available or ZERO
         return row.net_spending / available if available > 0 else Decimal("Infinity")
 
-    used = [row for row in budget.budgeted if row.net_spending > 0]
+    used = [
+        row for row in budget.budgeted if row.net_spending > 0 or row.status is BudgetStatus.OVER
+    ]
     return sorted(used, key=lambda row: (-share_used(row), row.category.name))[:CLOSEST_BUDGETS]
 
 

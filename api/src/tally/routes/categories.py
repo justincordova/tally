@@ -66,7 +66,7 @@ def delete_category(
     category_id: int, db: DbSession, settings: AppSettings, replacement_id: int | None = None
 ) -> None:
     # A running sync may still be assigning this category to new transactions.
-    with sync_lock():
+    with sync_lock(wait=True):
         category_admin.delete_category(db, category_id, replacement_id)
         refresh_recurring(db, today(settings))
         db.commit()

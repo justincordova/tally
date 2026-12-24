@@ -1,19 +1,24 @@
+import logging
 from datetime import date
+from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, File, Form, UploadFile
-from pydantic import BaseModel, Field, Json
+from pydantic import BaseModel, ConfigDict, Field, Json
 
 from tally.clock import today
 from tally.db import DbSession
+from tally.recurring.service import refresh_recurring
 from tally.routes.deps import AppSettings
 from tally.schemas import Money
 from tally.services import csv_import
 from tally.services.csv_file import MAX_FILE_BYTES, CsvMapping, DateFormat, ParsedRow, RowStatus
 from tally.services.csv_import import Decision
 from tally.services.csv_suggest import SuggestedMapping
+from tally.services.locks import sync_lock
 
 router = APIRouter(prefix="/imports", tags=["imports"])
+logger = logging.getLogger(__name__)
 
 MAX_ERRORS_SHOWN = 100
 
@@ -70,12 +75,24 @@ class PreviewOut(BaseModel):
     new_count: int
     duplicate_count: int
     possible_duplicate_count: int
+    money_out: Money = Field(description="What the new rows spend in total. Never negative.")
+    money_out_count: int
+    money_in: Money = Field(description="What the new rows bring in in total.")
+    money_in_count: int
 
 
 class ImportOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    run_id: int = Field(description="Undo this import with `DELETE /imports/{run_id}`.")
     imported: int
     duplicates: int
     skipped: int
+    uncategorized: int = Field(description="Imported rows that still have no category.")
+
+
+class UndoOut(BaseModel):
+    deleted: int
 
 
 def read_upload(file: UploadFile) -> bytes:
@@ -123,6 +140,7 @@ def preview_file(
 ) -> PreviewOut:
     preview = csv_import.preview_file(db, account_id, read_upload(file), mapping)
     statuses = [row.status for row in preview.rows]
+    money_out, money_in = preview.new_money_out, preview.new_money_in
     return PreviewOut(
         rows=[row_out(row) for row in preview.rows],
         errors=[
@@ -133,6 +151,10 @@ def preview_file(
         new_count=statuses.count(RowStatus.NEW),
         duplicate_count=statuses.count(RowStatus.DUPLICATE),
         possible_duplicate_count=statuses.count(RowStatus.POSSIBLE_DUPLICATE),
+        money_out=sum(money_out, Decimal(0)),
+        money_out_count=len(money_out),
+        money_in=sum(money_in, Decimal(0)),
+        money_in_count=len(money_in),
     )
 
 
@@ -148,4 +170,15 @@ def import_file(
     result = csv_import.import_file(
         db, account_id, read_upload(file), mapping, decisions, today(settings)
     )
-    return ImportOut(imported=result.imported, duplicates=result.duplicates, skipped=result.skipped)
+    return ImportOut.model_validate(result)
+
+
+@router.delete("/{run_id}")
+def undo_import(run_id: int, db: DbSession, settings: AppSettings) -> UndoOut:
+    """Remove everything one import added."""
+    with sync_lock(wait=True):
+        deleted = csv_import.undo_import(db, run_id)
+        refresh_recurring(db, today(settings))
+        db.commit()
+    logger.info("Import %d undone: %d transactions deleted", run_id, deleted)
+    return UndoOut(deleted=deleted)

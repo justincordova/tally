@@ -3,7 +3,7 @@ from datetime import date
 from typing import Annotated, Self
 
 from fastapi import APIRouter, Query
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy.orm import Session
 
 from tally.clock import today
@@ -87,11 +87,23 @@ class SplitsRequest(BaseModel):
 
 
 class ReviewRequest(BaseModel):
-    ids: list[int] = Field(min_length=1, max_length=5000)
+    """Choose transactions by `ids`, or every one dated earlier than `before`."""
+
+    ids: list[int] | None = Field(default=None, min_length=1, max_length=5000)
+    before: date | None = None
+    reviewed: bool = Field(default=True, description="False returns `ids` to the inbox.")
+
+    @model_validator(mode="after")
+    def check_choice(self) -> Self:
+        if (self.ids is None) == (self.before is None):
+            raise ValueError("Choose either transactions or a date.")
+        if self.before is not None and not self.reviewed:
+            raise ValueError("Only chosen transactions can go back to the inbox, not a date range.")
+        return self
 
 
 class ReviewResult(BaseModel):
-    reviewed: int
+    reviewed: int = Field(description="How many changed, in either direction.")
     remaining: int
 
 
@@ -158,9 +170,12 @@ def read_review_count(db: DbSession) -> ReviewCount:
 
 @router.post("/review")
 def review_transactions(body: ReviewRequest, db: DbSession) -> ReviewResult:
-    reviewed = transactions.mark_reviewed(db, body.ids)
+    if body.before is not None:
+        changed = transactions.review_before(db, body.before)
+    else:
+        changed = transactions.review_by_id(db, body.ids or [], body.reviewed)
     db.commit()
-    return ReviewResult(reviewed=reviewed, remaining=transactions.count_unreviewed(db))
+    return ReviewResult(reviewed=changed, remaining=transactions.count_unreviewed(db))
 
 
 @router.get("/{transaction_id}")

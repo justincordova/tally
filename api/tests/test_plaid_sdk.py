@@ -12,6 +12,7 @@ from fake_plaid import make_settings
 from tally.config import AppMode, get_settings
 from tally.errors import ConflictError
 from tally.models.enums import AccountType
+from tally.plaid import client as client_module
 from tally.plaid.client import LOGIN_REQUIRED, NETWORK_ERROR, PlaidError, get_client
 from tally.plaid.sdk import SdkPlaidClient, connect, to_tally_amount
 
@@ -132,6 +133,9 @@ def test_update_mode_sends_the_token_and_no_products() -> None:
     client_for(server).create_link_token("token")
     assert server.sent["access_token"] == "token"
     assert "products" not in server.sent
+    assert "update" not in server.sent
+    client_for(server).create_link_token("token", select_accounts=True)
+    assert server.sent["update"] == {"account_selection_enabled": True}
 
 
 def test_exchange_hides_the_token_when_printed() -> None:
@@ -179,3 +183,11 @@ def test_demo_mode_never_builds_a_client() -> None:
     assert get_settings().is_demo
     with pytest.raises(ConflictError, match="demo"):
         get_client()
+
+
+def test_the_client_needs_keys(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(client_module, "get_settings", lambda: make_settings(plaid_secret=None))
+    with pytest.raises(ConflictError, match="Plaid is not set up"):
+        get_client.__wrapped__()
+    monkeypatch.setattr(client_module, "get_settings", make_settings)
+    assert isinstance(get_client.__wrapped__(), SdkPlaidClient)

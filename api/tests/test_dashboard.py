@@ -350,3 +350,24 @@ def test_a_short_month_is_compared_with_the_same_days(
     assert (change.spent, change.spent_last_month) == (90, 0)
     # Once November is over, it is compared with all of October.
     assert read_dashboard(db, NOV, TODAY).changes == []
+
+
+def test_overspending_carried_into_a_new_month_is_shown_at_once(
+    db: Session, account: Account, categories: dict[str, Category]
+) -> None:
+    for name in ("Dining", "Gas"):
+        categories[name].rollover_from = NOV
+        set_budget(db, categories[name].id, NOV, Decimal(100))
+    make_transaction(db, account, "-250", NOV, user_category_id=categories["Dining"].id)
+    [row] = december(db, DEC).closest_budgets
+    assert (row.category.name, row.net_spending, row.left) == ("Dining", 0, -50)
+
+
+def test_items_to_review_only_take_a_space_left_over(
+    db: Session, account: Account, categories: dict[str, Category]
+) -> None:
+    names = ("Dining", "Gas", "Travel")
+    for name, amount in zip(names, ("-90", "-80", "-70"), strict=True):
+        make_transaction(db, account, amount, user_category_id=categories[name].id)
+    changes = december(db).changes
+    assert [change.category for change in changes if isinstance(change, CategoryAhead)] == [*names]

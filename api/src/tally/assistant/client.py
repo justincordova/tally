@@ -9,7 +9,7 @@ from typing import Any, Protocol
 
 
 class AssistantError(Exception):
-    """The model could not answer. The message is safe to show the user."""
+    """The model could not answer. The message is safe to show the user and to log."""
 
 
 @dataclass(frozen=True, slots=True)

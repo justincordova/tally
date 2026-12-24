@@ -13,6 +13,7 @@ from tally.config import AppMode, Settings
 from tally.main import create_app
 from tally.models import UserSession
 from tally.routes.deps import cookie_name
+from tally.services import auth
 from tally.services.auth import MAX_FAILURES, save_user
 
 
@@ -163,3 +164,18 @@ def test_expired_session_is_rejected(client: TestClient, db: Session) -> None:
     db.execute(update(UserSession).values(expires_at=utc_now() - timedelta(seconds=1)))
     db.commit()
     assert client.get("/api/auth/session").status_code == 401
+
+
+def test_login_works_again_after_the_waiting_time(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for _ in range(MAX_FAILURES):
+        client.post("/api/auth/login", json={"email": "test@example.com", "password": "wrong"})
+    assert log_in(client) == 429
+    monkeypatch.setattr(auth, "FAILURE_WINDOW_SECONDS", -1)
+    assert log_in(client) == 200
+
+
+def log_in(client: TestClient) -> int:
+    body = {"email": "test@example.com", "password": "correct horse battery"}
+    return client.post("/api/auth/login", json=body).status_code

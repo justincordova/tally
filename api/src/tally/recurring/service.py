@@ -1,3 +1,4 @@
+import logging
 from collections import Counter
 from datetime import date
 from threading import Event
@@ -5,13 +6,15 @@ from threading import Event
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from tally.errors import ConflictError, NotFoundError
+from tally.errors import BusyError, NotFoundError
 from tally.models import RecurringSeries, Transaction
 from tally.models.enums import Cadence, CategoryKind, SeriesStatus
 from tally.recurring.detect import detect_recurring
 from tally.recurring.types import Charge, DetectedSeries
 from tally.services.locks import sync_lock
 from tally.services.reporting import reporting_lines
+
+logger = logging.getLogger(__name__)
 
 # Set when an edit could not refresh the series. The scheduler then does it soon after.
 refresh_missed = Event()
@@ -100,6 +103,12 @@ def refresh_recurring(db: Session, today: date) -> None:
         series_of_charge.update(dict.fromkeys(found.charge_ids, series.id))
     for vanished in existing.values():
         vanished.status = SeriesStatus.ENDED
+    logger.info(
+        "Recurring refresh: %d series found, %d active, %d no longer found",
+        len(matched),
+        sum(found.active for found in detected),
+        len(existing),
+    )
 
     linked = or_(Transaction.recurring_series_id.is_not(None), Transaction.id.in_(series_of_charge))
     for transaction in db.scalars(select(Transaction).where(linked)):
@@ -113,9 +122,10 @@ def refresh_unless_syncing(db: Session, today: date) -> None:
         with sync_lock():
             refresh_recurring(db, today)
             db.commit()
-    except ConflictError:
+    except BusyError:
         # The sync may fail, or may already have read the charges.
         refresh_missed.set()
+        logger.info("Recurring refresh postponed until the current job ends")
 
 
 def list_series(db: Session) -> list[RecurringSeries]:

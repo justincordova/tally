@@ -159,6 +159,15 @@ class Preview:
     rows: list[ParsedRow]
     errors: list[RowError]
 
+    @property
+    def new_money_out(self) -> list[Decimal]:
+        """What each new row spends, as positive amounts."""
+        return [-row.amount for row in self.rows if row.status is RowStatus.NEW and row.amount < 0]
+
+    @property
+    def new_money_in(self) -> list[Decimal]:
+        return [row.amount for row in self.rows if row.status is RowStatus.NEW and row.amount > 0]
+
 
 def decode(data: bytes) -> str:
     if len(data) > MAX_FILE_BYTES:

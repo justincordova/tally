@@ -64,6 +64,7 @@ def read_api_key(account: AssistantAccount, settings: Settings) -> str | None:
     try:
         return decrypt(account.encrypted_api_key, encryption_key(settings))
     except InvalidToken:
+        # Encrypted with a key that is gone, as after a demo restart. The user enters it again.
         return None
 
 

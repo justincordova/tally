@@ -11,7 +11,14 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from tally.errors import TallyError
-from tally.models import CategoryRule, PlaidItem, RecurringSeries, SyncRun, Transaction
+from tally.models import (
+    CategoryRule,
+    PlaidItem,
+    RecurringSeries,
+    SyncRun,
+    Transaction,
+    TransactionSplit,
+)
 from tally.models.enums import AccountType, RuleField, RuleMatch, RunKind, RunStatus
 from tally.services import csv_file, csv_import
 from tally.services.csv_file import (
@@ -271,7 +278,13 @@ def test_import_saves_rows_mapping_rules_and_run(client: TestClient, db: Session
     db.commit()
     data = (FIXTURES / "checking.csv").read_bytes()
     response = send(client, "", account.id, data, CHECKING_MAPPING)
-    assert response.json() == {"imported": 4, "duplicates": 0, "skipped": 0}
+    assert response.json() == {
+        "run_id": 1,
+        "imported": 4,
+        "duplicates": 0,
+        "skipped": 0,
+        "uncategorized": 2,
+    }
 
     saved = db.scalars(select(Transaction).order_by(Transaction.id)).all()
     assert [row.rule_category_id for row in saved] == [category.id, category.id, None, None]
@@ -302,7 +315,8 @@ def test_importing_the_same_file_again_adds_nothing(client: TestClient, db: Sess
     preview = send(client, "/preview", account.id, data, CHECKING_MAPPING).json()
     assert (preview["duplicate_count"], preview["new_count"]) == (4, 0)
     again = send(client, "", account.id, data, CHECKING_MAPPING)
-    assert again.json() == {"imported": 0, "duplicates": 4, "skipped": 0}
+    assert again.json()["imported"] == again.json()["uncategorized"] == 0
+    assert again.json()["duplicates"] == 4
     assert count(db) == 4
 
 
@@ -357,7 +371,7 @@ def test_the_user_decides_on_possible_duplicates(client: TestClient, db: Session
     first, second, _ = send(client, "/preview", account.id, data, MAPPING).json()["rows"]
     decisions = {first["fingerprint"]: "skip", second["fingerprint"]: "import"}
     result = send(client, "", account.id, data, MAPPING, decisions)
-    assert result.json() == {"imported": 2, "duplicates": 0, "skipped": 1}
+    assert (result.json()["imported"], result.json()["skipped"]) == (2, 1)
     assert set(db.scalars(select(Transaction.description))) == {"Test purchase", "b", "c"}
 
 
@@ -433,3 +447,117 @@ def test_negative_credit_is_a_reversed_deposit() -> None:
     changes = {"amount_column": None, "debit_column": "Debit", "credit_column": "Credit"}
     mapping = CsvMapping.model_validate({**MAPPING, **changes})
     assert csv_file.read_amount({"Debit": "", "Credit": "-50.00"}, mapping) == Decimal(-50)
+
+
+def test_preview_adds_up_only_the_new_rows(client: TestClient, db: Session) -> None:
+    account = make_account(db)
+    make_transaction(db, account, "-9", date(2026, 12, 10))
+    db.commit()
+    send(client, "", account.id, rows("2026-12-01,old,-7.00"), MAPPING)
+    data = rows(
+        "2026-12-01,old,-7.00",
+        "2026-12-10,maybe,-9.00",
+        "2026-12-20,a,-5.25",
+        "2026-12-20,b,-4.75",
+        "2026-12-20,c,20.00",
+        "2026-12-20,d,0.00",
+    )
+    preview = send(client, "/preview", account.id, data, MAPPING).json()
+    assert (preview["money_out"], preview["money_out_count"]) == ("10.00", 2)
+    assert (preview["money_in"], preview["money_in_count"]) == ("20.00", 1)
+    assert preview["new_count"] == 4
+
+
+def test_loan_rows_do_not_count_as_uncategorized(client: TestClient, db: Session) -> None:
+    account = make_account(db, type=AccountType.LOAN)
+    db.commit()
+    result = send(client, "", account.id, rows("2026-12-01,Payment,50.00"), MAPPING).json()
+    assert (result["imported"], result["uncategorized"]) == (1, 0)
+
+
+def test_undo_removes_one_import_and_nothing_else(client: TestClient, db: Session) -> None:
+    account = make_account(db)
+    make_transaction(db, account, "-1", description="By hand")
+    db.commit()
+    monthly = rows(*(f"2026-{month:02}-05,STREAMING CO,-9.99" for month in range(6, 13)))
+    first = send(client, "", account.id, monthly, MAPPING).json()["run_id"]
+    send(client, "", account.id, rows("2026-12-02,Other file,-5.00"), MAPPING)
+    split = db.scalars(select(Transaction).where(Transaction.import_run_id == first)).first()
+    assert split is not None
+    split.splits = [TransactionSplit(amount=Decimal(-9)), TransactionSplit(amount=Decimal("-0.99"))]
+    db.commit()
+
+    def undoable() -> dict[int, bool]:
+        return {run["id"]: run["can_undo"] for run in client.get("/api/sync/runs").json()}
+
+    assert undoable() == {1: True, 2: True}
+    response = client.delete(f"/api/imports/{first}")
+    assert (response.status_code, response.json()) == (200, {"deleted": 7})
+    assert set(db.scalars(select(Transaction.description))) == {"By hand", "Other file"}
+    assert db.scalar(select(func.count()).select_from(TransactionSplit)) == 0
+    assert client.get("/api/recurring").json()[0]["status"] == "ended"
+    assert undoable() == {1: False, 2: True}
+    runs = {run["id"]: run["removed"] for run in client.get("/api/sync/runs").json()}
+    assert runs == {1: 7, 2: 0}
+
+    again = client.delete(f"/api/imports/{first}")
+    assert again.status_code == 409
+    assert "no transactions left" in again.json()["detail"]
+    assert send(client, "", account.id, monthly, MAPPING).json()["imported"] == 7
+
+
+def test_only_imports_can_be_undone(client: TestClient, db: Session) -> None:
+    run = SyncRun(kind=RunKind.BACKUP, status=RunStatus.SUCCEEDED)
+    db.add(run)
+    db.commit()
+    assert client.delete(f"/api/imports/{run.id}").status_code == 404
+    assert client.delete("/api/imports/999").status_code == 404
+
+
+def test_dates_before_1970_are_rejected() -> None:
+    [error] = parse(rows("1969-12-31,x,1.00")).errors
+    assert "too far in the past" in error.message
+
+
+def test_repeated_and_empty_headers_get_unique_names() -> None:
+    assert csv_file.header_names(["Amount", "", "Amount", "Amount"]) == [
+        "Amount",
+        "Column 2",
+        "Amount (2)",
+        "Amount (3)",
+    ]
+
+
+def test_saved_mapping_that_no_longer_fits_is_ignored(client: TestClient, db: Session) -> None:
+    unreadable = make_account(db, csv_mapping={"from": "another version"})
+    other_bank = make_account(db, csv_mapping=CHECKING_MAPPING)
+    db.commit()
+    for account in (unreadable, other_bank):
+        found = send(client, "/inspect", account.id, rows("2026-12-01,Shop,-5.00")).json()
+        assert found["saved_mapping"] is None
+        assert found["suggested_mapping"]["amount_column"] == "Amount"
+
+
+@pytest.mark.parametrize(
+    ("data", "words"),
+    [("just some words", "No columns"), ('Date,Name\n"2026-12-01,x', "malformed")],
+)
+def test_inspect_explains_a_file_without_a_table(
+    client: TestClient, db: Session, data: str, words: str
+) -> None:
+    account = make_account(db)
+    db.commit()
+    response = send(client, "/inspect", account.id, data)
+    assert response.status_code == 400
+    assert words in response.json()["detail"]
+
+
+def test_header_is_guessed_when_no_row_looks_like_data(client: TestClient, db: Session) -> None:
+    account = make_account(db)
+    db.commit()
+    data = "My Bank,\nDate,Description,Amount\nsoon,Shop,free\n"
+    assert send(client, "/inspect", account.id, data).json()["headers"] == [
+        "Date",
+        "Description",
+        "Amount",
+    ]

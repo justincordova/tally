@@ -93,8 +93,14 @@ def update_category(db: Session, category_id: int, edit: CategoryEdit, today: da
     if kind != CategoryKind.EXPENSE:
         if rollover_from is not None:
             raise TallyError("Only expense categories can roll over. Turn rollover off first.")
-        if db.scalar(select(Budget.id).where(Budget.category_id == category.id).limit(1)):
-            raise ConflictError("This category has budgets, so it must stay an expense category.")
+        budgeted = select(Budget.id).where(
+            Budget.category_id == category.id, Budget.amount.is_not(None)
+        )
+        if db.scalar(budgeted.limit(1)):
+            raise ConflictError(
+                "This category has budgets, so it must stay an expense category. Make a new "
+                "category instead, then delete this one and move everything to the new one."
+            )
 
     category.name = edit.name or category.name
     category.group = edit.group or category.group

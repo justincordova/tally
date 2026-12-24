@@ -1,9 +1,10 @@
+import logging
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from tally.clock import today
 from tally.db import DbSession
@@ -17,6 +18,7 @@ from tally.services import runs
 from tally.services.locks import sync_lock
 
 router = APIRouter(tags=["plaid"])
+logger = logging.getLogger(__name__)
 
 RECENT_RUNS = 50
 
@@ -25,6 +27,16 @@ Plaid = Annotated[PlaidClient, Depends(get_client)]
 
 class LinkTokenRequest(BaseModel):
     item_id: int | None = None
+    select_accounts: bool = Field(
+        default=False,
+        description="Let the user change which accounts the bank in `item_id` shares.",
+    )
+
+    @model_validator(mode="after")
+    def require_item(self) -> Self:
+        if self.select_accounts and self.item_id is None:
+            raise ValueError("Choose a linked bank to change its accounts.")
+        return self
 
 
 class LinkTokenResponse(BaseModel):
@@ -79,18 +91,23 @@ class SyncRunResponse(BaseModel):
     modified: int
     removed: int
     error: str | None
+    can_undo: bool = Field(
+        default=False, description="True for a CSV import that still has transactions."
+    )
 
 
 @router.post("/plaid/link-token")
 def create_link_token(
     body: LinkTokenRequest, db: DbSession, settings: AppSettings, client: Plaid
 ) -> LinkTokenResponse:
-    """Start Link for a new bank, or to repair the login of the bank in `item_id`."""
+    """Start Link for a new bank, or to repair or change the bank in `item_id`."""
     if body.item_id is None:
         items.check_linking_allowed(settings)
         return LinkTokenResponse(link_token=client.create_link_token())
     access_token = items.read_access_token(items.find_item(db, body.item_id), settings)
-    return LinkTokenResponse(link_token=client.create_link_token(access_token))
+    return LinkTokenResponse(
+        link_token=client.create_link_token(access_token, body.select_accounts)
+    )
 
 
 @router.post(
@@ -115,6 +132,7 @@ def link_item(
     item = items.link_item(
         db, client, settings, body.public_token, body.institution_id, body.institution_name
     )
+    logger.info("Bank %d linked", item.id)
     return PlaidItemResponse.model_validate(item)
 
 
@@ -134,6 +152,7 @@ def mark_repaired(item_id: int, db: DbSession) -> PlaidItemResponse:
     item = items.find_item(db, item_id)
     item.status = ItemStatus.ACTIVE
     db.commit()
+    logger.info("Bank %d repaired", item_id)
     return PlaidItemResponse.model_validate(item)
 
 
@@ -141,11 +160,12 @@ def mark_repaired(item_id: int, db: DbSession) -> PlaidItemResponse:
 def remove_item(
     item_id: int, keep_history: bool, db: DbSession, settings: AppSettings, client: Plaid
 ) -> None:
-    with sync_lock():
+    with sync_lock(wait=True):
         item = items.find_item(db, item_id)
         items.remove_item(db, client, settings, item, today(settings), keep_history)
         refresh_recurring(db, today(settings))
         db.commit()
+    logger.info("Bank %d removed, history %s", item_id, "kept" if keep_history else "hidden")
 
 
 @router.post("/sync")
@@ -158,4 +178,8 @@ def sync_now(settings: AppSettings, client: Plaid) -> list[SyncRunResponse]:
 def list_runs(db: DbSession, kind: RunKind | None = None) -> list[SyncRunResponse]:
     """The latest runs, newest first."""
     recent = runs.recent_runs(db, RECENT_RUNS, kind)
-    return [SyncRunResponse.model_validate(run) for run in recent]
+    undoable = runs.undoable_run_ids(db, [run.id for run in recent])
+    return [
+        SyncRunResponse.model_validate(run).model_copy(update={"can_undo": run.id in undoable})
+        for run in recent
+    ]

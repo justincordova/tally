@@ -38,3 +38,19 @@ def test_a_saved_anthropic_key_survives_the_move_to_providers(config: Config) ->
     with get_engine().connect() as connection:
         saved = connection.execute(text("SELECT encrypted_api_key, model FROM assistant_settings"))
         assert tuple(saved.one()) == ("sealed", "claude-opus-5-6")
+
+
+def test_older_versions_drop_the_cadences_they_do_not_know(config: Config) -> None:
+    with get_engine().begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO recurring_series (merchant_key, merchant, cadence, expected_amount, "
+                "last_date, next_date, confidence, status, dismissed) "
+                "SELECT cadence, 'Gym', cadence, -1, now(), now(), 1, 'active', false "
+                "FROM unnest(ARRAY['monthly', 'half_yearly']) AS cadence"
+            )
+        )
+    command.downgrade(config, "b5e07d3f9a14")
+    with get_engine().connect() as connection:
+        left = connection.scalars(text("SELECT cadence FROM recurring_series")).all()
+    assert left == ["monthly"]

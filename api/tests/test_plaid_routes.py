@@ -1,8 +1,10 @@
 import logging
 from datetime import UTC, datetime
+from io import StringIO
 from typing import Any
 
 import pytest
+from cryptography.fernet import Fernet
 from factories import make_account
 from fake_plaid import TOKEN, TOKEN_KEY, FakePlaid, bank_transaction, make_item, make_settings
 from fastapi import FastAPI
@@ -17,6 +19,7 @@ from tally.models.enums import ItemStatus
 from tally.plaid.client import LOGIN_REQUIRED, PlaidError, get_client
 from tally.routes.deps import cookie_name
 from tally.security import decrypt
+from tally.services import locks
 from tally.services.locks import sync_lock
 
 LINK = {
@@ -175,9 +178,10 @@ def test_failed_removal_changes_nothing_unless_plaid_already_removed_it(
     assert client.delete(url).status_code == 204
 
 
-def test_removal_waits_for_a_running_sync(
-    client: TestClient, db: Session, plaid: FakePlaid
+def test_removal_does_not_wait_forever_for_a_sync(
+    client: TestClient, db: Session, plaid: FakePlaid, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr(locks, "EDIT_WAIT_MS", 50)
     item = linked_bank(db)
     with sync_lock():
         response = client.delete(f"/api/plaid/items/{item.id}?keep_history=true")
@@ -214,3 +218,45 @@ def test_demo_mode_refuses_to_sync_or_link(client: TestClient) -> None:
 def test_plaid_routes_require_login(anonymous: TestClient) -> None:
     assert anonymous.get("/api/plaid/items").status_code == 401
     assert anonymous.post("/api/sync").status_code == 401
+
+
+def test_a_healthy_bank_can_share_other_accounts(
+    client: TestClient, db: Session, plaid: FakePlaid
+) -> None:
+    item = make_item(db)
+    body = {"item_id": item.id, "select_accounts": True}
+    assert client.post("/api/plaid/link-token", json=body).status_code == 200
+    assert (plaid.link_tokens_for, plaid.account_selection) == ([TOKEN], [True])
+    assert client.post("/api/plaid/link-token", json={"select_accounts": True}).status_code == 422
+
+
+def test_a_new_link_starts_without_a_bank(client: TestClient, plaid: FakePlaid) -> None:
+    assert client.post("/api/plaid/link-token", json={}).json() == {"link_token": "link-token"}
+    assert plaid.link_tokens_for == [None]
+
+
+def test_a_changed_encryption_key_is_explained(
+    client: TestClient, db: Session, plaid: FakePlaid
+) -> None:
+    item = make_item(db)
+    other = SecretStr(Fernet.generate_key().decode())
+    use_settings(client, make_settings(token_encryption_key=other))
+    response = client.post("/api/plaid/link-token", json={"item_id": item.id})
+    assert response.status_code == 409
+    assert "TOKEN_ENCRYPTION_KEY" in response.json()["detail"]
+    use_settings(client, make_settings(token_encryption_key=None))
+    confirmed = LINK | {"confirm_duplicate": True}
+    assert "not set" in client.post("/api/plaid/items", json=confirmed).json()["detail"]
+
+
+def test_a_plaid_failure_is_logged_by_its_code(
+    client: TestClient, db: Session, plaid: FakePlaid, logs: StringIO
+) -> None:
+    item = linked_bank(db)
+    plaid.remove_error = PlaidError("INTERNAL_SERVER_ERROR")
+    response = client.delete(f"/api/plaid/items/{item.id}?keep_history=true")
+    assert response.status_code == 502
+    assert response.json()["request_id"] == response.headers["X-Request-ID"]
+    assert "PlaidError: Plaid could not complete the request (INTERNAL_SERVER_ERROR)" in (
+        logs.getvalue()
+    )

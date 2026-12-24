@@ -43,8 +43,10 @@ def readable_errors() -> Iterator[None]:
 
 
 class AnthropicClient:
-    def __init__(self, api_key: str) -> None:
-        self._client = anthropic.Anthropic(api_key=api_key, timeout=TIMEOUT_SECONDS)
+    def __init__(self, api_key: str, http_client: Any = None) -> None:
+        self._client = anthropic.Anthropic(
+            api_key=api_key, timeout=TIMEOUT_SECONDS, http_client=http_client
+        )
 
     def check_key(self) -> None:
         with readable_errors():

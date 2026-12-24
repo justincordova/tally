@@ -7,12 +7,20 @@ from zoneinfo import ZoneInfo
 from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import ArgumentError
 
 
 class AppMode(StrEnum):
     DEMO = "demo"
     SANDBOX = "sandbox"
     PRODUCTION = "production"
+
+
+class LogLevel(StrEnum):
+    DEBUG = "DEBUG"
+    INFO = "INFO"
+    WARNING = "WARNING"
+    ERROR = "ERROR"
 
 
 class Settings(BaseSettings):
@@ -29,6 +37,7 @@ class Settings(BaseSettings):
     production_volume: bool = False
     timezone: str = "America/New_York"
     session_days: int = 30
+    log_level: LogLevel = LogLevel.INFO
 
     plaid_client_id: str | None = None
     plaid_secret: SecretStr | None = None
@@ -42,13 +51,28 @@ class Settings(BaseSettings):
     @field_validator("timezone")
     @classmethod
     def timezone_exists(cls, value: str) -> str:
-        ZoneInfo(value)
+        try:
+            ZoneInfo(value)
+        except (KeyError, ValueError, OSError) as error:
+            raise ValueError("TIMEZONE needs a name like America/New_York") from error
         return value
+
+    @field_validator("log_level", mode="before")
+    @classmethod
+    def log_level_exists(cls, value: str) -> str:
+        level = value.strip().upper()
+        if level not in LogLevel:
+            raise ValueError(f"LOG_LEVEL needs one of {', '.join(LogLevel)}")
+        return level
 
     @model_validator(mode="after")
     def mode_matches_database(self) -> Self:
         expected = f"tally_{self.app_mode}"
-        actual = make_url(self.database_url.get_secret_value()).database
+        try:
+            actual = make_url(self.database_url.get_secret_value()).database
+        except ArgumentError, ValueError:
+            # The original error can quote the address, which holds the password.
+            raise ValueError("DATABASE_URL is not a valid database address") from None
         if actual != expected:
             raise ValueError(f"APP_MODE={self.app_mode} needs database {expected}, got {actual}")
         return self

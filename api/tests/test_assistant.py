@@ -1,25 +1,37 @@
 import json
 from collections.abc import Callable, Iterator, Sequence
+from dataclasses import replace
 from datetime import date
+from io import StringIO
 from typing import Any
 
 import httpx2
 import pytest
 from anthropic import APIConnectionError, APIStatusError, AuthenticationError
+from cryptography.fernet import Fernet
 from factories import make_account, make_transaction
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from tally.assistant import sdk
+from tally.assistant import openai_sdk, sdk
 from tally.assistant.client import AssistantError, Reply, ToolCall
-from tally.assistant.providers import Connection
+from tally.assistant.providers import Connection, get_client
 from tally.assistant.settings import Access
 from tally.assistant.tools import TOOLS, Context, allowed_tools, definitions
 from tally.errors import TallyError
-from tally.models import AssistantAccount, Budget, Category, CategoryRule, Transaction
+from tally.models import (
+    AssistantAccount,
+    Budget,
+    Category,
+    CategoryRule,
+    Transaction,
+    TransactionSplit,
+)
 from tally.models.enums import AccountType, AssistantProvider
 from tally.routes.assistant import get_client_factory
+from tally.security import encrypt
 from tally.services.default_categories import seed_categories
 
 TODAY = date(2026, 12, 23)
@@ -450,3 +462,209 @@ def test_unexpected_failures_end_with_an_error(
 def test_spending_average_survives_the_last_possible_date(db: Session) -> None:
     result = run(db, "read_totals", date_from="2026-01-01", date_to="9999-12-31", group_by="month")
     assert result["average_per_month"] is None
+
+
+def anthropic_client(reply: Callable[[httpx2.Request], httpx2.Response]) -> sdk.AnthropicClient:
+    http = httpx2.Client(transport=httpx2.MockTransport(reply))
+    return sdk.AnthropicClient(KEY, http)
+
+
+def server_events(*events: dict[str, Any]) -> bytes:
+    return "".join(
+        f"event: {event['type']}\ndata: {json.dumps(event)}\n\n" for event in events
+    ).encode()
+
+
+MESSAGE_START = {
+    "type": "message_start",
+    "message": {
+        "id": "m1",
+        "type": "message",
+        "role": "assistant",
+        "model": "m",
+        "content": [],
+        "stop_reason": None,
+        "stop_sequence": None,
+        "usage": {"input_tokens": 1, "output_tokens": 1},
+    },
+}
+
+
+def block(index: int, start: dict[str, Any], delta: dict[str, Any]) -> list[dict[str, Any]]:
+    return [
+        {"type": "content_block_start", "index": index, "content_block": start},
+        {"type": "content_block_delta", "index": index, "delta": delta},
+        {"type": "content_block_stop", "index": index},
+    ]
+
+
+def test_anthropic_streams_text_then_its_tool_calls() -> None:
+    body = server_events(
+        MESSAGE_START,
+        *block(0, {"type": "text", "text": ""}, {"type": "text_delta", "text": "Hi"}),
+        *block(
+            1,
+            {"type": "tool_use", "id": "c1", "name": "read_totals", "input": {}},
+            {"type": "input_json_delta", "partial_json": '{"a": 1}'},
+        ),
+        {
+            "type": "message_delta",
+            "delta": {"stop_reason": "tool_use", "stop_sequence": None},
+            "usage": {"output_tokens": 5},
+        },
+        {"type": "message_stop"},
+    )
+    headers = {"content-type": "text/event-stream"}
+    client = anthropic_client(lambda _: httpx2.Response(200, content=body, headers=headers))
+    text, reply = client.stream("m", "Be brief", [], [{"role": "user", "content": "Hi"}])
+    assert text == "Hi"
+    assert isinstance(reply, Reply)
+    assert (reply.stop_reason, reply.tool_calls) == (
+        "tool_use",
+        [ToolCall("c1", "read_totals", {"a": 1})],
+    )
+
+
+def test_a_connection_lost_during_an_answer_is_explained() -> None:
+    class Dropped(httpx2.SyncByteStream):
+        def __iter__(self) -> Iterator[bytes]:
+            yield server_events(MESSAGE_START)
+            raise httpx2.ReadError("private detail")
+
+    headers = {"content-type": "text/event-stream"}
+    client = anthropic_client(lambda _: httpx2.Response(200, stream=Dropped(), headers=headers))
+    with pytest.raises(AssistantError, match="can't be reached"):
+        list(client.stream("m", "Be brief", [], [{"role": "user", "content": "Hi"}]))
+
+
+def test_anthropic_lists_models_and_checks_the_key() -> None:
+    models = [{"id": "model-a", "type": "model", "display_name": "A", "created_at": "2026-01-01"}]
+    page = {"data": models, "has_more": False, "first_id": "model-a", "last_id": "model-a"}
+    client = anthropic_client(lambda _: httpx2.Response(200, json=page))
+    client.check_key()
+    assert client.list_models() == ["model-a"]
+
+
+@pytest.mark.parametrize(
+    ("status", "message", "words"),
+    [
+        (429, "slow down", "hit its limit"),
+        (400, "Your credit balance is too low", "out of credit"),
+        (500, "secret detail", r"had a problem \(error 500\)"),
+    ],
+)
+def test_anthropic_refusals_are_explained(status: int, message: str, words: str) -> None:
+    body = {"type": "error", "error": {"type": "other", "message": message}}
+    with pytest.raises(AssistantError, match=words) as caught:
+        anthropic_client(lambda _: httpx2.Response(status, json=body)).check_key()
+    assert "secret" not in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    ("provider", "kind"),
+    [
+        (AssistantProvider.ANTHROPIC, sdk.AnthropicClient),
+        (AssistantProvider.OPENAI, openai_sdk.OpenAIClient),
+        (AssistantProvider.GEMINI, openai_sdk.GeminiClient),
+        (AssistantProvider.OPENROUTER, openai_sdk.OpenRouterClient),
+        (AssistantProvider.CUSTOM, openai_sdk.CompatibleClient),
+    ],
+)
+def test_each_provider_has_its_own_client(provider: AssistantProvider, kind: type) -> None:
+    assert type(get_client(Connection(provider, KEY, "http://local"))) is kind
+
+
+def test_a_custom_server_without_an_address_is_explained() -> None:
+    with pytest.raises(TallyError, match="address first"):
+        get_client(Connection(AssistantProvider.CUSTOM, None))
+
+
+@pytest.mark.parametrize(
+    ("stop", "words"), [("refusal", "can't help"), ("max_tokens", "too long"), (None, "cut off")]
+)
+def test_unfinished_answers_say_why(
+    client: TestClient, ready: FakeModel, stop: str | None, words: str
+) -> None:
+    if stop:
+        ready.says("Hm", stop_reason=stop)
+    else:
+        ready.turns.append(["Hm"])
+    assert words in ask(client)[-1]["message"]
+
+
+def test_a_database_error_during_an_answer_is_private(
+    client: TestClient, ready: FakeModel, monkeypatch: pytest.MonkeyPatch, logs: StringIO
+) -> None:
+    def broken(context: Context, _: Any) -> None:
+        context.db.execute(text("SELECT 'Private Clinic'::integer"))
+
+    tool = replace(TOOLS["list_categories"], run=broken)
+    monkeypatch.setitem(TOOLS, "list_categories", tool)
+    ready.calls("list_categories")
+    assert "database problem" in ask(client)[-1]["message"]
+    written = logs.getvalue().replace("SELECT 'Private Clinic'::integer", "")
+    assert "The assistant hit a database error" in written
+    assert "InvalidTextRepresentation (22P02)" in written
+    assert "Private Clinic" not in written
+
+
+def test_a_key_saved_under_another_secret_has_to_be_entered_again(
+    client: TestClient, ready: FakeModel, db: Session
+) -> None:
+    account = db.scalars(select(AssistantAccount)).one()
+    account.encrypted_api_key = encrypt(KEY, SecretStr(Fernet.generate_key().decode()))
+    db.commit()
+    assert client.get("/api/assistant/settings").json()["ready"] is False
+
+
+def test_a_provider_that_fails_to_list_models_is_explained(
+    client: TestClient, ready: FakeModel, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail() -> list[str]:
+        raise AssistantError("Anthropic is busy right now.")
+
+    monkeypatch.setattr(ready, "list_models", fail)
+    response = client.get("/api/assistant/accounts/anthropic/models")
+    assert (response.status_code, response.json()["detail"]) == (
+        400,
+        "Anthropic is busy right now.",
+    )
+
+
+def test_a_chat_has_to_end_with_the_user(client: TestClient, ready: FakeModel) -> None:
+    messages = [{"role": "user", "text": "Hi"}, {"role": "assistant", "text": "Hello"}]
+    response = client.post("/api/assistant/chat", json={"messages": messages})
+    assert response.status_code == 400
+    assert ready.requests == []
+
+
+def test_suggestions_that_change_nothing_are_explained(db: Session) -> None:
+    dining = seed_categories(db)["Dining"]
+    row = make_transaction(db, make_account(db), "-50", user_category_id=dining.id)
+    db.add(Budget(category_id=dining.id, month=TODAY.replace(day=1), amount=100))
+    split = make_transaction(db, make_account(db), "-2")
+    split.splits = [TransactionSplit(amount=-1), TransactionSplit(amount=-1)]
+    db.flush()
+    attempts = [
+        ("suggest_budget", {"category_id": dining.id, "amount": "100"}, "already the budget"),
+        (
+            "suggest_budget",
+            {"category_id": dining.id, "amount": "5", "month": "2026-11"},
+            "this month",
+        ),
+        (
+            "suggest_category",
+            {"transaction_id": row.id, "category_id": dining.id},
+            "already has that",
+        ),
+        ("suggest_category", {"transaction_id": split.id, "category_id": dining.id}, "is split"),
+        ("suggest_category", {"transaction_id": 999, "category_id": dining.id}, "No transaction"),
+        (
+            "read_totals",
+            {"date_from": "2026-12-02", "date_to": "2026-12-01", "group_by": "month"},
+            "must not be before",
+        ),
+    ]
+    for name, values, words in attempts:
+        with pytest.raises(TallyError, match=words):
+            run(db, name, **values)

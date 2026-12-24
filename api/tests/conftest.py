@@ -1,5 +1,7 @@
+import logging
 import os
 from collections.abc import Iterator
+from io import StringIO
 from pathlib import Path
 
 os.environ["APP_MODE"] = "demo"
@@ -16,6 +18,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from tally.db import get_engine, get_session_factory
+from tally.log import SafeFormatter
 from tally.main import create_app
 from tally.models import Base
 from tally.services.auth import save_user
@@ -54,3 +57,20 @@ def client(anonymous: TestClient, db: Session) -> TestClient:
     response = anonymous.post("/api/auth/login", json={"email": EMAIL, "password": PASSWORD})
     anonymous.headers["X-CSRF-Token"] = response.json()["csrf_token"]
     return anonymous
+
+
+@pytest.fixture
+def logs() -> Iterator[StringIO]:
+    """Everything any library logs at any level, as Tally would write it. List it after `client`."""
+    written = StringIO()
+    handler = logging.StreamHandler(written)
+    handler.setFormatter(SafeFormatter())
+    root, own = logging.getLogger(), logging.getLogger("tally")
+    levels = root.level, own.level
+    root.addHandler(handler)
+    root.setLevel(logging.DEBUG)
+    own.setLevel(logging.DEBUG)
+    yield written
+    root.removeHandler(handler)
+    root.setLevel(levels[0])
+    own.setLevel(levels[1])

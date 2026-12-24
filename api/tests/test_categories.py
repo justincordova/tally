@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from tally.models import Budget, Category, CategoryRule, PlaidCategoryMap, TransactionSplit
 from tally.models.enums import RuleField, RuleMatch
+from tally.services import locks
 from tally.services.categorize import recategorize_all
 from tally.services.default_categories import seed_categories
 from tally.services.locks import sync_lock
@@ -153,12 +154,30 @@ def test_replacement_takes_over_everything_but_the_budget(
     assert [(row.category_id, row.amount) for row in budgets] == [(dining.id, Decimal("300.00"))]
 
 
-def test_delete_waits_for_a_running_sync(
-    client: TestClient, categories: dict[str, Category]
+def test_delete_does_not_wait_forever_for_a_sync(
+    client: TestClient, categories: dict[str, Category], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr(locks, "EDIT_WAIT_MS", 50)
     with sync_lock():
         response = client.delete(
             f"{URL}/{categories['Coffee'].id}",
             params={"replacement_id": categories["Dining"].id},
         )
     assert response.status_code == 409
+
+
+def test_category_with_only_empty_budgets_can_change_kind(
+    client: TestClient, db: Session, categories: dict[str, Category]
+) -> None:
+    dining = categories["Dining"]
+    url = f"{URL}/{dining.id}"
+    add_budget(db, dining, "400")
+    refused = client.patch(url, json={"kind": "transfer"})
+    assert "Make a new category" in refused.json()["detail"]
+    client.put(f"/api/budgets/{dining.id}", json={"month": "2026-12", "amount": None})
+    assert client.patch(url, json={"kind": "transfer"}).json()["kind"] == "transfer"
+
+
+def test_unknown_category_is_not_found(client: TestClient) -> None:
+    assert client.patch(f"{URL}/9", json={"name": "x"}).status_code == 404
+    assert client.delete(f"{URL}/9").status_code == 404

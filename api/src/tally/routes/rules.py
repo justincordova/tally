@@ -54,7 +54,7 @@ def list_rules(db: DbSession) -> list[RuleOut]:
 
 @router.post("", status_code=201)
 def create_rule(body: RuleCreate, db: DbSession, settings: AppSettings) -> RuleOut:
-    with sync_lock():
+    with sync_lock(wait=True):
         rule = category_admin.create_rule(
             db, body.field, body.match, body.value, body.category_id, first=body.first
         )
@@ -72,7 +72,7 @@ def preview_rule(body: RulePattern, db: DbSession) -> RulePreview:
 @router.put("/order")
 def reorder_rules(body: RuleOrder, db: DbSession, settings: AppSettings) -> list[RuleOut]:
     """Set the order of all rules. The first match wins."""
-    with sync_lock():
+    with sync_lock(wait=True):
         rules = category_admin.reorder_rules(db, body.ids)
         refresh_recurring(db, today(settings))
         db.commit()
@@ -81,7 +81,7 @@ def reorder_rules(body: RuleOrder, db: DbSession, settings: AppSettings) -> list
 
 @router.patch("/{rule_id}")
 def update_rule(rule_id: int, body: RuleEdit, db: DbSession, settings: AppSettings) -> RuleOut:
-    with sync_lock():
+    with sync_lock(wait=True):
         rule = category_admin.update_rule(db, rule_id, body)
         refresh_recurring(db, today(settings))
         db.commit()
@@ -90,7 +90,7 @@ def update_rule(rule_id: int, body: RuleEdit, db: DbSession, settings: AppSettin
 
 @router.delete("/{rule_id}", status_code=204)
 def delete_rule(rule_id: int, db: DbSession, settings: AppSettings) -> None:
-    with sync_lock():
+    with sync_lock(wait=True):
         category_admin.delete_rule(db, rule_id)
         refresh_recurring(db, today(settings))
         db.commit()

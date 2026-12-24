@@ -1,20 +1,23 @@
 from datetime import date
 from decimal import Decimal
+from itertools import product
 from typing import Any
 
 import pytest
 from factories import make_account, make_transaction
 from fastapi.testclient import TestClient
 from pydantic import BaseModel, ValidationError
-from sqlalchemy import event, func
+from sqlalchemy import event, func, select
 from sqlalchemy.orm import Session
 
 from tally.clock import utc_now
 from tally.db import get_engine
-from tally.models import RecurringSeries, Transaction, TransactionSplit
+from tally.models import Account, RecurringSeries, Transaction, TransactionSplit
 from tally.models.enums import AccountType, Cadence, SeriesStatus
 from tally.schemas import Money
 from tally.services.default_categories import seed_categories
+from tally.services.reporting import displayed_category_id
+from tally.services.transactions import CategorySource, displayed_category
 
 URL = "/api/transactions"
 
@@ -350,3 +353,97 @@ def test_summary_counts_every_match_but_adds_only_what_counts(
     assert summary() == {"count": 6, "spending": "70.00", "income": "2000.00"}
     assert summary(category_id=dining.id) == {"count": 4, "spending": "40.00", "income": "0.00"}
     assert summary(uncategorized=True) == {"count": 0, "spending": "0.00", "income": "0.00"}
+
+
+def test_search_finds_amounts_in_either_direction(client: TestClient, db: Session) -> None:
+    account = make_account(db)
+    make_transaction(db, account, "-42.50")
+    make_transaction(db, account, "42.50")
+    make_transaction(db, account, "-1200")
+    make_transaction(db, account, "-1", description="Order 42.50")
+    make_transaction(db, account, "-42")
+    db.commit()
+    assert ids(client, search="42.50") == [4, 2, 1]
+    assert ids(client, search="$42.5") == ids(client, search="-42.5") == [2, 1]
+    assert ids(client, search="1,200") == [3]
+    assert ids(client, search="42") == [5, 4]
+    assert ids(client, search="42.505") == []
+    assert client.get(f"{URL}/summary", params={"search": "1,200"}).json()["count"] == 1
+
+
+def test_bulk_review_can_be_undone_in_one_request(client: TestClient, db: Session) -> None:
+    account = make_account(db)
+    for _ in range(3):
+        make_transaction(db, account, "-1", reviewed_at=utc_now())
+    make_transaction(db, account, "-1")
+    db.commit()
+    result = client.post(f"{URL}/review", json={"ids": [1, 2, 4], "reviewed": False}).json()
+    assert result == {"reviewed": 2, "remaining": 3}
+    assert ids(client, reviewed=True) == [3]
+
+
+def test_everything_before_a_date_can_be_reviewed(client: TestClient, db: Session) -> None:
+    account = make_account(db)
+    for day in (29, 30):
+        make_transaction(db, account, "-1", date(2026, 11, day))
+    make_transaction(db, account, "-1", date(2026, 12, 1))
+    make_transaction(db, make_account(db, hidden=True), "-1", date(2026, 11, 1))
+    db.commit()
+    result = client.post(f"{URL}/review", json={"before": "2026-12-01"}).json()
+    assert result == {"reviewed": 2, "remaining": 1}
+    assert ids(client, reviewed=False) == [3]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {},
+        {"reviewed": True},
+        {"ids": []},
+        {"ids": [1], "before": "2026-12-01"},
+        {"before": "2026-12-01", "reviewed": False},
+    ],
+)
+def test_unclear_reviews_are_rejected(client: TestClient, body: dict[str, Any]) -> None:
+    response = client.post(f"{URL}/review", json=body)
+    assert response.status_code == 422
+    assert not response.json()["detail"][0]["msg"].startswith("Value error")
+
+
+@pytest.mark.parametrize("account_type", AccountType)
+def test_python_and_sql_agree_on_the_displayed_category(
+    db: Session, account_type: AccountType
+) -> None:
+    categories = seed_categories(db)
+    account = make_account(db, type=account_type)
+    names = {"user_category_id": "Gas", "rule_category_id": "Dining", "plaid_category_id": "Rent"}
+    for chosen in product([True, False], repeat=3):
+        values = {
+            column: categories[name].id
+            for (column, name), use in zip(names.items(), chosen, strict=True)
+            if use
+        }
+        make_transaction(db, account, "-1", **values)
+    rows = db.execute(select(Transaction, displayed_category_id()).join(Account)).all()
+    assert len(rows) == 8
+    for transaction, from_sql in rows:
+        from_python, source = displayed_category(transaction)
+        assert from_python == from_sql
+        assert (source == CategorySource.NONE) == (from_sql is None)
+
+
+def test_one_transaction_can_be_read(client: TestClient, db: Session) -> None:
+    make_transaction(db, make_account(db), "-5")
+    db.commit()
+    assert client.get(f"{URL}/1").json() == client.get(URL).json()["items"][0]
+    assert client.get(f"{URL}/2").status_code == 404
+
+
+def test_splits_need_known_categories_and_a_visible_transaction(
+    client: TestClient, db: Session
+) -> None:
+    make_transaction(db, make_account(db), "-5")
+    db.commit()
+    parts = [{"amount": "-2", "category_id": 999}, {"amount": "-3"}]
+    assert client.put(f"{URL}/1/splits", json={"splits": parts}).status_code == 404
+    assert client.put(f"{URL}/2/splits", json={"splits": []}).status_code == 404

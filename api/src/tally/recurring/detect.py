@@ -33,8 +33,13 @@ class CadenceRule:
 RULES = (
     CadenceRule(Cadence.WEEKLY, days=7, tolerance=2, min_charges=4, grace_days=5),
     CadenceRule(Cadence.MONTHLY, days=30.44, tolerance=5, min_charges=3, grace_days=10),
+    CadenceRule(Cadence.QUARTERLY, days=91.31, tolerance=7, min_charges=3, grace_days=15),
+    CadenceRule(Cadence.HALF_YEARLY, days=182.62, tolerance=8, min_charges=3, grace_days=20),
     CadenceRule(Cadence.YEARLY, days=365.25, tolerance=10, min_charges=2, grace_days=30),
 )
+MONTHLY_RULE = next(rule for rule in RULES if rule.cadence is Cadence.MONTHLY)
+# These need so few charges that a single short gap between them means something else.
+LONG_CADENCES = frozenset({Cadence.QUARTERLY, Cadence.HALF_YEARLY, Cadence.YEARLY})
 
 # Two amounts are the same price if they differ by no more than the larger of these.
 PRICE_TOLERANCE_RATE = Decimal("0.02")
@@ -45,7 +50,7 @@ MIN_CHARGES_BEFORE_CHANGE = 2
 MAX_SHORT_GAPS = 1
 
 # Utility bills vary, so they need more charges and tighter timing to count.
-VARIABLE_CADENCE = Cadence.MONTHLY
+VARIABLE_CADENCES = frozenset({Cadence.MONTHLY, Cadence.QUARTERLY})
 VARIABLE_MIN_CHARGES = 5
 VARIABLE_TIMING_TOLERANCE = 3
 VARIABLE_AMOUNT_RATE = Decimal("0.6")
@@ -53,6 +58,8 @@ VARIABLE_RECENT_CHARGES = 3
 
 # A subscription hidden among other purchases from the same merchant needs extra evidence.
 SAME_PRICE_MIN_CHARGES = 4
+# Its price can change by this much and still be the same subscription.
+MAX_PRICE_CHANGE = Decimal("0.25")
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,7 +72,7 @@ class Match:
 
 
 def detect_recurring(charges: Sequence[Charge], today: date) -> list[DetectedSeries]:
-    """Find weekly, monthly, and yearly charges. Pure: no database and no clock."""
+    """Find charges that repeat on any cadence in RULES. Pure: no database and no clock."""
     money_out = [charge for charge in charges if charge.amount < 0]
     found = [
         build_series(key, match, today)
@@ -85,12 +92,22 @@ def find_matches(charges: list[Charge]) -> list[Match]:
     by_price: dict[Decimal, list[Charge]] = defaultdict(list)
     for charge in charges:
         by_price[charge.amount].append(charge)
+    rules: tuple[CadenceRule, ...] = RULES
+    if arrives_monthly(charges):
+        # A monthly bill that varies can repeat an amount every third month.
+        rules = tuple(
+            rule for rule in RULES if rule.cadence not in (Cadence.QUARTERLY, Cadence.HALF_YEARLY)
+        )
+    found = [
+        match
+        for rule in rules
+        for same_price in by_price.values()
+        if (match := match_cadence(same_price, rule, SAME_PRICE_MIN_CHARGES))
+    ]
     matches = []
-    for rule in RULES:
+    for rule in rules:
         candidates = [
-            match
-            for same_price in by_price.values()
-            if (match := match_cadence(same_price, rule, SAME_PRICE_MIN_CHARGES))
+            follow_price_changes(match, charges, found) for match in found if match.rule is rule
         ]
         if candidates:
             # Merchant and cadence identify a series, so keep only the most current one.
@@ -99,6 +116,50 @@ def find_matches(charges: list[Charge]) -> list[Match]:
         return matches
     # An old pattern must not hide one that is still running.
     return [m for m in matches if last_charge_date(m) > last_charge_date(best)] or [best]
+
+
+def arrives_monthly(charges: list[Charge]) -> bool:
+    runs = split_into_runs(drop_repeats(charges), MONTHLY_RULE)
+    return any(len(run) >= MONTHLY_RULE.min_charges for run in runs)
+
+
+def follow_price_changes(match: Match, charges: list[Charge], found: list[Match]) -> Match:
+    """Add later charges that arrive when the next one is due, at a similar price.
+
+    Charges of another subscription that was already running are left alone. A price seen once and
+    then replaced was some other purchase, so the series stops before it.
+    """
+    last = last_charge_date(match)
+    taken = {
+        charge.id for other in found if other.charges[0].date <= last for charge in other.charges
+    }
+    later = [charge for charge in charges if charge.date > last and charge.id not in taken]
+    run = list(match.charges)
+    while following := next_similar_charge(run, later, match.rule):
+        run.append(following)
+    for level in price_levels(run)[:-1]:
+        if len(level) < MIN_CHARGES_BEFORE_CHANGE:
+            run = run[: run.index(level[0])]
+            break
+    return match_steady_price(run, match.rule) or match
+
+
+def next_similar_charge(run: list[Charge], later: list[Charge], rule: CadenceRule) -> Charge | None:
+    """The charge closest to the next due date, preferring one that keeps the current price."""
+    due = next_charge_date([charge.date for charge in run], rule.cadence)
+    price = run[-1].amount
+    similar = [
+        charge
+        for charge in later
+        if charge.date > run[-1].date
+        and abs((charge.date - due).days) <= rule.tolerance
+        and abs(charge.amount - price) <= abs(price) * MAX_PRICE_CHANGE
+    ]
+    return min(
+        similar,
+        key=lambda charge: (not same_price(charge.amount, price), abs((charge.date - due).days)),
+        default=None,
+    )
 
 
 def last_charge_date(match: Match) -> date:
@@ -127,14 +188,14 @@ def drop_repeats(charges: list[Charge]) -> list[Charge]:
 def split_into_runs(charges: list[Charge], rule: CadenceRule) -> list[list[Charge]]:
     """Split sorted charges wherever the cadence pauses. Each run may miss one charge.
 
-    Repeated short gaps rule the cadence out. That is what rejects frequent shopping. Yearly
-    charges need only two dates, so for them a single short gap is enough.
+    Repeated short gaps rule the cadence out. That is what rejects frequent shopping. For
+    quarterly charges and longer, a single short gap is enough.
     """
     runs = [[charges[0]]]
     missed_one = False
     short_gaps = 0
     was_early = False
-    allowed = 0 if rule.cadence is Cadence.YEARLY else MAX_SHORT_GAPS
+    allowed = 0 if rule.cadence in LONG_CADENCES else MAX_SHORT_GAPS
     for index, (previous, charge) in enumerate(pairwise(charges), start=1):
         gap = (charge.date - previous.date).days
         if gap < rule.days - rule.tolerance:
@@ -200,7 +261,7 @@ def match_steady_price(charges: list[Charge], rule: CadenceRule) -> Match | None
 
 
 def match_variable_bill(charges: list[Charge], rule: CadenceRule) -> Match | None:
-    if rule.cadence is not VARIABLE_CADENCE or len(charges) < VARIABLE_MIN_CHARGES:
+    if rule.cadence not in VARIABLE_CADENCES or len(charges) < VARIABLE_MIN_CHARGES:
         return None
     if max(timing_errors(charges, rule)) > VARIABLE_TIMING_TOLERANCE:
         return None

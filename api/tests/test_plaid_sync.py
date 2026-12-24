@@ -1,7 +1,7 @@
-import logging
 from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from io import StringIO
 
 import pytest
 from fake_plaid import (
@@ -318,7 +318,7 @@ def test_crash_while_saving_leaves_the_bank_unchanged(
     db: Session,
     plaid: FakePlaid,
     monkeypatch: pytest.MonkeyPatch,
-    caplog: pytest.LogCaptureFixture,
+    logs: StringIO,
 ) -> None:
     item = make_item(db, cursor="c0")
     plaid.add_page("c0", "c1", added=[bank_transaction("t1")])
@@ -333,7 +333,7 @@ def test_crash_while_saving_leaves_the_bank_unchanged(
         [run] = run_sync(db, plaid)
     assert run.status == RunStatus.FAILED
     assert run.error is not None
-    assert detail not in run.error + caplog.text
+    assert detail not in run.error + logs.getvalue()
     assert (item.cursor, item.last_synced_at) == ("c0", None)
     for table in (Transaction, Account, BalanceSnapshot):
         assert db.scalar(select(func.count()).select_from(table)) == 0
@@ -378,15 +378,12 @@ def test_history_stays_complete_once_reported(db: Session, plaid: FakePlaid) -> 
     assert (item.cursor, item.history_complete) == ("c2", True)
 
 
-def test_tokens_never_reach_logs_or_runs(
-    db: Session, plaid: FakePlaid, caplog: pytest.LogCaptureFixture
-) -> None:
-    caplog.set_level(logging.DEBUG)
+def test_tokens_never_reach_logs_or_runs(db: Session, plaid: FakePlaid, logs: StringIO) -> None:
     make_item(db)
     plaid.errors[TOKEN, None] = [RuntimeError(f"bad token {TOKEN}")]
     [run] = run_sync(db, plaid)
     assert run.error is not None
-    assert TOKEN not in caplog.text + run.error
+    assert TOKEN not in logs.getvalue() + run.error
     stored = db.scalars(select(PlaidItem.encrypted_access_token)).one()
     assert TOKEN not in stored
 

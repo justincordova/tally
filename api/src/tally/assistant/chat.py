@@ -140,13 +140,13 @@ def answer(
     try:
         yield from write_answer(client, model, access, history, sessions, today)
     except AssistantError as error:
+        logger.warning("The assistant could not answer: %s", error)
         yield ErrorEvent(message=str(error))
-    except SQLAlchemyError as error:
-        # The message can quote saved values, so log only the type.
-        logger.error("The assistant hit a database error: %s", type(error).__name__)
+    except SQLAlchemyError:
+        logger.exception("The assistant hit a database error")
         yield ErrorEvent(message="Tally had a database problem. Try again.")
-    except Exception as error:
-        logger.error("The assistant failed: %s", type(error).__name__)
+    except Exception:
+        logger.exception("The assistant failed")
         yield ErrorEvent(message="Something went wrong with that answer. Try again.")
 
 

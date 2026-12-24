@@ -15,6 +15,7 @@ from tally.models import Account, Transaction, TransactionSplit
 from tally.models.enums import AccountType, CategoryKind
 from tally.schemas import Money, Note, PatchModel
 from tally.services.category_admin import get_category
+from tally.services.csv_file import DecimalSeparator, parse_amount
 from tally.services.reporting import displayed_category_id, reporting_lines, visible
 from tally.services.splits import set_splits
 
@@ -29,7 +30,7 @@ class CategorySource(StrEnum):
 class TransactionQuery(BaseModel):
     """Filters for the transaction list. Amounts are signed, so spending is below zero."""
 
-    search: Note = ""
+    search: Note = Field(default="", description="Text, or an amount in either direction.")
     account_id: int | None = None
     category_id: int | None = None
     recurring_series_id: int | None = None
@@ -96,9 +97,14 @@ def filter_conditions(query: TransactionQuery) -> list[ColumnElement[bool]]:
     conditions: list[ColumnElement[bool]] = []
     if query.search:
         columns = (Transaction.merchant, Transaction.description, Transaction.notes)
-        conditions.append(
-            or_(*(column.icontains(query.search, autoescape=True) for column in columns))
-        )
+        found = [column.icontains(query.search, autoescape=True) for column in columns]
+        try:
+            amount = parse_amount(query.search, DecimalSeparator.POINT)
+        except ValueError:
+            pass  # Most searches are words.
+        else:
+            found.append(func.abs(Transaction.amount) == abs(amount))
+        conditions.append(or_(*found))
     if query.account_id is not None:
         conditions.append(Transaction.account_id == query.account_id)
     if query.category_id is not None:
@@ -227,21 +233,30 @@ def replace_splits(
     return transaction
 
 
-def mark_reviewed(db: Session, transaction_ids: Sequence[int]) -> int:
-    """Review the given transactions and return how many were waiting."""
+def set_reviewed(db: Session, chosen: ColumnElement[bool], reviewed: bool) -> int:
+    """Review the chosen transactions, or return them to the inbox. Return how many changed."""
     shown = visible().with_only_columns(Transaction.id, maintain_column_froms=True)
     changed = db.scalars(
         update(Transaction)
         .where(
-            Transaction.id.in_(transaction_ids),
+            chosen,
             Transaction.id.in_(shown),
-            Transaction.reviewed_at.is_(None),
+            Transaction.reviewed_at.is_not(None) != reviewed,
         )
-        .values(reviewed_at=utc_now())
+        .values(reviewed_at=utc_now() if reviewed else None)
         .returning(Transaction.id)
         .execution_options(synchronize_session=False)
     )
     return len(changed.all())
+
+
+def review_by_id(db: Session, transaction_ids: Sequence[int], reviewed: bool) -> int:
+    return set_reviewed(db, Transaction.id.in_(transaction_ids), reviewed)
+
+
+def review_before(db: Session, day: date) -> int:
+    """Review everything dated before this day."""
+    return set_reviewed(db, Transaction.effective_date < day, True)
 
 
 def count_unreviewed(db: Session) -> int:

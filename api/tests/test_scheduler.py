@@ -1,17 +1,22 @@
 import threading
 from datetime import UTC, datetime, timedelta
+from io import StringIO
 
 import pytest
 from fake_plaid import FakePlaid, make_item, make_settings
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from tally.config import AppMode
+from tally.config import AppMode, get_settings
 from tally.models import SyncRun
 from tally.models.enums import ItemStatus, RunKind, RunStatus
 from tally.plaid import sync
+from tally.plaid.client import get_client
+from tally.recurring.service import refresh_missed
 from tally.services import runs
-from tally.services.scheduler import plaid_jobs, run_jobs, start_scheduler
+from tally.services import scheduler as scheduler_module
+from tally.services.locks import sync_lock
+from tally.services.scheduler import plaid_jobs, recurring_job, run_jobs, start_scheduler
 
 NOW = datetime(2026, 12, 23, 12, tzinfo=UTC)
 
@@ -103,17 +108,19 @@ def test_plaid_jobs_exist_only_when_plaid_is_configured() -> None:
 
 
 def test_failing_job_does_not_stop_the_next_or_log_details(
-    caplog: pytest.LogCaptureFixture,
+    logs: StringIO,
 ) -> None:
     calls = []
+    detail = "private detail"
 
     def fail() -> None:
-        raise RuntimeError("private detail")
+        raise RuntimeError(detail)
 
     run_jobs([fail, lambda: calls.append("ran")])
     assert calls == ["ran"]
-    assert "RuntimeError" in caplog.text
-    assert "private detail" not in caplog.text
+    assert "RuntimeError" in logs.getvalue()
+    assert "Traceback" in logs.getvalue()
+    assert detail not in logs.getvalue()
 
 
 def test_scheduler_checks_at_startup() -> None:
@@ -136,3 +143,39 @@ def test_new_run_closes_an_abandoned_one_of_the_same_kind(db: Session) -> None:
     db.expire_all()
     assert abandoned.status == RunStatus.FAILED
     assert other.status == current.status == RunStatus.RUNNING
+
+
+def test_job_that_finds_the_lock_taken_is_only_skipped(db: Session, logs: StringIO) -> None:
+    with sync_lock():
+        run_jobs([recurring_job(get_settings())])
+    assert "INFO tally.services.scheduler" in logs.getvalue()
+    assert "skipped" in logs.getvalue()
+    assert "ERROR" not in logs.getvalue()
+
+
+def test_recurring_job_runs_once_a_day_and_retries_a_failure(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = []
+
+    def refresh(*_: object) -> None:
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError
+
+    monkeypatch.setattr(scheduler_module, "refresh_recurring", refresh)
+    refresh_missed.clear()
+    job = recurring_job(get_settings())
+    for _ in range(3):
+        run_jobs([job])
+    assert len(calls) == 2
+
+
+def test_missing_client_is_logged_with_a_traceback(
+    db: Session, monkeypatch: pytest.MonkeyPatch, logs: StringIO
+) -> None:
+    make_item(db)
+    monkeypatch.setattr(sync, "get_client", get_client)
+    run_jobs(plaid_jobs(make_settings()))
+    assert "Scheduled sync_due_items failed" in logs.getvalue()
+    assert "ConflictError: Banks cannot be linked in demo mode." in logs.getvalue()

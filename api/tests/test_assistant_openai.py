@@ -251,3 +251,23 @@ def test_wrong_addresses_are_explained() -> None:
     ):
         with pytest.raises(AssistantError, match=words):
             answer_with(reply).check_key()
+
+
+def test_openai_failures_and_dropped_answers() -> None:
+    failed = {"type": "response.failed", "sequence_number": 1, "response": {}}
+    client = OpenAIClient("key", Server(failed).http)
+    with pytest.raises(AssistantError, match="OpenAI had a problem"):
+        talk(client)
+    assert talk(OpenAIClient("key", Server().http)) == []
+
+
+def test_a_busy_server_is_named(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    with pytest.raises(AssistantError, match="busy"):
+        talk(compatible(Server(status=503, body={"error": {"message": "later"}})))
+
+
+def test_checking_an_openai_key_lists_its_models() -> None:
+    OpenAIClient("key", Server(body=models("gpt-5")).http).check_key()
+    with pytest.raises(AssistantError, match="API key"):
+        OpenAIClient("key", Server(status=401, body={"error": {"message": "no"}}).http).check_key()

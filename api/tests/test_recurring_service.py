@@ -178,3 +178,16 @@ def test_edit_during_a_sync_is_caught_up_by_the_scheduler(client: TestClient, db
     job()
     [after] = client.get("/api/recurring").json()
     assert after["status"] == "ended"
+
+
+def test_long_cadences_are_saved_and_spread_over_months(client: TestClient, db: Session) -> None:
+    account = make_account(db)
+    for month in (1, 6, 12):
+        day = date(2025, 12, 5) if month == 1 else date(2026, month, 5)
+        make_transaction(db, account, "-600", day, merchant="Insurer")
+    for month in (3, 6, 9, 12):
+        make_transaction(db, account, "-30", date(2026, month, 5), merchant="Ledgerly")
+    refresh_recurring(db, TODAY)
+    db.commit()
+    found = {row["cadence"]: row["monthly_amount"] for row in client.get("/api/recurring").json()}
+    assert found == {"quarterly": "-10.00", "half_yearly": "-100.00"}

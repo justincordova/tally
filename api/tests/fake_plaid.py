@@ -75,6 +75,7 @@ class FakePlaid:
         self.remove_error: PlaidError | None = None
         self.cursors_requested: list[str | None] = []
         self.link_tokens_for: list[str | None] = []
+        self.account_selection: list[bool] = []
         self.exchanged: list[str] = []
         self.removed: list[str] = []
 
@@ -94,7 +95,10 @@ class FakePlaid:
             accounts, added, modified, removed, next_cursor, has_more, history_complete
         )
 
-    def create_link_token(self, access_token: str | None = None) -> str:
+    def create_link_token(
+        self, access_token: str | None = None, select_accounts: bool = False
+    ) -> str:
+        self.account_selection.append(select_accounts)
         self.link_tokens_for.append(access_token)
         return "link-token"
 

@@ -10,7 +10,7 @@ from apscheduler.schedulers.background import (  # type: ignore[import-untyped]
 from tally.clock import today, utc_now
 from tally.config import Settings
 from tally.db import get_session_factory
-from tally.errors import TallyError
+from tally.errors import BusyError
 from tally.plaid.sync import sync_due_items
 from tally.recurring.service import refresh_missed, refresh_recurring
 from tally.services.locks import sync_lock
@@ -50,16 +50,20 @@ def recurring_job(settings: Settings) -> Job:
     return refresh
 
 
+def job_name(job: Job) -> str:
+    function = job.func if isinstance(job, partial) else job
+    return str(getattr(function, "__qualname__", "job"))
+
+
 def run_jobs(jobs: Sequence[Job]) -> None:
     """Run each job in turn. One failure does not stop the rest."""
     for job in jobs:
         try:
             job()
-        except TallyError as error:
-            logger.warning("Scheduled job skipped: %s", error)
-        except Exception as error:
-            # Database errors can quote financial data, so only the type is logged.
-            logger.error("Scheduled job failed: %s", type(error).__name__)
+        except BusyError:
+            logger.info("Scheduled %s skipped, because another job is running", job_name(job))
+        except Exception:
+            logger.exception("Scheduled %s failed", job_name(job))
 
 
 def start_scheduler(jobs: Sequence[Job]) -> BackgroundScheduler:

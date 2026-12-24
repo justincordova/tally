@@ -10,6 +10,8 @@ from tally.clock import add_months
 from tally.models.enums import Cadence
 
 RECENT_CHARGES = 6
+# Cadences that aim for one day of the month, and the months between their charges.
+MONTHS_BETWEEN = {Cadence.MONTHLY: 1, Cadence.QUARTERLY: 3, Cadence.HALF_YEARLY: 6}
 
 
 def on_day(month: date, day: int) -> date:
@@ -21,10 +23,10 @@ def advance(due: date, cadence: Cadence) -> date:
     match cadence:
         case Cadence.WEEKLY:
             return due + timedelta(days=7)
-        case Cadence.MONTHLY:
-            return on_day(add_months(due, 1), due.day)
         case Cadence.YEARLY:
             return on_day(add_months(due, 12), due.day)
+        case _:
+            return on_day(add_months(due, MONTHS_BETWEEN[cadence]), due.day)
 
 
 def billing_day(dates: Sequence[date]) -> int:
@@ -36,16 +38,17 @@ def billing_day(dates: Sequence[date]) -> int:
 def next_charge_date(dates: Sequence[date], cadence: Cadence) -> date:
     """Predict the charge after the last of these sorted dates.
 
-    Monthly charges aim for the usual billing day, so one weekend delay or a short month does not
-    move every later prediction.
+    Monthly, quarterly, and half-yearly charges aim for the usual billing day, so one weekend delay
+    or a short month does not move every later prediction.
     """
     last = dates[-1]
-    if cadence is not Cadence.MONTHLY:
+    months = MONTHS_BETWEEN.get(cadence)
+    if months is None:
         return advance(last, cadence)
     day = billing_day(dates)
     nearby = [on_day(add_months(last, offset), day) for offset in (-1, 0, 1)]
     intended = min(nearby, key=lambda due: abs((due - last).days))
-    return on_day(add_months(intended, 1), day)
+    return on_day(add_months(intended, months), day)
 
 
 def monthly_cost(amount: Decimal, cadence: Cadence) -> Decimal:
@@ -53,6 +56,10 @@ def monthly_cost(amount: Decimal, cadence: Cadence) -> Decimal:
     match cadence:
         case Cadence.WEEKLY:
             amount = amount * 52 / 12
+        case Cadence.QUARTERLY:
+            amount = amount / 3
+        case Cadence.HALF_YEARLY:
+            amount = amount / 6
         case Cadence.YEARLY:
             amount = amount / 12
     return amount.quantize(Decimal("0.01"), ROUND_HALF_UP)

@@ -10,3 +10,7 @@ class NotFoundError(TallyError):
 
 class ConflictError(TallyError):
     status_code = 409
+
+
+class BusyError(ConflictError):
+    """Another job holds the sync lock, so this one did not start."""

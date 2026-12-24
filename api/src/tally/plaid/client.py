@@ -78,8 +78,13 @@ class SyncPage:
 class PlaidClient(Protocol):
     """Every method raises PlaidError when the call fails."""
 
-    def create_link_token(self, access_token: str | None = None) -> str:
-        """Start Link for a new bank, or in update mode when given an access token."""
+    def create_link_token(
+        self, access_token: str | None = None, select_accounts: bool = False
+    ) -> str:
+        """Start Link for a new bank, or in update mode when given an access token.
+
+        In update mode, `select_accounts` lets the user add or remove shared accounts.
+        """
         ...
 
     def exchange_public_token(self, public_token: str) -> LinkedItem: ...

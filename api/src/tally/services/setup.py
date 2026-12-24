@@ -23,11 +23,13 @@ def prepare(db: Session, settings: Settings) -> None:
     """Load the demo in demo mode, or the default categories otherwise. The caller commits."""
     if not settings.is_demo:
         seed_categories(db)
+        logger.info("The default categories are in place")
         return
     if db.get(User, 1) is not None:
+        logger.info("The demo data is already loaded")
         return
     now = today(settings)
     generate_demo(db, now)
     refresh_recurring(db, now)
     save_user(db, DEMO_EMAIL, DEMO_PASSWORD).name = "Demo"
-    logger.info("Loaded the demo data.")
+    logger.info("Loaded the demo data")

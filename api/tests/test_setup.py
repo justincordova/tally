@@ -1,12 +1,17 @@
+import json
 from datetime import timedelta
+from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from tally.clock import DEMO_TODAY
 from tally.config import AppMode, Settings, get_settings
+from tally.demo import export
 from tally.demo.export import collect
+from tally.errors import TallyError
 from tally.models import Category, RecurringSeries, Transaction, User
 from tally.models.enums import SeriesStatus
 from tally.services.scheduler import recurring_job
@@ -77,3 +82,18 @@ def test_daily_refresh_finds_new_series(db: Session) -> None:
     latest = db.scalar(select(func.max(RecurringSeries.next_date)))
     assert latest is not None
     assert latest > DEMO_TODAY + timedelta(days=1)
+
+
+def test_export_writes_every_file(
+    db: Session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("sys.argv", ["export", str(tmp_path / "demo")])
+    export.main()
+    names = {path.stem for path in (tmp_path / "demo").iterdir()}
+    assert {"accounts", "sync-runs", "transactions", "budgets-2026-12"} <= names
+    runs = json.loads((tmp_path / "demo" / "sync-runs.json").read_text())
+    assert all(run["can_undo"] is False for run in runs)
+    sandbox = get_settings().model_copy(update={"app_mode": AppMode.SANDBOX})
+    monkeypatch.setattr(export, "get_settings", lambda: sandbox)
+    with pytest.raises(TallyError, match="APP_MODE=demo"):
+        export.main()

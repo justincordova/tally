@@ -1,3 +1,4 @@
+import logging
 from datetime import date
 from typing import Annotated, Self
 
@@ -20,6 +21,7 @@ from tally.security import (
 from tally.services import auth
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+logger = logging.getLogger(__name__)
 
 
 class LoginRequest(BaseModel):
@@ -92,14 +94,17 @@ def log_in(
 ) -> SessionInfo:
     with limiter.one_attempt:
         if not limiter.allowed():
+            logger.warning("Login refused after too many failures")
             raise HTTPException(429, "Too many failed logins. Wait five minutes and try again.")
         result = auth.log_in(db, body.email, body.password, settings.session_days)
         if result is None:
             limiter.record_failure()
+            logger.warning("Login failed")
             raise HTTPException(401, "That email and password don't match.")
         limiter.reset()
     token, session = result
     db.commit()
+    logger.info("Logged in")
     response.set_cookie(
         cookie_name(settings),
         token,
@@ -138,9 +143,11 @@ def edit_profile(
     if body.changes_login:
         with limiter.one_attempt:
             if not limiter.allowed():
+                logger.warning("Login change refused after too many wrong passwords")
                 raise HTTPException(429, "Too many wrong passwords. Wait five minutes.")
             if not verify_password(body.current_password or "", user.password_hash):
                 limiter.record_failure()
+                logger.warning("Login change refused because of a wrong password")
                 raise TallyError("Your current password isn't right.")
             limiter.reset()
     if body.name is not None:
@@ -151,6 +158,10 @@ def edit_profile(
         user.password_hash = hash_password(body.new_password)
         auth.end_other_sessions(db, session)
     db.commit()
+    if body.email is not None:
+        logger.info("Email changed")
+    if body.new_password is not None:
+        logger.info("Password changed and other devices logged out")
     return session_info(session, settings)
 
 

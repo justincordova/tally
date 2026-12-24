@@ -4,10 +4,17 @@ from decimal import Decimal
 
 import pytest
 
+from tally.clock import add_months
 from tally.models.enums import Cadence
 from tally.recurring.detect import detect_recurring
 from tally.recurring.merchants import group_by_merchant, normalize_merchant
-from tally.recurring.schedule import advance, due_dates, monthly_cost, next_charge_date
+from tally.recurring.schedule import (
+    advance,
+    due_dates,
+    monthly_cost,
+    next_charge_date,
+    on_day,
+)
 from tally.recurring.types import Charge, DetectedSeries, PriceChange
 
 TODAY = date(2026, 12, 23)
@@ -167,6 +174,8 @@ def test_next_charge_date(dates: list[date], cadence: Cadence, expected: date) -
 
 def test_advance_clamps_to_short_months() -> None:
     assert advance(date(2028, 1, 31), Cadence.MONTHLY) == date(2028, 2, 29)
+    assert advance(date(2027, 11, 30), Cadence.QUARTERLY) == date(2028, 2, 29)
+    assert advance(date(2026, 8, 31), Cadence.HALF_YEARLY) == date(2027, 2, 28)
 
 
 @pytest.mark.parametrize(
@@ -225,4 +234,91 @@ def test_old_weekly_pattern_does_not_hide_a_current_monthly_one() -> None:
 def test_monthly_cost_spreads_other_cadences() -> None:
     assert monthly_cost(Decimal(-10), Cadence.MONTHLY) == Decimal("-10.00")
     assert monthly_cost(Decimal(-12), Cadence.WEEKLY) == Decimal("-52.00")
+    assert monthly_cost(Decimal(-100), Cadence.QUARTERLY) == Decimal("-33.33")
+    assert monthly_cost(Decimal(-100), Cadence.HALF_YEARLY) == Decimal("-16.67")
     assert monthly_cost(Decimal(-100), Cadence.YEARLY) == Decimal("-8.33")
+
+
+RISE = [*["-14.99"] * 8, *["-16.99"] * 4]
+
+
+def add_purchases(*rows: tuple[date, str]) -> list[Charge]:
+    """Enough other purchases that the merchant as a whole has no pattern."""
+    usual = [(date(2026, month, 20), f"-{month * 31}.50") for month in range(1, 13)]
+    return charges("Riverway", *usual, *rows, first_id=50)
+
+
+@pytest.mark.parametrize("months", [9, 10, 12])
+def test_price_rise_among_other_purchases_keeps_the_series(months: int) -> None:
+    subscription = charges(
+        "Riverway",
+        *((date(2026, month, 12), RISE[month - 1]) for month in range(1, months + 1)),
+    )
+    today = date(2026, months, 15)
+    others = [charge for charge in add_purchases() if charge.date <= today]
+    series = only(detect_recurring([*subscription, *others], today))
+    assert series.active
+    assert series.expected_amount == Decimal("-16.99")
+    assert series.price_changes == (
+        PriceChange(date(2026, 9, 12), Decimal("-14.99"), Decimal("-16.99")),
+    )
+    assert len(series.charge_ids) == months
+
+
+def test_unrelated_purchases_do_not_continue_a_canceled_subscription() -> None:
+    subscription = charges(
+        "Riverway", *((date(2026, month, 12), "-14.99") for month in range(1, 7))
+    )
+    too_different = add_purchases((date(2026, 7, 12), "-19.50"))
+    too_late = add_purchases((date(2026, 7, 18), "-15.99"))
+    never_the_same = add_purchases((date(2026, 7, 12), "-13.20"), (date(2026, 8, 12), "-15.90"))
+    for others in (too_different, too_late, never_the_same):
+        series = only(detect_recurring([*subscription, *others], TODAY))
+        assert not series.active
+        assert (series.last_date, series.price_changes) == (date(2026, 6, 12), ())
+
+
+def test_canceled_subscription_does_not_take_over_a_running_one() -> None:
+    old = charges("Riverway", *((date(2026, month, 12), "-14.99") for month in range(1, 7)))
+    running = charges(
+        "Riverway",
+        *((date(2026, month, 13), "-16.99") for month in range(3, 13)),
+        first_id=20,
+    )
+    series = only(detect_recurring([*old, *running, *add_purchases()], TODAY))
+    assert series.charge_ids == tuple(range(20, 30))
+    assert series.price_changes == ()
+
+
+@pytest.mark.parametrize(
+    ("step", "cadence", "next_date"),
+    [
+        (3, Cadence.QUARTERLY, date(2027, 2, 28)),
+        (6, Cadence.HALF_YEARLY, date(2027, 5, 30)),
+    ],
+)
+def test_longer_cadences_need_three_charges(step: int, cadence: Cadence, next_date: date) -> None:
+    days = [on_day(add_months(date(2026, 11, 1), -step * back), 31) for back in (2, 1, 0)]
+    rows = charges("Ledgerly", *((day, "-45") for day in days))
+    series = only(detect_recurring(rows, TODAY))
+    assert (series.cadence, series.next_date, series.active) == (cadence, next_date, True)
+    assert detect_recurring(rows[1:], TODAY) == []
+
+
+@pytest.mark.parametrize("count", range(3, 25))
+def test_monthly_bill_is_never_quarterly(count: int) -> None:
+    """Its amount repeats every third month, and is too uneven to count as one varying bill."""
+    amounts = ("-100", "-20", "-300")
+    first = add_months(date(2026, 12, 1), 1 - count)
+    days = [add_months(first, index).replace(day=5) for index in range(count)]
+    uneven = charges("Water", *((day, amounts[i % 3]) for i, day in enumerate(days)))
+    assert detect_recurring(uneven, TODAY) == []
+    steady = charges("Water", *((day, "-20") for day in days))
+    assert only(detect_recurring(steady, TODAY)).cadence is Cadence.MONTHLY
+
+
+def test_varying_quarterly_bill_is_found() -> None:
+    amounts = ("-101", "-96", "-120", "-88", "-93")
+    days = [add_months(date(2025, 12, 1), 3 * index).replace(day=4) for index in range(5)]
+    series = only(detect_recurring(charges("Water", *zip(days, amounts, strict=True)), TODAY))
+    assert (series.cadence, series.expected_amount) == (Cadence.QUARTERLY, Decimal("-93"))
