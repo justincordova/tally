@@ -61,8 +61,11 @@ def latest_run(db: Session, kind: RunKind, plaid_item_id: int | None = None) -> 
     return db.scalar(query)
 
 
-def recent_runs(db: Session, limit: int) -> Sequence[SyncRun]:
-    return db.scalars(select(SyncRun).order_by(SyncRun.id.desc()).limit(limit)).all()
+def recent_runs(db: Session, limit: int, kind: RunKind | None = None) -> Sequence[SyncRun]:
+    query = select(SyncRun).order_by(SyncRun.id.desc()).limit(limit)
+    if kind is not None:
+        query = query.where(SyncRun.kind == kind)
+    return db.scalars(query).all()
 
 
 def is_due(latest: SyncRun | None, now: datetime) -> bool:

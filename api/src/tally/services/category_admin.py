@@ -46,6 +46,7 @@ class RuleEdit(PatchModel):
     match: RuleMatch | None = None
     value: Name | None = None
     category_id: int | None = None
+    first: bool = False
 
 
 def list_categories(db: Session) -> Sequence[Category]:
@@ -133,10 +134,27 @@ def get_rule(db: Session, rule_id: int) -> CategoryRule:
     return rule
 
 
+def move_first(db: Session, rule: CategoryRule) -> None:
+    """Put a rule ahead of the others, so none of them can win over it."""
+    db.execute(
+        update(CategoryRule)
+        .where(CategoryRule.id != rule.id)
+        .values(position=CategoryRule.position + 1)
+    )
+    rule.position = 1
+    db.flush()
+
+
 def create_rule(
-    db: Session, field: RuleField, match: RuleMatch, value: str, category_id: int
+    db: Session,
+    field: RuleField,
+    match: RuleMatch,
+    value: str,
+    category_id: int,
+    *,
+    first: bool = False,
 ) -> CategoryRule:
-    """Add a rule after the existing ones. The caller holds the sync lock for all rule changes."""
+    """Add a rule after or before the others. The caller holds the sync lock for rule changes."""
     get_category(db, category_id)
     last = db.scalar(select(func.max(CategoryRule.position))) or 0
     rule = CategoryRule(
@@ -144,6 +162,8 @@ def create_rule(
     )
     db.add(rule)
     db.flush()
+    if first:
+        move_first(db, rule)
     recategorize_all(db)
     return rule
 
@@ -156,6 +176,8 @@ def update_rule(db: Session, rule_id: int, edit: RuleEdit) -> CategoryRule:
     rule.match = edit.match or rule.match
     rule.value = edit.value or rule.value
     db.flush()
+    if edit.first:
+        move_first(db, rule)
     recategorize_all(db)
     return rule
 

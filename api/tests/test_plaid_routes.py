@@ -197,6 +197,7 @@ def test_sync_now_covers_every_bank_and_records_runs(
     assert (first["status"], first["added"]) == ("succeeded", 1)
     assert (second["status"], second["error"]) == ("failed", "This bank needs you to log in again.")
     assert client.get("/api/sync/runs").json() == [second, first]
+    assert client.get("/api/sync/runs?kind=backup").json() == []
 
 
 def test_sync_now_conflicts_with_a_running_sync(client: TestClient, plaid: FakePlaid) -> None:

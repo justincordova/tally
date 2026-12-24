@@ -432,3 +432,21 @@ def test_failures_during_an_answer_are_named() -> None:
         error = APIStatusError("x", response=response, body={"error": {"type": kind}})
         with pytest.raises(AssistantError, match=words), sdk.readable_errors():
             raise error
+
+
+def test_unexpected_failures_end_with_an_error(
+    client: TestClient, model: FakeModel, ready: FakeModel, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*args: Any) -> Iterator[str]:
+        yield "Hello"
+        raise KeyError("missing")
+
+    monkeypatch.setattr(model, "stream", broken)
+    events = ask(client)
+    assert [event["type"] for event in events] == ["text", "error"]
+    assert "missing" not in events[-1]["message"]
+
+
+def test_spending_average_survives_the_last_possible_date(db: Session) -> None:
+    result = run(db, "read_totals", date_from="2026-01-01", date_to="9999-12-31", group_by="month")
+    assert result["average_per_month"] is None

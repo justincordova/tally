@@ -142,14 +142,16 @@ def list_transactions(
     return page, encode_cursor(page[-1]) if len(rows) > query.limit else None
 
 
-def get_transaction(db: Session, transaction_id: int) -> Transaction:
-    """Load a visible transaction and lock it, so a sync cannot change its amount mid-edit."""
-    transaction = db.scalar(
+def get_transaction(db: Session, transaction_id: int, *, for_edit: bool = False) -> Transaction:
+    """Load a visible transaction. An edit locks it, so a sync cannot change its amount midway."""
+    statement = (
         visible()
         .where(Transaction.id == transaction_id)
         .options(contains_eager(Transaction.account))
-        .with_for_update(of=Transaction)
     )
+    if for_edit:
+        statement = statement.with_for_update(of=Transaction)
+    transaction = db.scalar(statement)
     if transaction is None:
         raise NotFoundError("That transaction no longer exists.")
     return transaction
@@ -164,7 +166,7 @@ def reject_loan(transaction: Transaction) -> None:
 
 
 def update_transaction(db: Session, transaction_id: int, edit: TransactionEdit) -> Transaction:
-    transaction = get_transaction(db, transaction_id)
+    transaction = get_transaction(db, transaction_id, for_edit=True)
     if "category_id" in edit.model_fields_set:
         reject_loan(transaction)
         if edit.category_id is not None:
@@ -185,7 +187,7 @@ def update_transaction(db: Session, transaction_id: int, edit: TransactionEdit) 
 def replace_splits(
     db: Session, transaction_id: int, splits: Sequence[TransactionSplit]
 ) -> Transaction:
-    transaction = get_transaction(db, transaction_id)
+    transaction = get_transaction(db, transaction_id, for_edit=True)
     reject_loan(transaction)
     for split in splits:
         if split.category_id is not None:

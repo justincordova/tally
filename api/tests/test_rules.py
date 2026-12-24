@@ -73,6 +73,23 @@ def test_reordering_changes_which_rule_wins(
     assert shown_categories(client) == [("Shopping", "rule")]
 
 
+def test_a_rule_can_go_ahead_of_the_others(
+    client: TestClient, db: Session, categories: dict[str, Category]
+) -> None:
+    make_transaction(db, make_account(db), "-1", merchant="Corner Market")
+    db.commit()
+    client.post(URL, json=rule_body(categories["Groceries"]))
+    exact = rule_body(categories["Shopping"], "corner market") | {"match": "equals"}
+    assert client.post(URL, json=exact | {"first": True}).json()["position"] == 1
+    assert shown_categories(client) == [("Shopping", "rule")]
+
+    client.put(f"{URL}/order", json={"ids": [1, 2]})
+    assert shown_categories(client) == [("Groceries", "rule")]
+    client.patch(f"{URL}/2", json={"category_id": categories["Gas"].id, "first": True})
+    assert shown_categories(client) == [("Gas", "rule")]
+    assert [rule["id"] for rule in client.get(URL).json()] == [2, 1]
+
+
 @pytest.mark.parametrize("ids", [[1], [1, 1], [1, 2, 3], []])
 def test_order_must_list_every_rule_once(
     client: TestClient, categories: dict[str, Category], ids: list[int]

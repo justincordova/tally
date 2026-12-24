@@ -452,7 +452,10 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    /** List Runs */
+    /**
+     * List Runs
+     * @description The latest runs, newest first.
+     */
     get: operations['list_runs_api_sync_runs_get']
     put?: never
     post?: never
@@ -1097,8 +1100,6 @@ export interface components {
       today: string
       /** Is Current */
       is_current: boolean
-      /** Has Budgets */
-      has_budgets: boolean
       /**
        * Net Spending
        * @example -12.50
@@ -1121,8 +1122,6 @@ export interface components {
       pace_difference: string | null
       /** Daily */
       daily: components['schemas']['DaySpendingOut'][]
-      /** Bills Paid */
-      bills_paid: components['schemas']['PaidBillOut'][]
       /** Bills Due */
       bills_due: components['schemas']['DueBillOut'][]
       /** Changes */
@@ -1349,25 +1348,6 @@ export interface components {
        */
       amount: string
     }
-    /** PaidBillOut */
-    PaidBillOut: {
-      /** Series Id */
-      series_id: number
-      /** Transaction Id */
-      transaction_id: number
-      /** Merchant */
-      merchant: string
-      /**
-       * Date
-       * Format: date
-       */
-      date: string
-      /**
-       * Amount
-       * @example -12.50
-       */
-      amount: string
-    }
     /** PlaidItemList */
     PlaidItemList: {
       /** Items */
@@ -1516,6 +1496,12 @@ export interface components {
       value: string
       /** Category Id */
       category_id: number
+      /**
+       * First
+       * @description Put it ahead of every other rule.
+       * @default false
+       */
+      first?: boolean
     }
     /** RuleEdit */
     RuleEdit: {
@@ -1525,6 +1511,11 @@ export interface components {
       value?: string | null
       /** Category Id */
       category_id?: number | null
+      /**
+       * First
+       * @default false
+       */
+      first?: boolean
     }
     /**
      * RuleField
@@ -2840,7 +2831,9 @@ export interface operations {
   }
   list_runs_api_sync_runs_get: {
     parameters: {
-      query?: never
+      query?: {
+        kind?: components['schemas']['RunKind'] | null
+      }
       header?: {
         'x-csrf-token'?: string | null
       }

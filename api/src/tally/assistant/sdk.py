@@ -6,7 +6,7 @@ from typing import Any, cast
 
 import anthropic
 
-from tally.assistant.client import AssistantClient, AssistantError, Reply, ToolCall
+from tally.assistant.client import AssistantError, Reply, ToolCall
 
 MAX_TOKENS = 8000
 TIMEOUT_SECONDS = 120
@@ -81,7 +81,3 @@ class AnthropicClient:
             if block.type == "tool_use"
         ]
         yield Reply(message.content, calls, message.stop_reason)
-
-
-def get_client(api_key: str) -> AssistantClient:
-    return AnthropicClient(api_key)

@@ -142,7 +142,6 @@ export const makeDashboard = (fields: Partial<Dashboard> = {}): Dashboard => ({
   month: '2026-12',
   today: TODAY,
   is_current: true,
-  has_budgets: true,
   net_spending: '1926.00',
   unbudgeted_spending: '35.00',
   available: '3000.00',
@@ -151,7 +150,6 @@ export const makeDashboard = (fields: Partial<Dashboard> = {}): Dashboard => ({
   expected_pace: '1811.80',
   pace_difference: '96.00',
   daily: daily({ '2026-12-01': '1450.00', '2026-12-22': '12.50' }),
-  bills_paid: [],
   bills_due: [
     {
       series_id: 1,

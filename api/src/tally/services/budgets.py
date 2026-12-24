@@ -5,6 +5,7 @@ from decimal import Decimal
 from enum import StrEnum
 
 from sqlalchemy import Date, cast, delete, func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from tally.clock import add_months
@@ -176,14 +177,13 @@ def set_budget(db: Session, category_id: int, month: date, amount: Decimal | Non
         raise TallyError("Only expense categories can have a budget.")
     if amount is not None and amount < 0:
         raise TallyError("A budget cannot be negative.")
-    budget = db.scalar(
-        select(Budget).where(Budget.category_id == category_id, Budget.month == month)
+    db.execute(
+        insert(Budget)
+        .values(category_id=category_id, month=month, amount=amount)
+        .on_conflict_do_update(
+            index_elements=[Budget.category_id, Budget.month], set_={"amount": amount}
+        )
     )
-    if budget is None:
-        budget = Budget(category_id=category_id, month=month)
-        db.add(budget)
-    budget.amount = amount
-    db.flush()
 
 
 def clear_budget(db: Session, category_id: int, month: date) -> None:

@@ -155,5 +155,7 @@ def sync_now(settings: AppSettings, client: Plaid) -> list[SyncRunResponse]:
 
 
 @router.get("/sync/runs")
-def list_runs(db: DbSession) -> list[SyncRunResponse]:
-    return [SyncRunResponse.model_validate(run) for run in runs.recent_runs(db, RECENT_RUNS)]
+def list_runs(db: DbSession, kind: RunKind | None = None) -> list[SyncRunResponse]:
+    """The latest runs, newest first."""
+    recent = runs.recent_runs(db, RECENT_RUNS, kind)
+    return [SyncRunResponse.model_validate(run) for run in recent]

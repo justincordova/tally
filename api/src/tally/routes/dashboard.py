@@ -25,14 +25,6 @@ class DaySpendingOut(FromService):
     expected: Money | None
 
 
-class PaidBillOut(FromService):
-    series_id: int
-    transaction_id: int
-    merchant: str
-    date: date
-    amount: Money
-
-
 class DueBillOut(FromService):
     series_id: int
     merchant: str
@@ -88,7 +80,6 @@ class DashboardOut(BaseModel):
     month: Month
     today: date
     is_current: bool
-    has_budgets: bool
     net_spending: Money
     unbudgeted_spending: Money
     available: Money | None
@@ -97,7 +88,6 @@ class DashboardOut(BaseModel):
     expected_pace: Money | None
     pace_difference: Money | None
     daily: list[DaySpendingOut]
-    bills_paid: list[PaidBillOut]
     bills_due: list[DueBillOut]
     changes: list[ChangeOut]
     closest_budgets: list[CategoryBudgetOut]

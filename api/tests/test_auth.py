@@ -1,12 +1,14 @@
 import logging
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr, ValidationError
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from tally.clock import utc_now
 from tally.config import AppMode, Settings
 from tally.main import create_app
 from tally.models import UserSession
@@ -154,3 +156,10 @@ def test_invalid_login_changes_are_rejected(client: TestClient, edit: dict[str, 
     body = edit | {"current_password": "correct horse battery"}
     assert client.patch("/api/auth/profile", json=body).status_code == 422
     assert log_in_elsewhere()[1] == 200
+
+
+def test_expired_session_is_rejected(client: TestClient, db: Session) -> None:
+    assert client.get("/api/auth/session").status_code == 200
+    db.execute(update(UserSession).values(expires_at=utc_now() - timedelta(seconds=1)))
+    db.commit()
+    assert client.get("/api/auth/session").status_code == 401

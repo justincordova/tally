@@ -9,8 +9,7 @@ from tally.assistant.providers import DEFAULT_ANTHROPIC_MODEL, Connection
 from tally.config import Settings
 from tally.models import AssistantAccount, AssistantSettings
 from tally.models.enums import AssistantProvider
-from tally.plaid.items import token_key
-from tally.security import decrypt, encrypt
+from tally.security import decrypt, encrypt, token_key
 
 
 @dataclass(frozen=True, slots=True)

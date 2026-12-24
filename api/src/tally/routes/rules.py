@@ -1,7 +1,7 @@
 """Category rules. Changes hold the sync lock, so a sync never saves results from old rules."""
 
 from fastapi import APIRouter
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from tally.clock import today
 from tally.db import DbSession
@@ -36,6 +36,7 @@ class RulePattern(BaseModel):
 
 class RuleCreate(RulePattern):
     category_id: int
+    first: bool = Field(default=False, description="Put it ahead of every other rule.")
 
 
 class RuleOrder(BaseModel):
@@ -54,7 +55,9 @@ def list_rules(db: DbSession) -> list[RuleOut]:
 @router.post("", status_code=201)
 def create_rule(body: RuleCreate, db: DbSession, settings: AppSettings) -> RuleOut:
     with sync_lock():
-        rule = category_admin.create_rule(db, body.field, body.match, body.value, body.category_id)
+        rule = category_admin.create_rule(
+            db, body.field, body.match, body.value, body.category_id, first=body.first
+        )
         refresh_recurring(db, today(settings))
         db.commit()
     return RuleOut.model_validate(rule)

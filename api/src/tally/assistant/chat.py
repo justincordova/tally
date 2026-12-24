@@ -145,6 +145,9 @@ def answer(
         # The message can quote saved values, so log only the type.
         logger.error("The assistant hit a database error: %s", type(error).__name__)
         yield ErrorEvent(message="Tally had a database problem. Try again.")
+    except Exception as error:
+        logger.error("The assistant failed: %s", type(error).__name__)
+        yield ErrorEvent(message="Something went wrong with that answer. Try again.")
 
 
 def write_answer(

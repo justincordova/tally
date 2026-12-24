@@ -104,7 +104,6 @@ def test_pace_after_rent_is_paid(
     assert result.expected_pace == Decimal("2850.00")
     assert result.pace_difference == Decimal("200.00")
     assert result.bills_due == []
-    assert [(bill.date.day, bill.amount) for bill in result.bills_paid] == [(28, Decimal(-1450))]
 
 
 def test_bill_outside_the_budget_does_not_change_the_pace(
@@ -161,7 +160,6 @@ def test_past_month_has_no_pace_or_due_bills(
     result = read_dashboard(db, NOV, TODAY)
     assert (result.expected_pace, result.pace_difference, result.bills_due) == (None, None, [])
     assert result.left_to_spend == 0
-    assert len(result.bills_paid) == 1
     assert len(result.daily) == 30
 
 
@@ -171,7 +169,6 @@ def test_without_budgets_spending_is_still_shown(
     make_transaction(db, account, "-40", TODAY, user_category_id=categories["Dining"].id)
     make_transaction(db, account, "-2", TODAY)
     result = december(db)
-    assert not result.has_budgets
     assert (result.left_to_spend, result.expected_pace, result.available) == (None, None, None)
     assert result.net_spending == result.unbudgeted_spending == Decimal(42)
 
@@ -338,3 +335,16 @@ def test_a_bill_does_not_hide_other_spending_in_its_category(
     assert december(db).changes == [
         CategoryAhead(dining.id, "Dining", Decimal(900), Decimal(0), Decimal(900))
     ]
+
+
+def test_a_short_month_is_compared_with_the_same_days(
+    db: Session, account: Account, categories: dict[str, Category]
+) -> None:
+    dining = categories["Dining"].id
+    for day, amount in ((date(2026, 10, 31), "-500"), (date(2026, 11, 5), "-90")):
+        make_transaction(db, account, amount, day, user_category_id=dining, **REVIEWED)
+    [change] = read_dashboard(db, NOV, date(2026, 11, 30)).changes
+    assert isinstance(change, CategoryAhead)
+    assert (change.spent, change.spent_last_month) == (90, 0)
+    # Once November is over, it is compared with all of October.
+    assert read_dashboard(db, NOV, TODAY).changes == []

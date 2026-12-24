@@ -24,7 +24,7 @@ def get_client(connection: Connection) -> AssistantClient:
     key = connection.api_key or NO_KEY
     match connection.provider:
         case AssistantProvider.ANTHROPIC:
-            return sdk.get_client(key)
+            return sdk.AnthropicClient(key)
         case AssistantProvider.OPENAI:
             return openai_sdk.OpenAIClient(key)
         case AssistantProvider.GEMINI:

@@ -5,7 +5,6 @@ from dataclasses import dataclass
 from datetime import date
 
 from cryptography.fernet import InvalidToken
-from pydantic import SecretStr
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -15,7 +14,7 @@ from tally.errors import ConflictError, NotFoundError, TallyError
 from tally.models import Account, PlaidItem
 from tally.models.enums import ItemStatus
 from tally.plaid.client import PlaidClient, PlaidError
-from tally.security import decrypt, encrypt
+from tally.security import decrypt, encrypt, token_key
 
 # Plaid's Trial plan allows this many Production Items in total, including removed ones.
 ITEM_LIMIT = 10
@@ -39,17 +38,6 @@ def check_linking_allowed(settings: Settings) -> None:
         raise LinkingDisabledError(
             "Linking real banks is turned off. Set ALLOW_PRODUCTION_LINKING=true to allow it."
         )
-
-
-def token_key(settings: Settings) -> SecretStr:
-    """Return a key that is known to work, so a new token is never lost to a bad setting."""
-    if settings.token_encryption_key is None:
-        raise ConflictError("TOKEN_ENCRYPTION_KEY is not set.")
-    try:
-        encrypt("", settings.token_encryption_key)
-    except ValueError:
-        raise ConflictError("TOKEN_ENCRYPTION_KEY is not a valid Fernet key.") from None
-    return settings.token_encryption_key
 
 
 def read_access_token(item: PlaidItem, settings: Settings) -> str:

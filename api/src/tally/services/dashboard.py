@@ -48,15 +48,6 @@ class DaySpending:
 
 
 @dataclass(frozen=True, slots=True)
-class PaidBill:
-    series_id: int
-    transaction_id: int
-    merchant: str
-    date: date
-    amount: Decimal
-
-
-@dataclass(frozen=True, slots=True)
 class DueBill:
     """`date` is where the bill is shown. An overdue bill keeps its real date in `expected_on`."""
 
@@ -110,7 +101,6 @@ class Dashboard:
     month: date
     today: date
     is_current: bool
-    has_budgets: bool
     net_spending: Decimal
     unbudgeted_spending: Decimal
     available: Decimal | None
@@ -119,7 +109,6 @@ class Dashboard:
     expected_pace: Decimal | None
     pace_difference: Decimal | None
     daily: list[DaySpending]
-    bills_paid: list[PaidBill]
     bills_due: list[DueBill]
     changes: list[Change]
     closest_budgets: list[CategoryBudget]
@@ -207,18 +196,6 @@ def daily_spending(
     ]
 
 
-def paid_bills(lines: Sequence[Line], bills: dict[int, RecurringSeries]) -> list[PaidBill]:
-    """One row per transaction, even if it is split."""
-    amounts: dict[tuple[date, int, int], Decimal] = defaultdict(Decimal)
-    for line in lines:
-        if line.recurring_series_id in bills:
-            amounts[line.date, line.transaction_id, line.recurring_series_id] += line.amount
-    return [
-        PaidBill(series_id, transaction_id, bills[series_id].merchant, day, amount)
-        for (day, transaction_id, series_id), amount in amounts.items()
-    ]
-
-
 def due_bills(bills: dict[int, RecurringSeries], today: date) -> list[DueBill]:
     due = []
     for series in bills.values():
@@ -291,16 +268,16 @@ def categories_ahead(
     lines: Sequence[Line],
     bills: dict[int, RecurringSeries],
     month: date,
-    end: date,
+    today: date,
 ) -> list[Change]:
-    """Categories that outspent the same days last month, largest difference first.
+    """Categories that outspent last month, or its same days if this month isn't over.
 
     Bills are left out of both months: rent arriving two days early is not news.
     """
     last_month = add_months(month, -1)
-    last_end = min(month_end(last_month), last_month + (end - month))
-    if end == month_end(month):
-        last_end = month_end(last_month)
+    end, last_end = month_end(month), month_end(last_month)
+    if month == month_start(today):
+        end, last_end = today, min(last_end, last_month + (today - month))
     earlier = load_lines(db, last_month, last_end)
 
     def totals(rows: Sequence[Line]) -> dict[int, Decimal]:
@@ -390,13 +367,11 @@ def read_dashboard(db: Session, month: date, today: date) -> Dashboard:
     due = due_bills(bills, today) if is_current else []
     paces = read_pace(db, budget, lines, bills, due, today) if is_current and has_budgets else []
     pace = paces[today.day - 1] if paces else None
-    compare_through = today if is_current else month_end(month)
     worth = net_worth_history(db, today - timedelta(days=NET_WORTH_DAYS - 1), today)
     return Dashboard(
         month=month,
         today=today,
         is_current=is_current,
-        has_budgets=has_budgets,
         net_spending=budget.net_spending + budget.unbudgeted_spending,
         unbudgeted_spending=budget.unbudgeted_spending,
         available=budget.available if has_budgets else None,
@@ -405,10 +380,9 @@ def read_dashboard(db: Session, month: date, today: date) -> Dashboard:
         expected_pace=pace,
         pace_difference=pace - budget.net_spending if pace is not None else None,
         daily=daily_spending(lines, month, budget, paces),
-        bills_paid=paid_bills(lines, bills),
         bills_due=due,
         changes=what_changed(
-            categories_ahead(db, lines, bills, month, compare_through),
+            categories_ahead(db, lines, bills, month, today),
             price_increases(bills, month),
             count_unreviewed(db) if is_current else 0,
         ),

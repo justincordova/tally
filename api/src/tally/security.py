@@ -6,6 +6,9 @@ from argon2.exceptions import InvalidHashError, VerificationError
 from cryptography.fernet import Fernet
 from pydantic import SecretStr
 
+from tally.config import Settings
+from tally.errors import ConflictError
+
 MIN_PASSWORD_LENGTH = 12
 MAX_PASSWORD_LENGTH = 1024
 
@@ -41,3 +44,14 @@ def encrypt(value: str, key: SecretStr) -> str:
 
 def decrypt(value: str, key: SecretStr) -> str:
     return Fernet(key.get_secret_value()).decrypt(value.encode()).decode()
+
+
+def token_key(settings: Settings) -> SecretStr:
+    """Return a key that is known to work, so a new token is never lost to a bad setting."""
+    if settings.token_encryption_key is None:
+        raise ConflictError("TOKEN_ENCRYPTION_KEY is not set.")
+    try:
+        encrypt("", settings.token_encryption_key)
+    except ValueError:
+        raise ConflictError("TOKEN_ENCRYPTION_KEY is not a valid Fernet key.") from None
+    return settings.token_encryption_key

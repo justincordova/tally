@@ -145,7 +145,7 @@ def read_budgets(context: Context, query: MonthInput) -> Any:
     sees_all = context.access.transactions
     return {
         "month": f"{month:%Y-%m}",
-        "budgeted": money(result.available),
+        "available_including_carryover": money(result.available),
         "spent_from_budgets": money(result.net_spending),
         "left": money(result.left),
         "spent_outside_budgets": money(result.unbudgeted_spending) if sees_all else "not shared",
@@ -246,8 +246,10 @@ def read_totals(context: Context, query: TotalsInput) -> Any:
 
 def monthly_average(total: Decimal, query: TotalsInput, today: date) -> Decimal | None:
     """Null for part of a month, because dividing by it would make the average too low."""
+    if query.date_to >= today:
+        return None
     start, after = query.date_from, query.date_to + timedelta(days=1)
-    if start.day != 1 or after.day != 1 or after > today:
+    if start.day != 1 or after.day != 1:
         return None
     return total / ((after.year - start.year) * 12 + after.month - start.month)
 
