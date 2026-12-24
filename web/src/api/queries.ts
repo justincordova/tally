@@ -24,6 +24,7 @@ import type {
   Transaction,
   TransactionEdit,
   TransactionPage,
+  TransactionSummary,
 } from '@/api/types'
 import { showNotice } from '@/lib/notice'
 
@@ -109,9 +110,16 @@ export const transactionsQuery = (filters: TransactionFilters, limit = 100) =>
     getNextPageParam: (page) => page.next_cursor ?? undefined,
   })
 
+export const transactionSummaryQuery = (filters: TransactionFilters) =>
+  queryOptions({
+    queryKey: ['transaction-summary', filters],
+    queryFn: () =>
+      request<TransactionSummary>('GET', '/transactions/summary', { query: { ...filters } }),
+  })
+
 /** Everything calculated from transactions. Lists are left alone so rows don't jump mid-edit. */
 function refreshTotals(client: QueryClient) {
-  for (const key of ['dashboard', 'budgets', 'review-count', 'recurring']) {
+  for (const key of ['dashboard', 'budgets', 'review-count', 'recurring', 'transaction-summary']) {
     void client.invalidateQueries({ queryKey: [key] })
   }
 }

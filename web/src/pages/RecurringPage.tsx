@@ -7,9 +7,10 @@ import { useSession } from '@/api/session'
 import type { Series } from '@/api/types'
 import { PageHeader } from '@/components/PageHeader'
 import { Empty, QueryState } from '@/components/QueryState'
+import { RollingMoney } from '@/components/RollingMoney'
 import { Button } from '@/components/ui/button'
 import { formatDay, formatFullDay, relativeDay } from '@/lib/dates'
-import { formatMoney } from '@/lib/money'
+import { formatMoney, sumMoney } from '@/lib/money'
 
 const CADENCE = { weekly: 'Every week', monthly: 'Every month', yearly: 'Every year' }
 
@@ -43,7 +44,17 @@ function SeriesLists({ series }: { series: Series[] }) {
   return (
     <div className="space-y-8">
       {active.length > 0 ? (
-        <List rows={active} />
+        <div className="space-y-5">
+          <p className="flex flex-wrap items-baseline gap-x-3">
+            <RollingMoney
+              amount={sumMoney(active.map(({ monthly_amount }) => monthly_amount))}
+              absolute
+              className="font-display text-[2.75rem] font-semibold tracking-[-0.03em]"
+            />
+            <span className="text-lg text-muted">in a typical month</span>
+          </p>
+          <List rows={active} />
+        </div>
       ) : (
         <p className="text-muted">
           Nothing is due.{ended.length > 0 && ' Charges that stopped are listed below.'}

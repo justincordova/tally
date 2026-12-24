@@ -56,3 +56,6 @@ export function parseAmount(text: string): string | null {
   if (!/^-?(\d{1,12}(\.\d{0,2})?|\.\d{1,2})$/.test(plain)) return null
   return plain.replace(/^(-?)\./, '$10.').replace(/\.$/, '')
 }
+
+export const sumMoney = (amounts: string[]) =>
+  fromCents(amounts.reduce((total, amount) => total + toCents(amount), 0))

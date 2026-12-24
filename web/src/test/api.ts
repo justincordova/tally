@@ -56,6 +56,7 @@ export function transactionRoutes(rows: Transaction[]): Routes {
       items: query.reviewed === 'false' ? waiting() : [...saved.values()],
       next_cursor: null,
     }),
+    'GET /transactions/summary': () => ({ count: saved.size, spending: '0.00', income: '0.00' }),
     'GET /transactions/review-count': () => ({ count: waiting().length }),
     'POST /transactions/review': ({ body }) => {
       const { ids } = body as { ids: number[] }

@@ -136,6 +136,18 @@ def test_budget_status(available: str, spent: str, expected: BudgetStatus) -> No
     assert budget_status(Decimal(available), Decimal(spent)) is expected
 
 
+def test_recent_average_starts_with_the_first_spending(
+    db: Session, account: Account, dining: Category
+) -> None:
+    assert read(db, dining, DEC).recent_average is None
+    spend(db, account, dining, "-300", OCT)
+    assert read(db, dining, DEC).recent_average == 150
+    spend(db, account, dining, "-100", date(2026, 9, 1))
+    spend(db, account, dining, "-900", date(2026, 8, 1))
+    spend(db, account, dining, "-777", DEC)
+    assert read(db, dining, DEC).recent_average == Decimal("133.33")
+
+
 def test_query_count_does_not_grow_with_history(db: Session, account: Account) -> None:
     categories = seed_categories(db)
     for name in ("Dining", "Groceries", "Coffee"):

@@ -80,7 +80,7 @@ def test_pace_before_rent_is_paid(
     add_rent_example(db, account, categories)
     result = december(db)
     assert result.available == Decimal(3000)
-    assert result.left_to_spend == Decimal(1800)
+    assert (result.left_to_spend, result.left_after_bills) == (1800, 350)
     assert result.expected_pace == Decimal("1150.00")
     assert result.pace_difference == Decimal("-50.00")
     assert [(bill.date.day, bill.amount) for bill in result.bills_due] == [(28, Decimal(-1450))]
@@ -115,6 +115,7 @@ def test_bill_outside_the_budget_does_not_change_the_pace(
     # 1550 * 23 / 31
     assert result.expected_pace == Decimal("1150.00")
     assert len(result.bills_due) == 1
+    assert result.left_after_bills == result.left_to_spend
 
 
 def test_split_bill_counts_only_its_budgeted_part(
@@ -129,6 +130,7 @@ def test_split_bill_counts_only_its_budgeted_part(
     ]
     # (1000 - 690) * 23 / 31
     assert december(db).expected_pace == Decimal("230.00")
+    assert december(db).left_after_bills == Decimal(310)
 
 
 def test_pace_never_spreads_a_negative_amount() -> None:

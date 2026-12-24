@@ -61,3 +61,18 @@ it('keeps the keyboard in the calendar while choosing a month', async () => {
   await user.click(screen.getByRole('button', { name: 'October 2026' }))
   expect(screen.getByRole('button', { name: /October 1$/ })).toHaveFocus()
 })
+
+it('adds up what the filters match', async () => {
+  const { api, router } = renderRoute('/activity', {
+    'GET /transactions/summary': { count: 1240, spending: '5310.20', income: '40.00' },
+  })
+  await screen.findByRole('button', { name: 'Filters' })
+  expect(api.callsTo('GET /transactions/summary')).toHaveLength(0)
+  await router.navigate({ to: '/activity', search: { q: 'market', from: '2026-01-01' } })
+  const totals = await screen.findByText('$5,310.20 spent, $40.00 received')
+  expect(totals.parentElement).toHaveTextContent('in 1,240 transactions')
+  expect(api.callsTo('GET /transactions/summary')[0]?.query).toEqual({
+    search: 'market',
+    date_from: '2026-01-01',
+  })
+})

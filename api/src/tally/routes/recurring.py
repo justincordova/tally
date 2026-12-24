@@ -1,11 +1,12 @@
 from datetime import date
 
 from fastapi import APIRouter
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, computed_field
 
 from tally.db import DbSession
 from tally.models.enums import Cadence, SeriesStatus
 from tally.recurring import service
+from tally.recurring.schedule import monthly_cost
 from tally.schemas import Money
 
 router = APIRouter(prefix="/recurring", tags=["recurring"])
@@ -25,6 +26,11 @@ class SeriesOut(BaseModel):
     confidence: float
     status: SeriesStatus
     dismissed: bool
+
+    @computed_field(description="What it comes to in an average month.")  # type: ignore[prop-decorator]
+    @property
+    def monthly_amount(self) -> Money:
+        return monthly_cost(self.expected_amount, self.cadence)
 
 
 class SeriesEdit(BaseModel):

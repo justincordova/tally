@@ -1,12 +1,12 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { MagnifyingGlass, Moon, SidebarSimple, Sun } from '@phosphor-icons/react'
+import { MagnifyingGlass, Moon, Sun } from '@phosphor-icons/react'
 import { AssistantIcon, type PageIcon } from '@/components/PageIcons'
 import { Dialog as Radix } from 'radix-ui'
 import { cn } from '@/lib/cn'
 import { IS_STATIC_DEMO } from '@/lib/demo'
 import { MAIN_PAGES, MORE_PAGES } from '@/lib/pages'
-import { setTheme, toggleSidebar } from '@/lib/preferences'
+import { setTheme } from '@/lib/preferences'
 
 interface Command {
   label: string
@@ -72,7 +72,6 @@ function Commands({ onClose, onLeave, onAsk }: CommandsProps) {
     })),
     { label: 'Use the light theme', icon: Sun, run: () => setTheme('light') },
     { label: 'Use the dark theme', icon: Moon, run: () => setTheme('dark') },
-    { label: 'Fold or unfold the sidebar', icon: SidebarSimple, run: toggleSidebar },
   ]
   const commands = all.filter(({ label }) => label.toLowerCase().includes(term.toLowerCase()))
   if (term) {

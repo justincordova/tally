@@ -1,7 +1,7 @@
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from enum import StrEnum
 
 from sqlalchemy import Date, cast, delete, func, select
@@ -16,6 +16,7 @@ from tally.services.reporting import reporting_lines
 
 ZERO = Decimal(0)
 CLOSE_TO_LIMIT = Decimal("0.9")
+AVERAGE_MONTHS = 3
 
 # Net spending by category and month. None is uncategorized spending.
 Spending = Mapping[tuple[int | None, date], Decimal]
@@ -33,6 +34,8 @@ class CategoryBudget:
 
     category: Category
     net_spending: Decimal
+    # The usual month before this one. None without any earlier spending.
+    recent_average: Decimal | None = None
     budget: Decimal | None = None
     # True if this month has its own saved amount, instead of an earlier month's.
     set_this_month: bool = False
@@ -100,6 +103,17 @@ def carry_into(
     return carry
 
 
+def recent_average(category: Category, spending: Spending, month: date) -> Decimal | None:
+    """Average the last three months, or fewer if the first spending is more recent."""
+    months = [add_months(month, -back) for back in range(AVERAGE_MONTHS, 0, -1)]
+    spent = [spending.get((category.id, earlier)) for earlier in months]
+    first = next((index for index, total in enumerate(spent) if total is not None), None)
+    if first is None:
+        return None
+    counted = [total or ZERO for total in spent[first:]]
+    return (sum(counted, ZERO) / len(counted)).quantize(Decimal("0.01"), ROUND_HALF_UP)
+
+
 def budget_status(available: Decimal, net_spending: Decimal) -> BudgetStatus:
     if net_spending > available:
         return BudgetStatus.OVER
@@ -134,13 +148,15 @@ def category_budget(
     net_spending = spending.get((category.id, month), ZERO)
     budget = budget_in(budgets, month)
     set_this_month = bool(budgets) and budgets[-1].month == month
+    average = recent_average(category, spending, month)
     if budget is None:
-        return CategoryBudget(category, net_spending, set_this_month=set_this_month)
+        return CategoryBudget(category, net_spending, average, set_this_month=set_this_month)
     carry = carry_into(category, budgets, spending, month)
     available = budget + carry
     return CategoryBudget(
         category,
         net_spending,
+        average,
         budget=budget,
         set_this_month=set_this_month,
         carry=carry,
@@ -159,7 +175,12 @@ def read_month(db: Session, month: date) -> BudgetMonth:
     ).all()
     budgets = load_budgets(db, month)
     carry_months = [first_carry_month(row, budgets.get(row.id, [])) for row in categories]
-    start = min([month, *(first for first in carry_months if first is not None)])
+    start = min(
+        [
+            add_months(month, -AVERAGE_MONTHS),
+            *(first for first in carry_months if first is not None),
+        ]
+    )
     spending = load_spending(db, start, add_months(month, 1))
 
     rows = [category_budget(row, budgets.get(row.id, []), spending, month) for row in categories]

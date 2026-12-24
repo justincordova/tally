@@ -66,6 +66,16 @@ class TransactionPage(BaseModel):
     next_cursor: str | None
 
 
+class SummaryOut(BaseModel):
+    """`count` is every match. Transfers and excluded transactions add nothing to the amounts."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    count: int
+    spending: Money
+    income: Money
+
+
 class SplitIn(BaseModel):
     category_id: int | None = None
     amount: Money
@@ -132,6 +142,13 @@ def list_transactions(
     rows, next_cursor = transactions.list_transactions(db, query)
     categories = categories_by_id(db)
     return TransactionPage(items=[to_out(row, categories) for row in rows], next_cursor=next_cursor)
+
+
+@router.get("/summary")
+def summarize_transactions(
+    query: Annotated[TransactionQuery, Query()], db: DbSession
+) -> SummaryOut:
+    return SummaryOut.model_validate(transactions.summarize(db, query))
 
 
 @router.get("/review-count")

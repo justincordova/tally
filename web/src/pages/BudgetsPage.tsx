@@ -19,7 +19,7 @@ import { Field } from '@/components/ui/field'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/cn'
 import { addMonths, formatMonth, formatMonthName, monthOf, monthRange } from '@/lib/dates'
-import { formatMoney, isNegative, isZero, parseAmount } from '@/lib/money'
+import { formatMoney, isNegative, isZero, parseAmount, toCents } from '@/lib/money'
 
 const route = getRouteApi('/budgets')
 
@@ -197,7 +197,7 @@ function EditBudget({ row, month, isLatest, onClose }: EditBudgetProps) {
   const [amount, setAmount] = useState(row.budget ?? '')
   const parsed = parseAmount(amount)
   const valid = parsed !== null && !isNegative(parsed)
-  const { category_id } = row
+  const { category_id, recent_average: average } = row
 
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -215,6 +215,16 @@ function EditBudget({ row, month, isLatest, onClose }: EditBudgetProps) {
         <Field label="Amount each month">
           <MoneyInput placeholder="$0" autoFocus value={amount} onChange={setAmount} />
         </Field>
+        {average !== null && !isZero(average) && !isNegative(average) && (
+          <p className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm text-muted">
+            You usually spend {formatMoney(average)} a month.
+            {parsed !== null && toCents(parsed) === toCents(average) ? null : (
+              <Button variant="outline" size="sm" onClick={() => setAmount(average)}>
+                Use this
+              </Button>
+            )}
+          </p>
+        )}
         {row.budget !== null && isLatest && (
           <label className="flex items-center justify-between gap-4 text-sm">
             <span>

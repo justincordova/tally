@@ -589,6 +589,23 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/transactions/summary': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Summarize Transactions */
+    get: operations['summarize_transactions_api_transactions_summary_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/transactions/review-count': {
     parameters: {
       query?: never
@@ -966,6 +983,11 @@ export interface components {
        * @example -12.50
        */
       net_spending: string
+      /**
+       * Recent Average
+       * @description Average spending in up to three earlier months.
+       */
+      recent_average: string | null
       /** Budget */
       budget: string | null
       /**
@@ -1116,6 +1138,11 @@ export interface components {
       budgeted_spending: string | null
       /** Left To Spend */
       left_to_spend: string | null
+      /**
+       * Left After Bills
+       * @description What stays once the bills still due in budgeted categories are paid.
+       */
+      left_after_bills: string | null
       /** Expected Pace */
       expected_pace: string | null
       /** Pace Difference */
@@ -1603,6 +1630,12 @@ export interface components {
       status: components['schemas']['SeriesStatus']
       /** Dismissed */
       dismissed: boolean
+      /**
+       * Monthly Amount
+       * @description What it comes to in an average month.
+       * @example -12.50
+       */
+      readonly monthly_amount: string
     }
     /**
      * SeriesStatus
@@ -1684,6 +1717,24 @@ export interface components {
       /** Credit Column */
       credit_column: string | null
       decimal_separator: components['schemas']['DecimalSeparator']
+    }
+    /**
+     * SummaryOut
+     * @description `count` is every match. Transfers and excluded transactions add nothing to the amounts.
+     */
+    SummaryOut: {
+      /** Count */
+      count: number
+      /**
+       * Spending
+       * @example -12.50
+       */
+      spending: string
+      /**
+       * Income
+       * @example -12.50
+       */
+      income: string
     }
     /** SyncRunResponse */
     SyncRunResponse: {
@@ -3167,6 +3218,52 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['TransactionPage']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  summarize_transactions_api_transactions_summary_get: {
+    parameters: {
+      query?: {
+        search?: string
+        account_id?: number | null
+        category_id?: number | null
+        recurring_series_id?: number | null
+        uncategorized?: boolean
+        date_from?: string | null
+        date_to?: string | null
+        reviewed?: boolean | null
+        excluded?: boolean | null
+        pending?: boolean | null
+        amount_min?: string | null
+        amount_max?: string | null
+        cursor?: string | null
+        limit?: number
+      }
+      header?: {
+        'x-csrf-token'?: string | null
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SummaryOut']
         }
       }
       /** @description Validation Error */

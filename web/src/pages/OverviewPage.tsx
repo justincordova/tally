@@ -24,7 +24,7 @@ import {
   monthOf,
   monthRange,
 } from '@/lib/dates'
-import { formatMoney, isNegative, isZero } from '@/lib/money'
+import { formatMoney, isNegative, isZero, sumMoney } from '@/lib/money'
 
 const CashFlowChart = lazy(() =>
   import('@/components/Charts').then((charts) => ({ default: charts.CashFlowChart })),
@@ -208,7 +208,10 @@ function Headline({ data }: { data: Dashboard }) {
       <Figure amount={left} label={label} over={over} />
       <p className="text-muted">
         {is_current ? (
-          <Pace data={data} />
+          <>
+            <Pace data={data} />
+            <AfterBills data={data} />
+          </>
         ) : (
           `${formatMoney(data.budgeted_spending ?? '0')} spent from your budgets.`
         )}
@@ -219,15 +222,13 @@ function Headline({ data }: { data: Dashboard }) {
 
 /** What the figure at the top leaves out. */
 function BudgetNote({ data }: { data: Dashboard }) {
-  const { is_current, unbudgeted_spending: outside } = data
-  if (!is_current && isZero(outside)) return null
+  const { unbudgeted_spending: outside } = data
+  if (isZero(outside)) return null
   return (
     <p className="mt-2 text-sm text-muted">
-      {is_current && "Upcoming bills aren't deducted yet. "}
-      {!isZero(outside) &&
-        (isNegative(outside)
-          ? `${formatMoney(outside, { absolute: true })} came back outside your budgets.`
-          : `${formatMoney(outside)} was spent outside your budgets and isn't shown.`)}
+      {isNegative(outside)
+        ? `${formatMoney(outside, { absolute: true })} came back outside your budgets.`
+        : `${formatMoney(outside)} was spent outside your budgets and isn't shown.`}
     </p>
   )
 }
@@ -258,6 +259,19 @@ function Pace({ data }: { data: Dashboard }) {
   if (difference === null) return null
   if (isZero(difference)) return `Right on the expected pace, ${days}.`
   return `${formatMoney(difference, { absolute: true })} ${isNegative(difference) ? 'over' : 'under'} the expected pace, ${days}.`
+}
+
+/** Only bills in budgeted categories change what's left. */
+function AfterBills({ data }: { data: Dashboard }) {
+  const { left_to_spend: left, left_after_bills: after } = data
+  if (after === null || left === null || isNegative(left) || after === left) return null
+  return (
+    <span className="block">
+      {isNegative(after)
+        ? `Bills still due will put you ${formatMoney(after, { absolute: true })} over.`
+        : `${formatMoney(after)} once the bills still due are paid.`}
+    </span>
+  )
 }
 
 interface ChangeProps {
@@ -307,6 +321,7 @@ function Change({ change, month, isCurrent }: ChangeProps) {
 }
 
 function UpcomingBills({ bills }: { bills: Dashboard['bills_due'] }) {
+  const total = sumMoney(bills.map(({ amount }) => amount))
   return (
     <Section
       title="Still due this month"
@@ -335,6 +350,12 @@ function UpcomingBills({ bills }: { bills: Dashboard['bills_due'] }) {
               </span>
             </li>
           ))}
+          {bills.length > 1 && (
+            <li className="flex justify-between gap-4 pt-2.5 text-sm text-muted">
+              Total
+              <span className="figures font-medium">{formatMoney(total, { absolute: true })}</span>
+            </li>
+          )}
         </ul>
       )}
     </Section>

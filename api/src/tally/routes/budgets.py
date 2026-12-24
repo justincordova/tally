@@ -18,6 +18,9 @@ class CategoryBudgetOut(BaseModel):
     icon: str
     rollover: bool
     net_spending: Money
+    recent_average: Money | None = Field(
+        description="Average spending in up to three earlier months."
+    )
     budget: Money | None
     set_this_month: bool = Field(
         description="True if this month has its own saved amount, not an earlier month's."
@@ -54,6 +57,7 @@ def category_out(row: CategoryBudget) -> CategoryBudgetOut:
         icon=row.category.icon,
         rollover=row.category.rollover_from is not None,
         net_spending=row.net_spending,
+        recent_average=row.recent_average,
         budget=row.budget,
         set_this_month=row.set_this_month,
         carry=row.carry,

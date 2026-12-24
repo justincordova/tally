@@ -1,13 +1,12 @@
 import { screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
-import { setSidebarFolded, setTheme } from '@/lib/preferences'
+import { setTheme } from '@/lib/preferences'
 import { failWith } from '@/test/api'
 import { session } from '@/test/fixtures'
 import { renderRoute } from '@/test/render'
 
 afterEach(() => {
   setTheme('system')
-  setSidebarFolded(false)
 })
 
 it('saves a new name', async () => {
@@ -53,11 +52,9 @@ it('changes the password and clears the form', async () => {
   })
 })
 
-it('remembers the theme and the folded sidebar', async () => {
+it('remembers the theme', async () => {
   const { user } = renderRoute('/settings?section=appearance')
   await user.click(await screen.findByRole('radio', { name: 'Dark' }))
   expect(document.documentElement.dataset.theme).toBe('dark')
   expect(localStorage.getItem('tally-theme')).toBe('dark')
-  await user.click(screen.getByRole('switch', { name: 'Fold the sidebar' }))
-  expect(document.documentElement.dataset.sidebar).toBe('mini')
 })

@@ -251,10 +251,10 @@ The look is calm and typographic. The tally mark, four strokes and one that cros
 
 **Dashboard, in reading order**
 
-1. **Left to spend** this month: one large figure and a sentence comparing spending to the expected pace, sitting directly on top of the month chart with no box around them. A note under the chart says upcoming bills are not deducted and how much was spent outside the budgets. With no budgets set, show spending so far and an invitation to set one.
+1. **Left to spend** this month: one large figure and a sentence comparing spending to the expected pace, sitting directly on top of the month chart with no box around them. A second sentence says what stays once the bills still due in budgeted categories are paid. A note under the chart says how much was spent outside the budgets. With no budgets set, show spending so far and an invitation to set one.
 2. **Month chart**: one line of the running total in budgeted categories, under a line marking the budget limit, so the gap is what's left. It turns red when over budget. A dotted line shows the expected pace for every day: it steps up when bills are paid or due and reaches the budget at month end. With no budgets, the line is all spending. Bills are rings on the baseline on every remaining due date this month, projected from next date and cadence. Overdue bills appear on today. Pointing at a day shows what was spent on it and so far, and selecting it opens its transactions.
 3. **What changed**: up to three plain sentences, such as a category ahead of the same days last month, a price increase dated this month, or items to review.
-4. Upcoming bills, then budgets closest to their limit
+4. Bills still due with their total, then budgets closest to their limit
 5. Cash flow, then net worth
 
 **Dashboard formulas**
@@ -284,7 +284,14 @@ Example: $3,000 is available, $1,450 rent is due on the 28th, and $1,200 is spen
 
 **Navigation.** The sidebar folds to icons with a button or `[`, and the browser remembers it. The account button at its foot opens a menu with the profile, settings, theme, and logging out. Phones get a top bar and bottom tabs. Cmd+K or Ctrl+K opens a menu that jumps to a page or searches transactions.
 
-**Settings.** Five sections: profile (name, email, password, other devices), appearance (theme, sidebar), assistant (provider, API key, model, what it can see), data (accounts, categories, backups), and shortcuts. Changing the email or password needs the current password. Changing the password logs out every other device. The theme follows the device unless the user picks one, and it applies before the first paint.
+**Other pages.** Each one answers a question people open it for:
+
+- **Activity** adds up what the filters match, such as what one store has cost this year. Transfers and excluded transactions are listed but add nothing, and a split adds only its matching part.
+- **Review** offers to always use a category for a merchant right after one is changed.
+- **Recurring** opens with what active charges cost in a typical month. Weekly charges count 52 ÷ 12 times and yearly ones 1 ÷ 12.
+- **Budgets** shows the usual spending while setting an amount: the average of up to three earlier months, starting from the first with any spending.
+
+**Settings.** Five sections: profile (name, email, password, other devices), appearance (theme), assistant (provider, API key, model, what it can see), backups (when the last one was saved), and shortcuts. Changing the email or password needs the current password. Changing the password logs out every other device. The theme follows the device unless the user picks one, and it applies before the first paint.
 
 **Color.** Measured contrast is at least 4.5:1 for all text colors and 3:1 for form field outlines, on both canvas and surface.
 

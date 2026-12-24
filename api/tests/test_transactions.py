@@ -324,3 +324,29 @@ def test_filter_by_recurring_series(client: TestClient, db: Session) -> None:
     make_transaction(db, account, "-30")
     db.commit()
     assert ids(client, recurring_series_id=series.id) == [linked.id]
+
+
+def test_summary_counts_every_match_but_adds_only_what_counts(
+    client: TestClient, db: Session
+) -> None:
+    categories = seed_categories(db)
+    dining, gas = categories["Dining"], categories["Gas"]
+    account = make_account(db)
+    make_transaction(db, account, "-30", user_category_id=dining.id)
+    make_transaction(db, account, "10", user_category_id=dining.id)
+    make_transaction(db, account, "-99", user_category_id=dining.id, excluded=True)
+    make_transaction(db, account, "2000", user_category_id=categories["Paycheck"].id)
+    split = make_transaction(db, account, "-50")
+    split.splits = [
+        TransactionSplit(category_id=dining.id, amount=Decimal(-20)),
+        TransactionSplit(category_id=gas.id, amount=Decimal(-30)),
+    ]
+    make_transaction(db, make_account(db, type=AccountType.LOAN), "500")
+    db.commit()
+
+    def summary(**query: Any) -> dict[str, Any]:
+        return client.get("/api/transactions/summary", params=query).json()  # type: ignore[no-any-return]
+
+    assert summary() == {"count": 6, "spending": "70.00", "income": "2000.00"}
+    assert summary(category_id=dining.id) == {"count": 4, "spending": "40.00", "income": "0.00"}
+    assert summary(uncategorized=True) == {"count": 0, "spending": "0.00", "income": "0.00"}

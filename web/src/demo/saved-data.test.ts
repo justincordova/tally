@@ -1,7 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Query } from '@/api/client'
-import { filterTransactions, readSavedData } from '@/demo/saved-data'
-import { dining, groceries, makeTransaction, refTo, rent, salary, session } from '@/test/fixtures'
+import { filterTransactions, readSavedData, summarizeTransactions } from '@/demo/saved-data'
+import {
+  categories,
+  dining,
+  groceries,
+  makeTransaction,
+  refTo,
+  rent,
+  salary,
+  session,
+} from '@/test/fixtures'
 
 const rows = [
   makeTransaction({
@@ -85,6 +94,24 @@ describe('filterTransactions', () => {
     const second = filterTransactions(rows, { ...query, cursor: first.next_cursor })
     expect(second.items.map(({ id }) => id)).toEqual([3, 4])
     expect(second.next_cursor).toBeNull()
+  })
+})
+
+describe('summarizeTransactions', () => {
+  it.each<[string, Query, object]>([
+    ['every row that counts', {}, { count: 5, spending: '67.25', income: '1500.00' }],
+    [
+      'only the matching part of a split',
+      { category_id: groceries.id },
+      { count: 1, spending: '40.00', income: '0.00' },
+    ],
+    [
+      'only the uncategorized parts',
+      { uncategorized: true },
+      { count: 2, spending: '27.25', income: '0.00' },
+    ],
+  ])('adds up %s', (_name, query, expected) => {
+    expect(summarizeTransactions(rows, categories, query)).toEqual(expected)
   })
 })
 

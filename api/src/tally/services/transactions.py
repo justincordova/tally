@@ -1,5 +1,7 @@
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import date
+from decimal import Decimal
 from enum import StrEnum
 from typing import ClassVar
 
@@ -10,10 +12,10 @@ from sqlalchemy.orm import Session, contains_eager, selectinload
 from tally.clock import utc_now
 from tally.errors import NotFoundError, TallyError
 from tally.models import Account, Transaction, TransactionSplit
-from tally.models.enums import AccountType
+from tally.models.enums import AccountType, CategoryKind
 from tally.schemas import Money, Note, PatchModel
 from tally.services.category_admin import get_category
-from tally.services.reporting import displayed_category_id, visible
+from tally.services.reporting import displayed_category_id, reporting_lines, visible
 from tally.services.splits import set_splits
 
 
@@ -140,6 +142,34 @@ def list_transactions(
     ).all()
     page = rows[: query.limit]
     return page, encode_cursor(page[-1]) if len(rows) > query.limit else None
+
+
+@dataclass(frozen=True, slots=True)
+class Summary:
+    count: int
+    spending: Decimal
+    income: Decimal
+
+
+def summarize(db: Session, query: TransactionQuery) -> Summary:
+    """Count every match, and add up the part of them that counts toward totals.
+
+    A split only adds the parts in the category being filtered.
+    """
+    matches = visible().where(*filter_conditions(query)).with_only_columns(Transaction.id)
+    lines = reporting_lines()
+    total = func.sum(lines.c.amount)
+    totals = select(
+        func.coalesce(-total.filter(lines.c.kind == CategoryKind.EXPENSE), 0),
+        func.coalesce(total.filter(lines.c.kind == CategoryKind.INCOME), 0),
+    ).where(lines.c.transaction_id.in_(matches))
+    if query.category_id is not None:
+        totals = totals.where(lines.c.category_id == query.category_id)
+    if query.uncategorized:
+        totals = totals.where(lines.c.category_id.is_(None))
+    count = db.scalar(select(func.count()).select_from(matches.subquery())) or 0
+    spending, income = db.execute(totals).one()
+    return Summary(count, spending, income)
 
 
 def get_transaction(db: Session, transaction_id: int, *, for_edit: bool = False) -> Transaction:

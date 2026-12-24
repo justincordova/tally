@@ -51,6 +51,19 @@ it('changes a budget and shows the new amount left', async () => {
   expect(screen.getByRole('button', { name: /^Groceries/ })).toHaveTextContent('$842.00 left')
 })
 
+it('offers the usual spending as the amount', async () => {
+  const { api, user } = renderRoute('/budgets', {
+    'GET /budgets': makeBudgetMonth({ categories: [makeBudget({ recent_average: '362.40' })] }),
+    'PUT /budgets/1': makeBudgetMonth(),
+  })
+  await user.click(await screen.findByRole('button', { name: /^Groceries/ }))
+  expect(await screen.findByText(/You usually spend \$362\.40 a month\./)).toBeVisible()
+  await user.click(screen.getByRole('button', { name: 'Use this' }))
+  await user.click(screen.getByRole('button', { name: 'Save budget' }))
+  await waitFor(() => expect(api.callsTo('PUT /budgets/1')).toHaveLength(1))
+  expect(api.callsTo('PUT /budgets/1')[0]?.body).toEqual({ month: '2026-12', amount: '362.40' })
+})
+
 it('stops budgeting a category', async () => {
   const { api, user } = renderRoute('/budgets', { 'PUT /budgets/1': makeBudgetMonth() })
   await user.click(await screen.findByRole('button', { name: /^Groceries/ }))

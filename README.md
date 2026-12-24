@@ -31,7 +31,7 @@ Use Chrome, Firefox, or Safari 27 and later. Older Safari versions refuse secure
 - **Rules**: "when the merchant contains X, use category Y", in an order you choose
 - **Imports**: daily Plaid syncs, and CSV files with any column layout
 - **Ask Tally**: an optional assistant that answers from your own numbers and suggests changes you can apply or undo
-- **Settings**: profile, password, light or dark theme, and a sidebar that folds
+- **Settings**: profile, password, light or dark theme, and backup status
 - **Backups**: encrypted every day, and restored with one command
 
 ## How it works

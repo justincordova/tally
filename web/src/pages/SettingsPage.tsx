@@ -2,7 +2,6 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
 import {
-  CaretRight,
   ChatCircleText,
   Database,
   Keyboard,
@@ -25,32 +24,25 @@ import { Field, FormError } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Kbd } from '@/components/ui/kbd'
 import { Segmented } from '@/components/ui/segmented'
-import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/cn'
 import { formatTime } from '@/lib/dates'
 import { showNotice } from '@/lib/notice'
-import {
-  setSidebarFolded,
-  setTheme,
-  useSidebarFolded,
-  useTheme,
-  type Theme,
-} from '@/lib/preferences'
+import { setTheme, useTheme, type Theme } from '@/lib/preferences'
 import { SETTINGS_SECTIONS, type SettingsSection } from '@/lib/settings'
 
 const route = getRouteApi('/settings')
 
-interface Section {
+interface SectionInfo {
   label: string
   icon: PhosphorIcon
   Content: () => ReactNode
 }
 
-const SECTIONS: Record<SettingsSection, Section> = {
+const SECTIONS: Record<SettingsSection, SectionInfo> = {
   profile: { label: 'Profile', icon: User, Content: Profile },
   appearance: { label: 'Appearance', icon: Palette, Content: Appearance },
   assistant: { label: 'Assistant', icon: ChatCircleText, Content: AssistantSettings },
-  data: { label: 'Your data', icon: Database, Content: YourData },
+  data: { label: 'Backups', icon: Database, Content: Backups },
   shortcuts: { label: 'Shortcuts', icon: Keyboard, Content: Shortcuts },
 }
 
@@ -267,68 +259,20 @@ const THEMES = [
 
 function Appearance() {
   const theme = useTheme()
-  const folded = useSidebarFolded()
   return (
     <Section title="Appearance">
       <Row label="Theme" hint="Device follows your computer or phone. Saved in this browser.">
         <Segmented label="Theme" value={theme} options={THEMES} onChange={setTheme} />
       </Row>
-      <div className="border-t border-line max-lg:hidden">
-        <Row label="Fold the sidebar" hint="Shows only icons, which leaves more room for the page.">
-          <Switch
-            aria-label="Fold the sidebar"
-            checked={folded}
-            onCheckedChange={setSidebarFolded}
-          />
-        </Row>
-      </div>
     </Section>
   )
 }
 
-interface DataLinkProps {
-  to: '/accounts' | '/categories'
-  label: string
-  hint: string
-}
-
-function DataLink({ to, label, hint }: DataLinkProps) {
+function Backups() {
   return (
-    <Link
-      to={to}
-      className="group flex items-center justify-between gap-4 px-3 py-4 text-sm -outline-offset-2 transition-colors duration-100 hover:bg-raised/60"
-    >
-      <span>
-        <span className="block font-medium">{label}</span>
-        <span className="mt-0.5 block text-muted">{hint}</span>
-      </span>
-      <CaretRight
-        className="size-4 shrink-0 text-muted transition-transform duration-150 group-hover:translate-x-0.5"
-        aria-hidden
-      />
-    </Link>
-  )
-}
-
-function YourData() {
-  return (
-    <>
-      <div className="rows">
-        <DataLink
-          to="/accounts"
-          label="Accounts and banks"
-          hint="Connect a bank, import CSV files, or hide an account."
-        />
-        <DataLink
-          to="/categories"
-          label="Categories and rules"
-          hint="Rename categories and decide how new transactions are sorted."
-        />
-      </div>
-      <Section title="Backups">
-        <BackupStatus />
-      </Section>
-    </>
+    <Section title="Backups">
+      <BackupStatus />
+    </Section>
   )
 }
 

@@ -7,7 +7,7 @@ import pytest
 from tally.models.enums import Cadence
 from tally.recurring.detect import detect_recurring
 from tally.recurring.merchants import group_by_merchant, normalize_merchant
-from tally.recurring.schedule import advance, due_dates, next_charge_date
+from tally.recurring.schedule import advance, due_dates, monthly_cost, next_charge_date
 from tally.recurring.types import Charge, DetectedSeries, PriceChange
 
 TODAY = date(2026, 12, 23)
@@ -220,3 +220,9 @@ def test_old_weekly_pattern_does_not_hide_a_current_monthly_one() -> None:
     )
     series = only(detect_recurring([*weekly, *current], date(2026, 12, 20)))
     assert (series.cadence, series.active) == (Cadence.MONTHLY, True)
+
+
+def test_monthly_cost_spreads_other_cadences() -> None:
+    assert monthly_cost(Decimal(-10), Cadence.MONTHLY) == Decimal("-10.00")
+    assert monthly_cost(Decimal(-12), Cadence.WEEKLY) == Decimal("-52.00")
+    assert monthly_cost(Decimal(-100), Cadence.YEARLY) == Decimal("-8.33")

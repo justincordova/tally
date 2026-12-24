@@ -106,6 +106,7 @@ class Dashboard:
     available: Decimal | None
     budgeted_spending: Decimal | None
     left_to_spend: Decimal | None
+    left_after_bills: Decimal | None
     expected_pace: Decimal | None
     pace_difference: Decimal | None
     daily: list[DaySpending]
@@ -242,12 +243,21 @@ def budgeted_shares(
     return {series_id: counted[series_id] / total for series_id, total in totals.items()}
 
 
+def budgeted_dues(db: Session, budget: BudgetMonth, due: Sequence[DueBill]) -> dict[date, Decimal]:
+    """The money each day's bills will take from the budgets."""
+    budgeted = frozenset(row.category.id for row in budget.budgeted)
+    shares = budgeted_shares(db, [bill.series_id for bill in due], budgeted)
+    totals: dict[date, Decimal] = defaultdict(Decimal)
+    for bill in due:
+        totals[bill.date] -= bill.amount * shares.get(bill.series_id, ZERO)
+    return totals
+
+
 def read_pace(
-    db: Session,
     budget: BudgetMonth,
     lines: Sequence[Line],
     bills: dict[int, RecurringSeries],
-    due: Sequence[DueBill],
+    still_due: dict[date, Decimal],
     today: date,
 ) -> list[Decimal]:
     """Like the rest of the budget figures, this counts only bills in budgeted categories."""
@@ -256,10 +266,6 @@ def read_pace(
     for line in lines:
         if line.recurring_series_id in bills and line.category_id in budgeted:
             paid[line.date] -= line.amount
-    shares = budgeted_shares(db, [bill.series_id for bill in due], budgeted)
-    still_due: dict[date, Decimal] = defaultdict(Decimal)
-    for bill in due:
-        still_due[bill.date] -= bill.amount * shares.get(bill.series_id, ZERO)
     return expected_pace(budget.available, paid, still_due, today)
 
 
@@ -365,8 +371,13 @@ def read_dashboard(db: Session, month: date, today: date) -> Dashboard:
     lines = load_lines(db, month, month_end(month))
     bills = load_bills(db)
     due = due_bills(bills, today) if is_current else []
-    paces = read_pace(db, budget, lines, bills, due, today) if is_current and has_budgets else []
-    pace = paces[today.day - 1] if paces else None
+    paces: list[Decimal] = []
+    pace = left_after_bills = None
+    if is_current and has_budgets:
+        still_due = budgeted_dues(db, budget, due)
+        paces = read_pace(budget, lines, bills, still_due, today)
+        pace = paces[today.day - 1]
+        left_after_bills = (budget.left - sum(still_due.values(), ZERO)).quantize(CENT)
     worth = net_worth_history(db, today - timedelta(days=NET_WORTH_DAYS - 1), today)
     return Dashboard(
         month=month,
@@ -377,6 +388,7 @@ def read_dashboard(db: Session, month: date, today: date) -> Dashboard:
         available=budget.available if has_budgets else None,
         budgeted_spending=budget.net_spending if has_budgets else None,
         left_to_spend=budget.left if has_budgets else None,
+        left_after_bills=left_after_bills,
         expected_pace=pace,
         pace_difference=pace - budget.net_spending if pace is not None else None,
         daily=daily_spending(lines, month, budget, paces),

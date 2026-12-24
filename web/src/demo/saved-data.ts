@@ -1,6 +1,6 @@
 import { ApiError, type Query } from '@/api/client'
-import type { Transaction, TransactionPage } from '@/api/types'
-import { toCents } from '@/lib/money'
+import type { Category, Transaction, TransactionPage, TransactionSummary } from '@/api/types'
+import { fromCents, toCents } from '@/lib/money'
 
 /** Answers API requests from JSON that CI exported from the real API. See demo/export.py. */
 
@@ -38,6 +38,13 @@ export async function readSavedData(
   if (path === '/transactions') {
     return filterTransactions(await load<Transaction[]>('transactions'), query)
   }
+  if (path === '/transactions/summary') {
+    const [rows, categories] = await Promise.all([
+      load<Transaction[]>('transactions'),
+      load<Category[]>('categories'),
+    ])
+    return summarizeTransactions(rows, categories, query)
+  }
   const name = path.slice(1).replaceAll('/', '-')
   if (path === '/dashboard' || path === '/budgets') {
     const { today } = await load<{ today: string }>('auth-session')
@@ -48,13 +55,15 @@ export async function readSavedData(
 
 const DEFAULT_LIMIT = 50
 
+const partsOf = (row: Transaction) => (row.splits.length > 0 ? row.splits : [row])
+
 /** Mirrors services/transactions.py for the filters the Activity and Review pages use. */
-export function filterTransactions(rows: Transaction[], query: Query): TransactionPage {
+function matching(rows: Transaction[], query: Query): Transaction[] {
   const search = String(query.search ?? '').toLowerCase()
   const min = query.amount_min ? toCents(String(query.amount_min)) : -Infinity
   const max = query.amount_max ? toCents(String(query.amount_max)) : Infinity
-  const matches = rows.filter((row) => {
-    const parts = row.splits.length > 0 ? row.splits : [row]
+  return rows.filter((row) => {
+    const parts = partsOf(row)
     const cents = toCents(row.amount)
     const text = [row.merchant, row.description, row.notes].join('\n').toLowerCase()
     return (
@@ -72,10 +81,38 @@ export function filterTransactions(rows: Transaction[], query: Query): Transacti
       cents <= max
     )
   })
+}
+
+export function filterTransactions(rows: Transaction[], query: Query): TransactionPage {
+  const matches = matching(rows, query)
   const start = Number(query.cursor ?? 0)
   const end = start + Number(query.limit ?? DEFAULT_LIMIT)
   return {
     items: matches.slice(start, end),
     next_cursor: end < matches.length ? String(end) : null,
   }
+}
+
+/** Mirrors `summarize` in services/transactions.py. */
+export function summarizeTransactions(
+  rows: Transaction[],
+  categories: Category[],
+  query: Query,
+): TransactionSummary {
+  const kinds = new Map(categories.map(({ id, kind }) => [id, kind]))
+  const matches = matching(rows, query)
+  let spending = 0
+  let income = 0
+  for (const row of matches) {
+    if (row.excluded || row.on_loan || row.currency !== 'USD') continue
+    for (const { category, amount } of partsOf(row)) {
+      if (query.category_id && category?.id !== query.category_id) continue
+      if (query.uncategorized && category) continue
+      const cents = toCents(amount)
+      const kind = category ? kinds.get(category.id) : cents < 0 ? 'expense' : 'income'
+      if (kind === 'expense') spending -= cents
+      if (kind === 'income') income += cents
+    }
+  }
+  return { count: matches.length, spending: fromCents(spending), income: fromCents(income) }
 }

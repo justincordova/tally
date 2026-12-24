@@ -85,6 +85,9 @@ class DashboardOut(BaseModel):
     available: Money | None
     budgeted_spending: Money | None
     left_to_spend: Money | None
+    left_after_bills: Money | None = Field(
+        description="What stays once the bills still due in budgeted categories are paid."
+    )
     expected_pace: Money | None
     pace_difference: Money | None
     daily: list[DaySpendingOut]

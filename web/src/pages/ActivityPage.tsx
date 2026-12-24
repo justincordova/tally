@@ -1,8 +1,15 @@
 import { useEffect, useEffectEvent, useId, useRef, useState, type ComponentProps } from 'react'
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
 import { MagnifyingGlass, Receipt, SlidersHorizontal } from '@phosphor-icons/react'
-import { accountsQuery, categoriesQuery, recurringQuery, transactionsQuery } from '@/api/queries'
+import {
+  accountsQuery,
+  categoriesQuery,
+  recurringQuery,
+  transactionsQuery,
+  transactionSummaryQuery,
+  type TransactionFilters,
+} from '@/api/queries'
 import { useSession } from '@/api/session'
 import type { Transaction } from '@/api/types'
 import { DateRangePicker } from '@/components/DateRangePicker'
@@ -16,7 +23,7 @@ import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { formatLongDay } from '@/lib/dates'
 import { readActivitySearch, toApiFilters, type ActivitySearch } from '@/lib/filters'
-import { parseAmount } from '@/lib/money'
+import { formatMoney, isNegative, isZero, parseAmount } from '@/lib/money'
 
 const route = getRouteApi('/activity')
 
@@ -33,7 +40,8 @@ function groupByDay(transactions: Transaction[]): [string, Transaction[]][] {
 export function ActivityPage() {
   const search = route.useSearch()
   const navigate = route.useNavigate()
-  const query = useInfiniteQuery(transactionsQuery(toApiFilters(search)))
+  const filters = toApiFilters(search)
+  const query = useInfiniteQuery(transactionsQuery(filters))
   const [open, setOpen] = useState<Transaction | null>(null)
   const filtered = Object.keys(search).length > 0
 
@@ -63,6 +71,7 @@ export function ActivityPage() {
           }
           return (
             <div className="space-y-5">
+              {filtered && <Totals filters={filters} />}
               {days.map(([day, transactions]) => (
                 <section key={day}>
                   <h2 className="mb-2 text-sm font-semibold">
@@ -96,6 +105,29 @@ export function ActivityPage() {
       </QueryState>
       <TransactionDialog transaction={open} onClose={() => setOpen(null)} onChange={setOpen} />
     </>
+  )
+}
+
+/** What the filtered transactions add up to, including the ones not loaded yet. */
+function Totals({ filters }: { filters: TransactionFilters }) {
+  const { data } = useQuery({
+    ...transactionSummaryQuery(filters),
+    placeholderData: keepPreviousData,
+  })
+  if (!data) return <p className="h-6" />
+  const { count, spending, income } = data
+  const amounts = [
+    !isZero(spending) &&
+      `${formatMoney(spending, { absolute: true })} ${isNegative(spending) ? 'came back' : 'spent'}`,
+    !isZero(income) && `${formatMoney(income)} received`,
+  ].filter(Boolean)
+  return (
+    <p className="figures text-muted">
+      <span className="font-semibold text-ink">
+        {amounts.length > 0 ? amounts.join(', ') : 'Nothing that counts toward totals'}
+      </span>{' '}
+      in {count.toLocaleString('en-US')} {count === 1 ? 'transaction' : 'transactions'}
+    </p>
   )
 }
 

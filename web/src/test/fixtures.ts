@@ -89,6 +89,7 @@ export const makeBudget = (fields: Partial<CategoryBudget> = {}): CategoryBudget
   rollover: false,
   set_this_month: false,
   net_spending: '358.00',
+  recent_average: null,
   budget: '400.00',
   carry: '0.00',
   available: '400.00',
@@ -147,6 +148,7 @@ export const makeDashboard = (fields: Partial<Dashboard> = {}): Dashboard => ({
   available: '3000.00',
   budgeted_spending: '1715.80',
   left_to_spend: '1284.20',
+  left_after_bills: '-391.79',
   expected_pace: '1811.80',
   pace_difference: '96.00',
   daily: daily({ '2026-12-01': '1450.00', '2026-12-22': '12.50' }),
@@ -212,6 +214,7 @@ export const makeSeries = (fields: Partial<Series> = {}): Series => ({
   confidence: 0.95,
   status: 'active',
   dismissed: false,
+  monthly_amount: '-15.99',
   ...fields,
 })
 

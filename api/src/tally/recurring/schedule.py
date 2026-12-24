@@ -4,6 +4,7 @@ import calendar
 from collections import Counter
 from collections.abc import Sequence
 from datetime import date, timedelta
+from decimal import ROUND_HALF_UP, Decimal
 
 from tally.clock import add_months
 from tally.models.enums import Cadence
@@ -45,6 +46,16 @@ def next_charge_date(dates: Sequence[date], cadence: Cadence) -> date:
     nearby = [on_day(add_months(last, offset), day) for offset in (-1, 0, 1)]
     intended = min(nearby, key=lambda due: abs((due - last).days))
     return on_day(add_months(intended, 1), day)
+
+
+def monthly_cost(amount: Decimal, cadence: Cadence) -> Decimal:
+    """What a charge comes to in an average month."""
+    match cadence:
+        case Cadence.WEEKLY:
+            amount = amount * 52 / 12
+        case Cadence.YEARLY:
+            amount = amount / 12
+    return amount.quantize(Decimal("0.01"), ROUND_HALF_UP)
 
 
 def due_dates(next_date: date, cadence: Cadence, today: date, end: date) -> list[date]:
