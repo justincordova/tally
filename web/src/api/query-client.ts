@@ -29,7 +29,8 @@ export function createQueryClient(): QueryClient {
       onError: (error, _variables, _result, mutation) => {
         // The login form's own 401 means a wrong password, not an expired session.
         if (mutation.meta?.isLogin || handleExpiry(error)) return
-        if (mutation.meta?.showsOwnError) return
+        // Once its form has closed, a failed save would otherwise go unnoticed.
+        if (mutation.meta?.showsOwnError && !mutation.meta.isGone?.()) return
         showNotice({ message: error.message, tone: 'error' })
       },
     }),

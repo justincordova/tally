@@ -7,7 +7,7 @@ import { accountsQuery, useImport } from '@/api/queries'
 import type { Account, CsvMapping, ImportInspection, ImportPreview } from '@/api/types'
 import { Imported } from '@/components/import/Imported'
 import { MappingForm } from '@/components/import/MappingForm'
-import { Preview } from '@/components/import/Preview'
+import { Preview, type Decisions } from '@/components/import/Preview'
 import { StepHeading } from '@/components/import/StepHeading'
 import { PageHeader } from '@/components/PageHeader'
 import { QueryState } from '@/components/QueryState'
@@ -56,9 +56,20 @@ export function ImportPage() {
   )
 }
 
+/** Changing the columns can settle some duplicates, and Tally rejects choices about other rows. */
+const decisionsFor = ({ rows }: ImportPreview, decisions: Decisions): Decisions =>
+  Object.fromEntries(
+    rows.flatMap(({ status, fingerprint }) => {
+      const choice = decisions[fingerprint]
+      return status === 'possible_duplicate' && choice ? [[fingerprint, choice]] : []
+    }),
+  )
+
 function ImportSteps({ account }: { account: Account }) {
   const [file, setFile] = useState<File | null>(null)
   const [mapping, setMapping] = useState<CsvMapping | null>(null)
+  // Kept here, so going back to change the columns doesn't lose them.
+  const [decisions, setDecisions] = useState<Decisions>({})
   const inspect = useMutation({
     meta: { showsOwnError: true },
     mutationFn: (chosen: File) =>
@@ -77,6 +88,7 @@ function ImportSteps({ account }: { account: Account }) {
   function restart() {
     setFile(null)
     setMapping(null)
+    setDecisions({})
     inspect.reset()
     preview.reset()
     save.reset()
@@ -91,15 +103,17 @@ function ImportSteps({ account }: { account: Account }) {
         currency={account.currency}
         saving={save.isPending}
         error={save.error}
+        decisions={decisions}
+        onDecide={setDecisions}
         onBack={() => {
           preview.reset()
           save.reset()
         }}
-        onSave={(decisions) =>
+        onSave={() =>
           save.mutate(
             toForm(file, account.id, {
               mapping,
-              decisions,
+              decisions: decisionsFor(preview.data, decisions),
               // The preview only offers saving past unreadable rows once they've been shown.
               skip_unreadable: preview.data.error_count > 0,
             }),

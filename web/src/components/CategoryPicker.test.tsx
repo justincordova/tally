@@ -1,8 +1,8 @@
-import { useState } from 'react'
-import { screen, waitFor } from '@testing-library/react'
-import { expect, it } from 'vitest'
+import { useState, type FormEvent } from 'react'
+import { screen, waitFor, within } from '@testing-library/react'
+import { expect, it, vi } from 'vitest'
 import { CategoryPicker } from '@/components/CategoryPicker'
-import { dining } from '@/test/fixtures'
+import { categories, dining } from '@/test/fixtures'
 import { renderWithApi } from '@/test/render'
 
 function Example() {
@@ -30,10 +30,10 @@ it('finds a category by name or group and picks it with the keyboard', async () 
   )
 
   await user.keyboard('FOOD')
-  expect(options()).toEqual(['Groceries', 'Dining out'])
+  expect(options()).toEqual(['Groceries', 'Dining out', 'Add "FOOD"'])
   const highlighted = () => screen.getByRole('combobox').getAttribute('aria-activedescendant')
   expect(highlighted()).toBe(screen.getByRole('option', { name: 'Groceries' }).id)
-  await user.keyboard('{ArrowDown}{ArrowDown}{ArrowUp}')
+  await user.keyboard('{ArrowDown}{ArrowUp}')
   expect(highlighted()).toBe(screen.getByRole('option', { name: 'Groceries' }).id)
 
   await user.keyboard('{Enter}')
@@ -42,11 +42,9 @@ it('finds a category by name or group and picks it with the keyboard', async () 
   await waitFor(() => expect(button).toHaveFocus())
 })
 
-it('says when nothing matches and keeps the choice', async () => {
+it('starts on the current choice, so Enter changes nothing', async () => {
   const user = await openPicker()
-  await user.keyboard('zebra{Enter}')
-  expect(screen.getByRole('status')).toHaveTextContent('No category matches "zebra".')
-  await user.keyboard('{Escape}')
+  await user.keyboard('{Enter}')
   expect(screen.getByRole('button', { name: 'Category: Dining out' })).toBeVisible()
 })
 
@@ -54,4 +52,26 @@ it('clears the category', async () => {
   const user = await openPicker()
   await user.click(screen.getByRole('option', { name: 'Uncategorized' }))
   expect(await screen.findByRole('button', { name: 'Category: Uncategorized' })).toBeVisible()
+})
+
+it('adds the category that was searched for and picks it', async () => {
+  const vet = { ...dining, id: 9, name: 'Vet', group: 'Pets' }
+  const onSubmit = vi.fn((event: FormEvent) => event.preventDefault())
+  const { api, user } = renderWithApi(
+    <form onSubmit={onSubmit}>
+      <Example />
+    </form>,
+    { 'POST /categories': vet },
+  )
+  await user.click(await screen.findByRole('button', { name: 'Category: Dining out' }))
+  await user.keyboard('Vet{Enter}')
+  const dialog = within(await screen.findByRole('dialog', { name: 'Add a category' }))
+  expect(dialog.getByLabelText('Name')).toHaveValue('Vet')
+  await user.type(dialog.getByLabelText(/^Group/), 'Pets')
+  api.answer({ 'GET /categories': [...categories, vet] })
+  await user.click(dialog.getByRole('button', { name: 'Save category' }))
+  expect(await screen.findByRole('button', { name: 'Category: Vet' })).toBeVisible()
+  expect(api.callsTo('POST /categories')[0]?.body).toMatchObject({ name: 'Vet', group: 'Pets' })
+  // The form around the picker must not be sent along with the dialog's own.
+  expect(onSubmit).not.toHaveBeenCalled()
 })

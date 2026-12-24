@@ -18,14 +18,23 @@ import { Dialog } from '@/components/ui/dialog'
 import { Field, FormError } from '@/components/ui/field'
 import { Switch } from '@/components/ui/switch'
 import { addMonths, formatMonth, formatMonthName, monthOf, monthRange } from '@/lib/dates'
-import { formatMoney, isNegative, isZero, parseAmount, toCents } from '@/lib/money'
+import { readMonth } from '@/lib/filters'
+import {
+  formatMoney,
+  fromCents,
+  isNegative,
+  isZero,
+  parseAmount,
+  sumMoney,
+  toCents,
+} from '@/lib/money'
 import { showNotice } from '@/lib/notice'
 
 const route = getRouteApi('/budgets')
 
 export function BudgetsPage() {
   const latest = monthOf(useSession().today)
-  const { month = latest } = route.useSearch()
+  const { month = latest } = readMonth(route.useSearch(), addMonths(latest, 1))
   const navigate = route.useNavigate()
   const query = useQuery({ ...budgetsQuery(month), placeholderData: keepPreviousData })
   return (
@@ -45,6 +54,30 @@ export function BudgetsPage() {
   )
 }
 
+const isUsual = (average: string | null): average is string =>
+  average !== null && !isZero(average) && !isNegative(average)
+
+/** Whether the budgets fit in a usual month's income. */
+function IncomeCheck({ data }: { data: BudgetMonth }) {
+  const { average_income: income, categories } = data
+  if (!isUsual(income)) return null
+  const total = sumMoney(categories.flatMap(({ budget }) => (budget === null ? [] : [budget])))
+  const spare = fromCents(toCents(income) - toCents(total))
+  return (
+    <p className="figures mt-1 text-sm text-muted">
+      Your budgets add up to {formatMoney(total)} a month,{' '}
+      {isNegative(spare) ? (
+        <span className="text-warning">
+          {formatMoney(spare, { absolute: true })} more than you usually bring in
+        </span>
+      ) : (
+        `${formatMoney(spare)} less than you usually bring in`
+      )}
+      .
+    </p>
+  )
+}
+
 function Budgets({ data, isLatest }: { data: BudgetMonth; isLatest: boolean }) {
   const { today } = useSession()
   const [editingId, setEditingId] = useState<number | null>(null)
@@ -53,7 +86,10 @@ function Budgets({ data, isLatest }: { data: BudgetMonth; isLatest: boolean }) {
   const budgeted = data.categories.filter(({ budget }) => budget !== null)
   const others = data.categories.filter(({ budget }) => budget === null)
   const groups = [...new Set(others.map(({ group }) => group))]
+  const inOrder = groups.flatMap((group) => others.filter((row) => row.group === group))
+  const next = inOrder[inOrder.findIndex(({ category_id }) => category_id === editingId) + 1]
   const editing = data.categories.find(({ category_id }) => category_id === editingId)
+  const isPlanned = data.month > monthOf(today)
   const over = isNegative(data.left)
   const used = Number(data.net_spending) / (Number(data.available) || 1)
 
@@ -97,6 +133,7 @@ function Budgets({ data, isLatest }: { data: BudgetMonth; isLatest: boolean }) {
             <p className="figures mt-3 text-sm text-muted">
               {formatMoney(data.net_spending)} spent of {formatMoney(data.available)}
             </p>
+            {data.month >= monthOf(today) && <IncomeCheck data={data} />}
           </Section>
           <ul className="rows">
             {budgeted.map((row) => (
@@ -104,7 +141,7 @@ function Budgets({ data, isLatest }: { data: BudgetMonth; isLatest: boolean }) {
                 <BudgetRow
                   row={row}
                   month={data.month}
-                  isPlanned={data.month > monthOf(today)}
+                  isPlanned={isPlanned}
                   onEdit={() => setEditingId(row.category_id)}
                 />
               </li>
@@ -137,16 +174,20 @@ function Budgets({ data, isLatest }: { data: BudgetMonth; isLatest: boolean }) {
                       >
                         <CategoryIcon icon={row.icon} className="size-[1.375rem]" />
                         <span className="min-w-0 flex-1 truncate">{row.name}</span>
-                        {!isZero(row.net_spending) && (
-                          <span className="figures text-muted">
-                            {formatMoney(row.net_spending)}
-                          </span>
-                        )}
+                        <span className="figures text-right text-muted">
+                          {[
+                            !isZero(row.net_spending) && formatMoney(row.net_spending),
+                            isUsual(row.recent_average) &&
+                              `usually ${formatMoney(row.recent_average)}`,
+                          ]
+                            .filter(Boolean)
+                            .join(', ')}
+                        </span>
                         <Button
                           variant="ghost"
                           size="sm"
                           className="text-accent hover:text-accent"
-                          aria-label={`Set a budget for ${row.name}`}
+                          aria-label={`Set budget for ${row.name}`}
                           onClick={() => setEditingId(row.category_id)}
                         >
                           Set budget
@@ -165,7 +206,11 @@ function Budgets({ data, isLatest }: { data: BudgetMonth; isLatest: boolean }) {
           row={editing}
           month={data.month}
           isLatest={isLatest}
+          isPlanned={isPlanned}
           onClose={() => setEditingId(null)}
+          onNext={
+            editing.budget === null && next ? () => setEditingId(next.category_id) : undefined
+          }
           onStop={() => void stop(editing)}
         />
       )}
@@ -195,7 +240,7 @@ function BudgetRow({ row, month, isPlanned, onEdit }: BudgetRowProps) {
         <span className="figures block text-sm text-muted">
           {formatMoney(row.net_spending)} of {formatMoney(row.available ?? '0')}
           {carry &&
-            `, including ${formatMoney(carry, { absolute: true })} ${isNegative(carry) ? 'overspent' : 'left over'} from ${formatMonthName(addMonths(month, -1))}${isPlanned ? ' so far' : ''}`}
+            `, ${isNegative(carry) ? 'after' : 'including'} ${formatMoney(carry, { absolute: true })} ${isNegative(carry) ? 'overspent in' : 'left over from'} ${formatMonthName(addMonths(month, -1))}${isPlanned ? ' so far' : ''}`}
         </span>
       </span>
       <BudgetStatus row={row} className="text-right font-medium md:order-1" />
@@ -210,22 +255,15 @@ interface EditBudgetProps {
   row: CategoryBudget
   month: string
   isLatest: boolean
+  isPlanned: boolean
   onClose: () => void
+  /** Moves on to the next category without a budget. */
+  onNext?: () => void
   onStop: () => void
 }
 
-function EditBudget({ row, month, isLatest, onClose, onStop }: EditBudgetProps) {
-  const save = useSetBudget({ showsOwnError: true })
-  const [amount, setAmount] = useState(row.budget ?? '')
-  const parsed = parseAmount(amount)
-  const valid = parsed !== null && !isNegative(parsed)
-  const { category_id, recent_average: average } = row
-
-  function submit(event: FormEvent) {
-    event.preventDefault()
-    if (valid) save.mutate({ category_id, month, amount: parsed }, { onSuccess: onClose })
-  }
-
+function EditBudget(props: EditBudgetProps) {
+  const { row, month, onClose } = props
   return (
     <Dialog
       open
@@ -233,41 +271,80 @@ function EditBudget({ row, month, isLatest, onClose, onStop }: EditBudgetProps) 
       title={`${row.name} budget`}
       description={`Changes apply from ${formatMonth(month)} until the next month with its own amount.`}
     >
-      <form onSubmit={submit} className="space-y-5">
-        <Field label="Amount each month">
-          <MoneyInput placeholder="$0" autoFocus value={amount} onChange={setAmount} />
-        </Field>
-        {average !== null && !isZero(average) && !isNegative(average) && (
-          <p className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm text-muted">
-            You usually spend {formatMoney(average)} a month.
-            {parsed !== null && toCents(parsed) === toCents(average) ? null : (
-              <Button variant="outline" size="sm" onClick={() => setAmount(average)}>
-                Use this
-              </Button>
-            )}
-          </p>
-        )}
-        {isLatest && <CarryOver row={row} />}
-        <Link
-          to="/activity"
-          search={{ category: category_id, ...monthRange(month) }}
-          className="block text-sm text-link"
-        >
-          See {row.name} transactions
-        </Link>
-        <FormError error={save.error} />
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" disabled={!valid} pending={save.isPending}>
-            Save budget
-          </Button>
-          {row.budget !== null && (
-            <Button variant="ghost" pending={save.isPending} onClick={onStop}>
-              Stop budgeting
+      <BudgetForm key={row.category_id} {...props} />
+    </Dialog>
+  )
+}
+
+function BudgetForm(props: EditBudgetProps) {
+  const { row, month, isLatest, isPlanned, onClose, onNext, onStop } = props
+  const save = useSetBudget({ showsOwnError: true })
+  const [amount, setAmount] = useState(row.budget ?? '')
+  const parsed = parseAmount(amount)
+  const valid = parsed !== null && !isNegative(parsed)
+  const { category_id, recent_average: average } = row
+
+  // A month that hasn't started has nothing to show, so link to the ones that shaped it.
+  const dates = isPlanned
+    ? { from: `${addMonths(month, -3)}-01`, to: monthRange(addMonths(month, -1)).to }
+    : monthRange(month)
+
+  function submit(then: () => void) {
+    if (valid) save.mutate({ category_id, month, amount: parsed }, { onSuccess: then })
+  }
+
+  return (
+    <form
+      onSubmit={(event: FormEvent) => {
+        event.preventDefault()
+        submit(onClose)
+      }}
+      className="space-y-5"
+    >
+      <Field label="Amount each month">
+        <MoneyInput placeholder="$0" autoFocus value={amount} onChange={setAmount} />
+      </Field>
+      {isUsual(average) && (
+        <p className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm text-muted">
+          You usually spend {formatMoney(average)} a month.
+          {parsed !== null && toCents(parsed) === toCents(average) ? null : (
+            <Button variant="outline" size="sm" onClick={() => setAmount(average)}>
+              Use this
             </Button>
           )}
-        </div>
-      </form>
-    </Dialog>
+        </p>
+      )}
+      {isLatest && <CarryOver row={row} />}
+      <Link
+        to="/activity"
+        search={{ category: category_id, ...dates }}
+        className="block text-sm text-link"
+      >
+        See {isPlanned ? 'recent ' : ''}
+        {row.name} transactions
+      </Link>
+      <FormError error={save.error} />
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={!valid} pending={save.isPending}>
+          Save budget
+        </Button>
+        {onNext && (
+          <Button
+            variant="outline"
+            disabled={!valid}
+            pending={save.isPending}
+            onClick={() => submit(onNext)}
+          >
+            Save and next
+          </Button>
+        )}
+        {row.budget !== null && (
+          <Button variant="ghost" pending={save.isPending} onClick={onStop}>
+            Stop budgeting
+          </Button>
+        )}
+      </div>
+    </form>
   )
 }
 

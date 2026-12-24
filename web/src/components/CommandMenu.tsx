@@ -1,14 +1,21 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { MagnifyingGlass } from '@phosphor-icons/react'
+import { Bank, MagnifyingGlass, Tag } from '@phosphor-icons/react'
+import { accountsQuery, categoriesQuery } from '@/api/queries'
 import { AssistantIcon, type PageIcon } from '@/components/PageIcons'
 import { Dialog as Radix } from 'radix-ui'
 import { cn } from '@/lib/cn'
 import { IS_STATIC_DEMO } from '@/lib/demo'
 import { MAIN_PAGES, MORE_PAGES } from '@/lib/pages'
 
+/** Enough to find one by name without burying the search below them. */
+const MOST_MATCHES = 4
+
 interface Command {
   label: string
+  /** Says what the label is when that isn't obvious. */
+  kind?: string
   icon: PageIcon
   run: () => void
   /** Opens another page, so focus belongs there afterward. */
@@ -61,16 +68,41 @@ function Commands({ onClose, onLeave, onAsk }: CommandsProps) {
   const list = useRef<HTMLUListElement>(null)
   const listId = useId()
   const term = text.trim()
+  const { data: categories = [] } = useQuery(categoriesQuery)
+  const { data: accounts = [] } = useQuery(accountsQuery)
 
-  const all: Command[] = [
-    ...[...MAIN_PAGES, ...MORE_PAGES].map(({ to, label, icon }) => ({
+  const matches = (name: string) => name.toLowerCase().includes(term.toLowerCase())
+  const commands: Command[] = [...MAIN_PAGES, ...MORE_PAGES]
+    .filter(({ label }) => matches(label))
+    .map(({ to, label, icon }) => ({
       label,
       icon,
       leaves: true,
       run: () => void navigate({ to }),
-    })),
-  ]
-  const commands = all.filter(({ label }) => label.toLowerCase().includes(term.toLowerCase()))
+    }))
+  if (term.length > 1) {
+    for (const { id, name } of categories
+      .filter(({ name }) => matches(name))
+      .slice(0, MOST_MATCHES)) {
+      commands.push({
+        label: name,
+        kind: 'Category',
+        icon: Tag,
+        leaves: true,
+        run: () => void navigate({ to: '/activity', search: { category: id } }),
+      })
+    }
+    const visible = accounts.filter(({ name, hidden }) => !hidden && matches(name))
+    for (const { id, name } of visible.slice(0, MOST_MATCHES)) {
+      commands.push({
+        label: name,
+        kind: 'Account',
+        icon: Bank,
+        leaves: true,
+        run: () => void navigate({ to: '/activity', search: { account: id } }),
+      })
+    }
+  }
   if (term) {
     commands.push({
       label: `Search activity for "${term}"`,
@@ -134,7 +166,7 @@ function Commands({ onClose, onLeave, onAsk }: CommandsProps) {
       >
         {commands.map((command, index) => (
           <li
-            key={command.label}
+            key={`${index}-${command.label}`}
             id={`${listId}-${index}`}
             role="option"
             aria-selected={index === active}
@@ -146,7 +178,8 @@ function Commands({ onClose, onLeave, onAsk }: CommandsProps) {
             )}
           >
             <command.icon className="size-4 shrink-0 text-muted" aria-hidden />
-            <span className="truncate">{command.label}</span>
+            <span className="flex-1 truncate">{command.label}</span>{' '}
+            {command.kind && <span className="text-muted">{command.kind}</span>}
           </li>
         ))}
       </ul>

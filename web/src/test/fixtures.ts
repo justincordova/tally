@@ -128,6 +128,7 @@ export const makeBudgetMonth = (fields: Partial<BudgetMonth> = {}): BudgetMonth 
   net_spending: '476.00',
   left: '24.00',
   unbudgeted_spending: '1450.00',
+  average_income: '4300.00',
   categories: [makeBudget(), overBudget, noBudget],
   ...fields,
 })
@@ -215,6 +216,7 @@ export const makeSeries = (fields: Partial<Series> = {}): Series => ({
   status: 'active',
   dismissed: false,
   monthly_amount: '-15.99',
+  is_new: false,
   ...fields,
 })
 

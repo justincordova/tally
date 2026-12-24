@@ -142,4 +142,10 @@ describe('readSavedData', () => {
       "This demo doesn't include that month.",
     )
   })
+
+  it('finds one transaction, for a link that opens it', async () => {
+    vi.stubGlobal('fetch', async () => Response.json(rows))
+    await expect(readSavedData('GET', '/transactions/3')).resolves.toEqual(rows[2])
+    await expect(readSavedData('GET', '/transactions/99')).rejects.toMatchObject({ status: 404 })
+  })
 })

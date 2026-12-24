@@ -15,19 +15,28 @@ interface PreviewProps {
   currency: string
   saving: boolean
   error: Error | null
+  decisions: Decisions
+  onDecide: (decisions: Decisions) => void
   onBack: () => void
-  onSave: (decisions: Decisions) => void
+  onSave: () => void
 }
 
 const ROWS_SHOWN = 100
 
-export function Preview({ preview, currency, saving, error, onBack, onSave }: PreviewProps) {
-  const [decisions, setDecisions] = useState<Decisions>({})
+export function Preview(props: PreviewProps) {
+  const { preview, currency, saving, error, decisions, onDecide, onBack, onSave } = props
   const [showAll, setShowAll] = useState(false)
   const [leavesOut, setLeavesOut] = useState(false)
   const uncertain = preview.rows.filter(({ status }) => status === 'possible_duplicate')
   const fresh = preview.rows.filter(({ status }) => status === 'new')
   const undecided = uncertain.filter(({ fingerprint }) => !decisions[fingerprint]).length
+
+  /** Leaves the choices already made alone. */
+  function decideRest(choice: 'import' | 'skip') {
+    const rest = uncertain.map(({ fingerprint }) => [fingerprint, choice])
+    onDecide({ ...Object.fromEntries(rest), ...decisions })
+  }
+
   const total =
     fresh.length + uncertain.filter(({ fingerprint }) => decisions[fingerprint] === 'import').length
 
@@ -89,17 +98,16 @@ export function Preview({ preview, currency, saving, error, onBack, onSave }: Pr
                 Same amount as something already here, within three days.
               </p>
             </div>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() =>
-                setDecisions(
-                  Object.fromEntries(uncertain.map(({ fingerprint }) => [fingerprint, 'skip'])),
-                )
-              }
-            >
-              Skip all
-            </Button>
+            {undecided > 0 && (
+              <div className="flex gap-2">
+                <Button variant="outline" size="sm" onClick={() => decideRest('import')}>
+                  {undecided < uncertain.length ? 'Import the rest' : 'Import all'}
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => decideRest('skip')}>
+                  {undecided < uncertain.length ? 'Skip the rest' : 'Skip all'}
+                </Button>
+              </div>
+            )}
           </div>
           <ul className="rows text-sm">
             {uncertain.map((row) => (
@@ -132,7 +140,7 @@ export function Preview({ preview, currency, saving, error, onBack, onSave }: Pr
                         name={row.fingerprint}
                         className="size-4 accent-accent"
                         checked={decisions[row.fingerprint] === choice}
-                        onChange={() => setDecisions({ ...decisions, [row.fingerprint]: choice })}
+                        onChange={() => onDecide({ ...decisions, [row.fingerprint]: choice })}
                       />
                       {choice === 'import' ? 'Import' : 'Skip'}
                     </label>
@@ -170,11 +178,7 @@ export function Preview({ preview, currency, saving, error, onBack, onSave }: Pr
       )}
       <FormError error={error} />
       <div className="flex flex-wrap items-center gap-2">
-        <Button
-          disabled={undecided > 0 || total === 0}
-          pending={saving}
-          onClick={() => onSave(decisions)}
-        >
+        <Button disabled={undecided > 0 || total === 0} pending={saving} onClick={onSave}>
           {saving
             ? 'Importing'
             : `Import ${total === 1 ? '1 transaction' : `${total} transactions`}`}

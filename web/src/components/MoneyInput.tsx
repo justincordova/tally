@@ -8,8 +8,15 @@ interface MoneyInputProps extends Omit<ComponentProps<typeof Input>, 'onChange' 
   allowNegative?: boolean
 }
 
-/** A text box for an amount. Once you leave it, it says so if the amount can't be read. */
-export function MoneyInput({ value, onChange, onBlur, allowNegative, ...props }: MoneyInputProps) {
+/** A text box for an amount. Once you leave it or press Enter, it says so if the amount can't be read. */
+export function MoneyInput({
+  value,
+  onChange,
+  onBlur,
+  onKeyDown,
+  allowNegative,
+  ...props
+}: MoneyInputProps) {
   const errorId = useId()
   const [finished, setFinished] = useState(false)
   const parsed = parseAmount(value)
@@ -26,6 +33,10 @@ export function MoneyInput({ value, onChange, onBlur, allowNegative, ...props }:
         onChange={(event) => {
           setFinished(false)
           onChange(event.target.value)
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') setFinished(true)
+          onKeyDown?.(event)
         }}
         onBlur={(event) => {
           setFinished(true)

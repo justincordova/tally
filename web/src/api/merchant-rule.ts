@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { rulesQuery, useSaveRule } from '@/api/queries'
+import { useRuleNotice } from '@/api/rule-notice'
 import type { CategoryRef, RulePattern, Transaction } from '@/api/types'
-import { showNotice } from '@/lib/notice'
 import { matchesPattern, steadyPart, type RuleDraft } from '@/lib/rules'
 import { nameOf } from '@/lib/transactions'
 
@@ -20,6 +20,7 @@ function patternFor({ merchant, description }: Transaction): RulePattern {
 /** Uses one category for every charge from a merchant. */
 export function useMerchantRule() {
   const save = useSaveRule()
+  const announce = useRuleNotice()
   const { data: rules } = useQuery(rulesQuery)
 
   function find(transaction: Transaction) {
@@ -62,11 +63,8 @@ export function useMerchantRule() {
           first: true,
         },
         {
-          onSuccess: () =>
-            showNotice({
-              message: `${nameOf(transaction)} will always be ${category.name}.`,
-              tone: 'info',
-            }),
+          onSuccess: (rule) =>
+            announce(`${nameOf(transaction)} will always be ${category.name}.`, rule),
           onError,
         },
       )

@@ -90,7 +90,8 @@ async function apply(proposal: Proposal): Promise<() => Promise<void>> {
     }
     case 'rule': {
       const { field, match, value, category_id } = proposal
-      const body = { field, match, value, category_id }
+      // First, or an older rule that also matches would win and nothing would change.
+      const body = { field, match, value, category_id, first: true }
       const { id } = await request<Rule>('POST', '/rules', { body })
       return async () => {
         try {

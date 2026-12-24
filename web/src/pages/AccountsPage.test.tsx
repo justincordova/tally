@@ -86,3 +86,17 @@ it('removes a bank only after a choice about its history', async () => {
   expect(await dialog.findByRole('alert')).toHaveTextContent('The database is resting.')
   expect(api.callsTo('DELETE /plaid/items/7')).toHaveLength(1)
 })
+
+it('still offers to undo an import after many syncs', async () => {
+  const syncs = Array.from({ length: 12 }, (_, index) => makeRun({ id: 20 + index }))
+  const old = makeRun({ id: 9, kind: 'csv', plaid_item_id: null, can_undo: true })
+  renderRoute('/accounts', { 'GET /sync/runs': [...syncs, old] })
+  expect(await screen.findByRole('button', { name: 'Undo import' })).toBeVisible()
+})
+
+it('shows what is wrong with a balance when Enter is pressed', async () => {
+  const { user } = renderRoute('/accounts')
+  await user.click(await screen.findByRole('button', { name: 'Add a CSV account' }))
+  await user.type(await screen.findByLabelText(/^Current balance/), 'lots{Enter}')
+  expect(screen.getByLabelText(/^Current balance/)).toBeInvalid()
+})

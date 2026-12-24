@@ -320,12 +320,15 @@ it('undoes a review only once', async () => {
 })
 
 it('offers to use a new category every time, ahead of other rules', async () => {
-  const { api, user } = await openInbox(undefined, { 'POST /rules': makeRule() })
+  const { api, user } = await openInbox(undefined, {
+    'POST /rules': { ...makeRule({ id: 9 }), changed: 3 },
+    'DELETE /rules/9': () => new Response(null, { status: 204 }),
+  })
   await user.keyboard('jc')
   await screen.findByRole('combobox', { name: 'Search categories' })
   await user.keyboard('groc{Enter}')
   await user.click(await screen.findByRole('button', { name: 'Always do this' }))
-  await screen.findByText('Green Market will always be Groceries.')
+  await screen.findByText('Green Market will always be Groceries. 3 past transactions updated.')
   expect(api.callsTo('POST /rules')[0]?.body).toEqual({
     field: 'merchant',
     match: 'equals',
@@ -333,10 +336,12 @@ it('offers to use a new category every time, ahead of other rules', async () => 
     category_id: groceries.id,
     first: true,
   })
+  await user.click(screen.getByRole('button', { name: 'Undo' }))
+  await waitFor(() => expect(api.callsTo('DELETE /rules/9')).toHaveLength(1))
 })
 
 it('repeats the last category for its merchant with A', async () => {
-  const { api, user } = await openInbox(undefined, { 'POST /rules': makeRule() })
+  const { api, user } = await openInbox(undefined, { 'POST /rules': { ...makeRule(), changed: 0 } })
   await user.keyboard('a')
   expect(api.callsTo('POST /rules')).toEqual([])
   await user.keyboard('jc')
@@ -353,7 +358,7 @@ it('starts a rule from the steady part of a bank description', async () => {
   const imported = makeTransaction({ id: 1, merchant: null, description: 'GRN MKT 0088 12/04' })
   const { api, user } = await openInbox([imported], {
     'GET /rules': [],
-    'POST /rules': makeRule(),
+    'POST /rules': { ...makeRule(), changed: 0 },
     'POST /rules/preview': { matches: 3 },
   })
   await user.keyboard('c')
@@ -385,4 +390,13 @@ it('clears old months at once, after asking', async () => {
   await user.click(screen.getByRole('button', { name }))
   expect(await screen.findByText('Marked 212 earlier transactions as reviewed.')).toBeVisible()
   expect(api.callsTo('POST /transactions/review')[0]?.body).toEqual({ before: '2026-12-01' })
+})
+
+it('keeps the category when the menu is opened and Enter is pressed', async () => {
+  const { api, user } = await openInbox()
+  await user.keyboard('c')
+  await screen.findByRole('combobox', { name: 'Search categories' })
+  await user.keyboard('{Enter}')
+  await waitFor(() => expect(screen.queryByRole('combobox')).not.toBeInTheDocument())
+  expect(api.callsTo('PATCH /transactions/1')).toEqual([])
 })

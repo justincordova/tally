@@ -16,6 +16,7 @@ import { RollingMoney } from '@/components/RollingMoney'
 import { Section } from '@/components/Section'
 import { SyncButton } from '@/components/SyncButton'
 import { cn } from '@/lib/cn'
+import { readMonth } from '@/lib/filters'
 import {
   addMonths,
   daysBetween,
@@ -38,9 +39,9 @@ const route = getRouteApi('/')
 
 export function OverviewPage() {
   const { today } = useSession()
-  const { month = monthOf(today) } = route.useSearch()
   const navigate = route.useNavigate()
   const latest = monthOf(today)
+  const { month = latest } = readMonth(route.useSearch(), latest)
   const { data: banks } = useQuery(plaidItemsQuery)
   const query = useQuery({
     ...dashboardQuery(month === latest ? undefined : month),
@@ -176,6 +177,7 @@ function MoreLink({
 const CHANGE_MARKS = {
   category_ahead: { icon: TrendUp, tone: 'text-warning' },
   price_increase: { icon: Repeat, tone: 'text-warning' },
+  new_recurring: { icon: Repeat, tone: 'text-accent' },
   to_review: { icon: Tray, tone: 'text-accent' },
 }
 
@@ -275,7 +277,8 @@ interface ChangeProps {
 
 function Change({ change, month, isCurrent }: ChangeProps) {
   switch (change.type) {
-    case 'category_ahead':
+    case 'category_ahead': {
+      const before = isCurrent ? 'the same days last month' : formatMonthName(addMonths(month, -1))
       return (
         <>
           <Link
@@ -285,10 +288,12 @@ function Change({ change, month, isCurrent }: ChangeProps) {
           >
             {change.category}
           </Link>{' '}
-          is {formatMoney(change.difference)} ahead of{' '}
-          {isCurrent ? 'the same days last month' : formatMonthName(addMonths(month, -1))}.
+          {isZero(change.spent_last_month)
+            ? `is at ${formatMoney(change.spent)}, with nothing spent in ${before}.`
+            : `is ${formatMoney(change.difference)} ahead of ${before} (${formatMoney(change.spent)}, up from ${formatMoney(change.spent_last_month)}).`}
         </>
       )
+    }
     case 'price_increase':
       return (
         <>
@@ -300,6 +305,19 @@ function Change({ change, month, isCurrent }: ChangeProps) {
           </Link>{' '}
           went up from {formatMoney(change.old_amount, { absolute: true })} to{' '}
           {formatMoney(change.new_amount, { absolute: true })}.
+        </>
+      )
+    case 'new_recurring':
+      return (
+        <>
+          <Link
+            to="/recurring"
+            className="font-medium underline decoration-control underline-offset-2"
+          >
+            {change.merchant}
+          </Link>{' '}
+          looks like a new {change.cadence} charge of{' '}
+          {formatMoney(change.amount, { absolute: true })}.
         </>
       )
     case 'to_review':
@@ -327,7 +345,13 @@ function UpcomingBills({ bills }: { bills: Dashboard['bills_due'] }) {
               className="flex items-center justify-between gap-4 py-2.5 last:pb-0"
             >
               <span className="min-w-0">
-                <span className="block truncate text-sm font-medium">{bill.merchant}</span>
+                <Link
+                  to="/activity"
+                  search={{ series: bill.series_id }}
+                  className="block truncate text-sm font-medium decoration-control underline-offset-2 hover:underline"
+                >
+                  {bill.merchant}
+                </Link>
                 <span className={cn('text-sm text-muted', bill.overdue && 'text-warning')}>
                   {bill.overdue ? 'Expected ' : ''}
                   {formatDay(bill.expected_on)}

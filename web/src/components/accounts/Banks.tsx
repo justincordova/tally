@@ -140,35 +140,37 @@ function RecentRuns({ items }: { items: PlaidItem[] }) {
   return (
     <Section title="Recent activity">
       <ul className="rows text-sm">
-        {data.slice(0, 8).map((run) => (
-          <li
-            key={run.id}
-            className="flex flex-wrap items-center justify-between gap-x-6 gap-y-0.5 px-3 py-2.5"
-          >
-            <span>{bankName(run.plaid_item_id) ?? RUN_KIND[run.kind]}</span>
-            <span className={cn('flex-1', run.status === 'failed' ? 'text-over' : 'text-muted')}>
-              {run.status === 'failed'
-                ? `Failed. ${run.error ?? ''}`
-                : run.status === 'running'
-                  ? 'In progress'
-                  : run.kind === 'backup'
-                    ? 'Saved'
-                    : countsOf(run)}
-            </span>
-            <time dateTime={run.started_at} className="text-muted">
-              {formatTime(run.started_at)}
-            </time>
-            {run.can_undo && (
-              <ConfirmButton
-                size="sm"
-                label="Undo import"
-                keepLabel="Keep it"
-                pending={undo.isPending && undo.variables === run.id}
-                onConfirm={() => undo.mutate(run.id)}
-              />
-            )}
-          </li>
-        ))}
+        {data
+          .filter((run, index) => index < 8 || run.can_undo)
+          .map((run) => (
+            <li
+              key={run.id}
+              className="flex flex-wrap items-center justify-between gap-x-6 gap-y-0.5 px-3 py-2.5"
+            >
+              <span>{bankName(run.plaid_item_id) ?? RUN_KIND[run.kind]}</span>
+              <span className={cn('flex-1', run.status === 'failed' ? 'text-over' : 'text-muted')}>
+                {run.status === 'failed'
+                  ? `Failed. ${run.error ?? ''}`
+                  : run.status === 'running'
+                    ? 'In progress'
+                    : run.kind === 'backup'
+                      ? 'Saved'
+                      : countsOf(run)}
+              </span>
+              <time dateTime={run.started_at} className="text-muted">
+                {formatTime(run.started_at)}
+              </time>
+              {run.can_undo && (
+                <ConfirmButton
+                  size="sm"
+                  label="Undo import"
+                  keepLabel="Keep it"
+                  pending={undo.isPending && undo.variables === run.id}
+                  onConfirm={() => undo.mutate(run.id)}
+                />
+              )}
+            </li>
+          ))}
       </ul>
     </Section>
   )

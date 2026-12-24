@@ -159,7 +159,10 @@ function List({ rows, paid = false, saving, onToggle }: ListProps) {
               >
                 {row.merchant}
               </Link>
-              <p className="text-sm text-muted">{CADENCE[row.cadence]}</p>
+              <p className="text-sm text-muted">
+                {CADENCE[row.cadence]}
+                {row.is_new && current && <span className="font-medium text-accent"> New</span>}
+              </p>
             </div>
             <p className="figures text-right text-[0.9375rem] font-medium md:order-2">
               {formatMoney(row.expected_amount, { absolute: true })}

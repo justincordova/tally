@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Check } from '@phosphor-icons/react'
 import { dropdownOption } from '@/components/ui/dropdown'
 import { cn } from '@/lib/cn'
@@ -19,17 +19,22 @@ interface SearchListProps<T> {
 export function SearchList<T>(props: SearchListProps<T>) {
   const { label, find, optionKey, isSelected, children, status, onChoose } = props
   const [search, setSearch] = useState('')
-  const [active, setActive] = useState(0)
+  // Starts on the current choice, so opening the list and pressing Enter changes nothing.
+  const [active, setActive] = useState(() => Math.max(0, find('').findIndex(isSelected)))
   const listId = useId()
   const list = useRef<HTMLUListElement>(null)
   const term = search.trim()
   const options = find(term)
   const message = status(term, options.length)
 
+  useEffect(() => {
+    list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'center' })
+  }, [])
+
   function move(step: number) {
     const next = Math.max(0, Math.min(active + step, options.length - 1))
     setActive(next)
-    list.current?.children[next]?.scrollIntoView({ block: 'nearest' })
+    list.current?.children[next]?.scrollIntoView?.({ block: 'nearest' })
   }
 
   function onKeyDown(event: KeyboardEvent) {

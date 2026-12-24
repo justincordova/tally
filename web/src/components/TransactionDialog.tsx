@@ -14,17 +14,24 @@ import { Textarea } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { formatFullDay } from '@/lib/dates'
 import { showNotice } from '@/lib/notice'
-import type { RuleDraft } from '@/lib/rules'
+import { steadyPart, type RuleDraft } from '@/lib/rules'
 import { nameOf } from '@/lib/transactions'
 
 interface TransactionDialogProps {
   transaction: Transaction | null
   onClose: () => void
+  /** Called instead when a link in the dialog leads elsewhere, if the page closes it anyway. */
+  onLeave?: () => void
   /** Receives the saved version, so the open dialog stays current. */
   onChange: (transaction: Transaction) => void
 }
 
-export function TransactionDialog({ transaction, onClose, onChange }: TransactionDialogProps) {
+export function TransactionDialog({
+  transaction,
+  onClose,
+  onLeave = onClose,
+  onChange,
+}: TransactionDialogProps) {
   if (!transaction) return null
   return (
     <Dialog
@@ -38,7 +45,7 @@ export function TransactionDialog({ transaction, onClose, onChange }: Transactio
         key={transaction.id}
         transaction={transaction}
         onChange={onChange}
-        onClose={onClose}
+        onLeave={onLeave}
       />
     </Dialog>
   )
@@ -47,11 +54,11 @@ export function TransactionDialog({ transaction, onClose, onChange }: Transactio
 function Details({
   transaction,
   onChange,
-  onClose,
+  onLeave,
 }: {
   transaction: Transaction
   onChange: (transaction: Transaction) => void
-  onClose: () => void
+  onLeave: () => void
 }) {
   const update = useUpdateTransaction()
   // Separate, because another edit would drop what this one does when it fails.
@@ -59,6 +66,8 @@ function Details({
   const restoreSplits = useSaveSplits({ showsOwnError: false })
   const [splitting, setSplitting] = useState(false)
   const { id, category, splits } = transaction
+  // The end of a bank description often changes every time, so it would find only this one.
+  const seller = transaction.merchant || steadyPart(transaction.description)
   const draftNotes = useRef(transaction.notes)
   const savedNotes = useRef(transaction.notes)
 
@@ -123,11 +132,11 @@ function Details({
         </p>
         <Link
           to="/activity"
-          search={{ q: nameOf(transaction) }}
-          onClick={onClose}
+          search={{ q: seller }}
+          onClick={onLeave}
           className="mt-1 inline-block text-sm text-link"
         >
-          See all from {nameOf(transaction)}
+          See all from {seller}
         </Link>
         {transaction.pending && (
           <p className="mt-1 text-sm text-muted">

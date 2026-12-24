@@ -43,6 +43,8 @@ export function QueryState<T>({ query, children }: QueryStateProps<T>) {
       )}
       <div
         aria-busy={isPlaceholderData}
+        // Opening something from the old month would lose it when the new one arrives.
+        inert={isPlaceholderData}
         className={cn(
           'transition-opacity duration-150',
           isPlaceholderData && 'opacity-60 delay-150',

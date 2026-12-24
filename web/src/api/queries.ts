@@ -22,6 +22,7 @@ import type {
   ReviewResult,
   Rule,
   RulePattern,
+  SavedRule,
   Series,
   SplitInput,
   SyncRun,
@@ -30,6 +31,7 @@ import type {
   TransactionPage,
   TransactionSummary,
 } from '@/api/types'
+import { useIsGone } from '@/api/use-is-gone'
 import { showNotice } from '@/lib/notice'
 
 export interface TransactionFilters {
@@ -114,6 +116,12 @@ export const transactionsQuery = (filters: TransactionFilters, limit = 100) =>
     getNextPageParam: (page) => page.next_cursor ?? undefined,
   })
 
+export const transactionQuery = (id: number) =>
+  queryOptions({
+    queryKey: ['transaction', id],
+    queryFn: () => request<Transaction>('GET', `/transactions/${id}`),
+  })
+
 export const transactionSummaryQuery = (filters: TransactionFilters) =>
   queryOptions({
     queryKey: ['transaction-summary', filters],
@@ -157,6 +165,8 @@ async function replaceTransaction(client: QueryClient, changed: Transaction) {
   )
   await client.cancelQueries({ queryKey: ['transactions'] })
   editLists(client, (item) => (item.id === changed.id ? changed : item))
+  // For details opened from a link, or still open after the row leaves a filtered list.
+  client.setQueryData(transactionQuery(changed.id).queryKey, changed)
   refreshTotals(client)
   // Mark other cached lists as old, so they reload the next time they are opened.
   void client.invalidateQueries({ queryKey: ['transactions'], refetchType: 'none' })
@@ -178,8 +188,9 @@ export function useUpdateTransaction() {
 
 export function useSaveSplits({ showsOwnError = true } = {}) {
   const client = useQueryClient()
+  const isGone = useIsGone()
   return useMutation({
-    meta: { showsOwnError },
+    meta: { showsOwnError, isGone },
     mutationFn: ({ id, splits }: { id: number; splits: SplitInput[] }) =>
       request<Transaction>('PUT', `/transactions/${id}/splits`, { body: { splits } }),
     onSuccess: (changed) => replaceTransaction(client, changed),
@@ -223,10 +234,11 @@ function useChange<Input, Output>(
   }: { showsOwnError?: boolean; mutationKey?: MutationKey } = {},
 ) {
   const client = useQueryClient()
+  const isGone = useIsGone()
   return useMutation({
     mutationKey,
     mutationFn,
-    meta: { showsOwnError },
+    meta: { showsOwnError, isGone },
     onSuccess: () =>
       client.invalidateQueries({ predicate: (query) => query.queryKey[0] !== 'session' }),
   })
@@ -303,10 +315,20 @@ export const useSaveRule = () =>
   useChange(
     ({ id, ...body }: RulePattern & { category_id: number; first?: boolean; id?: number }) =>
       id === undefined
-        ? request<Rule>('POST', '/rules', { body })
-        : request<Rule>('PATCH', `/rules/${id}`, { body }),
+        ? request<SavedRule>('POST', '/rules', { body })
+        : request<SavedRule>('PATCH', `/rules/${id}`, { body }),
     { showsOwnError: true },
   )
+
+/** Puts one saved rule back as it was. `before` is the full list from before the change. */
+export const useUndoRule = () =>
+  useChange(async ({ id, before }: { id: number; before: Rule[] }) => {
+    const old = before.find((rule) => rule.id === id)
+    if (!old) return request('DELETE', `/rules/${id}`)
+    const { field, match, value, category_id } = old
+    await request('PATCH', `/rules/${id}`, { body: { field, match, value, category_id } })
+    return request('PUT', '/rules/order', { body: { ids: before.map((rule) => rule.id) } })
+  })
 
 export const useDeleteRule = () =>
   useChange((id: number) => request<void>('DELETE', `/rules/${id}`), { showsOwnError: true })

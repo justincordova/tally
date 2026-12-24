@@ -1,5 +1,5 @@
 import type { TransactionFilters } from '@/api/queries'
-import { isDay } from '@/lib/dates'
+import { isDay, isMonth } from '@/lib/dates'
 import { parseAmount } from '@/lib/money'
 
 const STATUSES = ['unreviewed', 'pending', 'excluded'] as const
@@ -17,6 +17,8 @@ export interface ActivitySearch {
   min?: string
   max?: string
   status?: (typeof STATUSES)[number]
+  /** The transaction whose details are open. It isn't a filter. */
+  open?: number
 }
 
 const id = (value: unknown) =>
@@ -25,8 +27,21 @@ const id = (value: unknown) =>
 const amount = (value: unknown) =>
   value === undefined || value === '' ? undefined : (parseAmount(String(value)) ?? undefined)
 
+/*
+ * The router keeps values its `validateSearch` drops, so pages also pass their search through
+ * these readers. Otherwise a mistyped link would reach the page as it is.
+ */
+
+/** Reads the month in the URL. Months after `latest` can't be opened. */
+export function readMonth(search: { month?: unknown }, latest?: string): { month?: string } {
+  if (!isMonth(search.month)) return {}
+  return { month: latest !== undefined && search.month > latest ? latest : search.month }
+}
+
 /** Reads a URL that may have been typed or shortened by hand, dropping anything invalid. */
-export function readActivitySearch(search: Record<string, unknown>): ActivitySearch {
+export function readActivitySearch(search: {
+  [key in keyof ActivitySearch]?: unknown
+}): ActivitySearch {
   const status = STATUSES.find((option) => option === search.status)
   const result: ActivitySearch = {
     q: search.q === undefined || search.q === '' ? undefined : String(search.q),
@@ -40,6 +55,7 @@ export function readActivitySearch(search: Record<string, unknown>): ActivitySea
     min: amount(search.min)?.replace('-', ''),
     max: amount(search.max)?.replace('-', ''),
     status,
+    open: id(search.open),
   }
   return Object.fromEntries(Object.entries(result).filter(([, value]) => value !== undefined))
 }

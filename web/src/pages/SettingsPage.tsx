@@ -28,7 +28,7 @@ import { formatTime } from '@/lib/dates'
 import { showNotice } from '@/lib/notice'
 import { setTheme, useTheme } from '@/lib/preferences'
 import { REVIEW_SHORTCUTS } from '@/lib/shortcuts'
-import { SETTINGS_SECTIONS, type SettingsSection } from '@/lib/settings'
+import { readSection, SETTINGS_SECTIONS, type SettingsSection } from '@/lib/settings'
 import { THEMES } from '@/lib/themes'
 
 const route = getRouteApi('/settings')
@@ -48,7 +48,7 @@ const SECTIONS: Record<SettingsSection, SectionInfo> = {
 }
 
 export function SettingsPage() {
-  const { section = SETTINGS_SECTIONS[0] ?? 'appearance' } = route.useSearch()
+  const section = readSection(route.useSearch().section) ?? SETTINGS_SECTIONS[0] ?? 'appearance'
   const { Content } = SECTIONS[section]
   const nav = useRef<HTMLElement>(null)
 
@@ -126,7 +126,7 @@ function Profile() {
             </Field>
           </div>
           <FormError error={edit.error} />
-          <Button type="submit" disabled={edit.isPending || name.trim() === session.name}>
+          <Button type="submit" disabled={name.trim() === session.name} pending={edit.isPending}>
             Save name
           </Button>
         </form>
@@ -211,6 +211,8 @@ function EmailForm() {
 function PasswordForm() {
   const { email } = useSession()
   const edit = useEditProfile()
+  const [shown, setShown] = useState(false)
+  const type = shown ? 'text' : 'password'
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -224,6 +226,7 @@ function PasswordForm() {
       {
         onSuccess: () => {
           form.reset()
+          setShown(false)
           confirm('Password changed. Other devices are logged out.')
         },
       },
@@ -237,16 +240,21 @@ function PasswordForm() {
         <input type="hidden" name="username" autoComplete="username" value={email} />
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Current password">
-            <Input name="current" type="password" autoComplete="current-password" required />
+            <Input name="current" type={type} autoComplete="current-password" required />
           </Field>
           <Field label="New password" hint="At least 12 characters.">
-            <Input name="new" type="password" autoComplete="new-password" required minLength={12} />
+            <Input name="new" type={type} autoComplete="new-password" required minLength={12} />
           </Field>
         </div>
         <FormError error={edit.error} />
-        <Button type="submit" pending={edit.isPending}>
-          Change password
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" pending={edit.isPending}>
+            Change password
+          </Button>
+          <Button variant="ghost" onClick={() => setShown(!shown)}>
+            {shown ? 'Hide passwords' : 'Show passwords'}
+          </Button>
+        </div>
       </form>
     </Section>
   )
@@ -311,6 +319,7 @@ const SHORTCUTS: { title: string; keys: [string[], string][] }[] = [
     title: 'Anywhere',
     keys: [
       [['⌘ or Ctrl', 'K'], 'Search or go to a page'],
+      [['⌘ or Ctrl', 'Z'], 'Undo the change just announced'],
       [['['], 'Fold or unfold the sidebar'],
     ],
   },

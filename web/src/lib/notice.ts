@@ -45,6 +45,15 @@ export function dismissNotice(notice = current) {
   set(null)
 }
 
+/** Runs the Undo on screen, and reports whether there was one. */
+export function undoFromNotice(): boolean {
+  const notice = current
+  if (notice?.action?.label !== 'Undo') return false
+  notice.action.run()
+  dismissNotice(notice)
+  return true
+}
+
 export function useNotice(): Notice | null {
   return useSyncExternalStore(
     (listener) => {

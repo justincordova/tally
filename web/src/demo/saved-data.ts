@@ -45,6 +45,13 @@ export async function readSavedData(
     ])
     return summarizeTransactions(rows, categories, query)
   }
+  const single = /^\/transactions\/(\d+)$/.exec(path)
+  if (single) {
+    const rows = await load<Transaction[]>('transactions')
+    const row = rows.find(({ id }) => id === Number(single[1]))
+    if (!row) throw new ApiError(404, 'That transaction does not exist.')
+    return row
+  }
   const name = path.slice(1).replaceAll('/', '-')
   if (path === '/dashboard' || path === '/budgets') {
     const { today } = await load<{ today: string }>('auth-session')

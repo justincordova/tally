@@ -1,11 +1,12 @@
 import { useEffect, useEffectEvent, useId, useRef, useState, type ComponentProps } from 'react'
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { getRouteApi, Link } from '@tanstack/react-router'
+import { getRouteApi, Link, useRouter } from '@tanstack/react-router'
 import { MagnifyingGlass, Receipt, SlidersHorizontal } from '@phosphor-icons/react'
 import {
   accountsQuery,
   categoriesQuery,
   recurringQuery,
+  transactionQuery,
   transactionsQuery,
   transactionSummaryQuery,
   type TransactionFilters,
@@ -18,6 +19,7 @@ import { Empty, QueryState } from '@/components/QueryState'
 import { TransactionDialog } from '@/components/TransactionDialog'
 import { TransactionRow } from '@/components/TransactionRow'
 import { Button } from '@/components/ui/button'
+import { Dialog } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
@@ -38,18 +40,40 @@ function groupByDay(transactions: Transaction[]): [string, Transaction[]][] {
 }
 
 export function ActivityPage() {
-  const search = route.useSearch()
+  const { open, ...search } = readActivitySearch(route.useSearch())
   const navigate = route.useNavigate()
   const filters = toApiFilters(search)
   const query = useInfiniteQuery({
     ...transactionsQuery(filters),
     placeholderData: keepPreviousData,
   })
-  const [open, setOpen] = useState<Transaction | null>(null)
   const filtered = Object.keys(search).length > 0
 
   function change(edit: Record<string, unknown>) {
     void navigate({ search: readActivitySearch({ ...search, ...edit }), replace: true })
+  }
+
+  const listed = query.data?.pages
+    .flatMap((page) => page.items)
+    .find((transaction) => transaction.id === open)
+  // A link can open a transaction that isn't on the list, or not loaded yet.
+  const linked = useQuery({
+    ...transactionQuery(open ?? 0),
+    enabled: open !== undefined && !listed && !query.isPending,
+  })
+  const router = useRouter()
+  // Going back closes the details, so closing them goes back too instead of adding a step.
+  const openedHere = useRef(false)
+
+  function show(transaction: Transaction) {
+    openedHere.current = true
+    void navigate({ search: { ...search, open: transaction.id }, resetScroll: false })
+  }
+
+  function close() {
+    if (openedHere.current) router.history.back()
+    else void navigate({ search, replace: true, resetScroll: false })
+    openedHere.current = false
   }
 
   return (
@@ -89,7 +113,7 @@ export function ActivityPage() {
                       <li key={transaction.id}>
                         <TransactionRow
                           transaction={transaction}
-                          onOpen={() => setOpen(transaction)}
+                          onOpen={() => show(transaction)}
                         />
                       </li>
                     ))}
@@ -109,7 +133,20 @@ export function ActivityPage() {
           )
         }}
       </QueryState>
-      <TransactionDialog transaction={open} onClose={() => setOpen(null)} onChange={setOpen} />
+      {open !== undefined && (
+        <TransactionDialog
+          transaction={listed ?? linked.data ?? null}
+          onClose={close}
+          // The link's own address closes it.
+          onLeave={() => {}}
+          onChange={() => {}}
+        />
+      )}
+      {open !== undefined && !listed && linked.error && (
+        <Dialog open onClose={close} title="This transaction couldn't open">
+          <p>{linked.error.message}</p>
+        </Dialog>
+      )}
     </>
   )
 }
@@ -163,7 +200,7 @@ function Filters({ search, onChange }: FiltersProps) {
           <DelayedInput
             type="search"
             aria-label="Search transactions"
-            placeholder="Search merchants, notes, and amounts"
+            placeholder="Search name, note, or amount"
             className="pl-9"
             value={q ?? ''}
             onCommit={(value) => onChange({ q: value })}

@@ -109,7 +109,7 @@ it('sums up the month on the overview', async () => {
     .map((item) => item.textContent)
   expect(items).toEqual(
     expect.arrayContaining([
-      'Dining out is $90.00 ahead of the same days last month.',
+      'Dining out is $90.00 ahead of the same days last month ($190.00, up from $100.00).',
       'Streamly went up from $12.99 to $15.99.',
       '4 transactions are waiting for review.',
       'City GymExpected Dec 20, not seen yet$40.00',
@@ -219,12 +219,34 @@ it('shows a way back from an unknown address', async () => {
   expect(screen.getByRole('link', { name: 'Go to the overview' })).toHaveAttribute('href', '/')
 })
 
+it.each([
+  ['/?month=foo', 'Overview'],
+  ['/budgets?month=foo', 'Budgets'],
+  ['/activity?from=2026-13-40&account=abc&other=1', 'Activity'],
+  ['/settings?section=nowhere', 'Settings'],
+])('ignores mistakes in the address %s', async (path, title) => {
+  renderRoute(path)
+  expect(await screen.findByRole('heading', { name: title, level: 1 })).toBeVisible()
+  expect(screen.queryByText('Something went wrong here')).not.toBeInTheDocument()
+  if (title === 'Activity') {
+    expect(screen.getByRole('button', { name: 'Filters' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    )
+  }
+})
+
+it('opens the current month when the address asks for a later one', async () => {
+  renderRoute('/?month=2031-05')
+  expect(await screen.findByRole('button', { name: /^December 2026/ })).toBeVisible()
+})
+
 it('sums up an earlier month using only budgeted spending', async () => {
   renderRoute('/?month=2026-10', {
     'GET /dashboard': makeDashboard({ month: '2026-10', is_current: false }),
   })
   expect(await screen.findByText('$1,715.80 spent from your budgets.')).toBeVisible()
-  expect(main().getByText(/ahead of September\./)).toBeVisible()
+  expect(main().getByText(/ahead of September \(/)).toBeVisible()
 })
 
 it('does not rewrite an amount while it is being typed', async () => {

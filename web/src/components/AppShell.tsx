@@ -24,7 +24,9 @@ import { cn } from '@/lib/cn'
 import { formatTime } from '@/lib/dates'
 import { IS_STATIC_DEMO, REPO_URL } from '@/lib/demo'
 import { skipMotion } from '@/lib/motion'
+import { undoFromNotice } from '@/lib/notice'
 import { MAIN_PAGES, MORE_PAGES, type Page } from '@/lib/pages'
+import { IS_MAC, shortcutLabel } from '@/lib/platform'
 import { toggleSidebar, useSidebarFolded } from '@/lib/preferences'
 
 // Written out in full here, so that the bundler can leave the unused branch out of the build.
@@ -37,8 +39,6 @@ function useReviewCount(): number {
   return useQuery(reviewCountQuery).data?.count ?? 0
 }
 
-const isMac = /Mac|iP/.test(navigator.userAgent)
-
 function useShortcuts(searching: boolean, setSearching: (open: boolean) => void) {
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -46,10 +46,16 @@ function useShortcuts(searching: boolean, setSearching: (open: boolean) => void)
       const command = event.metaKey || event.ctrlKey
       if (command && event.key.toLowerCase() === 'k') {
         // On a Mac, Ctrl+K deletes to the end of the line, so leave that alone.
-        if (event.shiftKey || (isMac && !event.metaKey)) return
+        if (event.shiftKey || (IS_MAC && !event.metaKey)) return
         event.preventDefault()
         // Leaving an open dialog this way would lose what was typed in it.
         if (searching || !document.querySelector('[role="dialog"]')) setSearching(!searching)
+        return
+      }
+      if (command && !event.shiftKey && event.key.toLowerCase() === 'z') {
+        // In a text box this undoes typing instead.
+        const typing = event.target instanceof Element && event.target.closest('input, textarea')
+        if (!typing && undoFromNotice()) event.preventDefault()
         return
       }
       const busy =
@@ -157,7 +163,7 @@ function Sidebar({ onSearch, onAsk }: BarProps) {
         <MagnifyingGlass className="size-[1.125rem] shrink-0" aria-hidden />
         <span className={cn('flex-1 text-left font-normal', labelFade(folded))}>Search</span>
         <span className={labelFade(folded)} aria-hidden>
-          <Kbd>{isMac ? '⌘K' : 'Ctrl K'}</Kbd>
+          <Kbd>{shortcutLabel('K')}</Kbd>
         </span>
       </button>
       <nav aria-label="Main" className="flex flex-col gap-0.5">
@@ -225,7 +231,7 @@ function DataNote({ folded }: { folded?: boolean }) {
         Demo, run it yourself
       </a>
     ) : (
-      <span className={cn(pill, 'px-2 py-1')} title={detail}>
+      <span className={cn(pill, 'px-2 py-1 whitespace-nowrap')} title={detail}>
         {label}
       </span>
     )

@@ -32,7 +32,7 @@ it('edits, reorders, and deletes rules', async () => {
   const second = makeRule({ id: 2, position: 2, value: 'Green Market' })
   const { api, user } = renderRoute('/categories', {
     'GET /rules': [first, second],
-    'PATCH /rules/1': first,
+    'PATCH /rules/1': { ...first, changed: 2 },
     'PUT /rules/order': [second, first],
     'POST /rules/preview': { matches: 1 },
     'DELETE /rules/1': () => new Response(null, { status: 204 }),
@@ -43,9 +43,14 @@ it('edits, reorders, and deletes rules', async () => {
   await user.type(text, ' Coffee{Enter}')
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   expect(api.callsTo('PATCH /rules/1')[0]?.body).toMatchObject({ value: 'Blue Door Coffee' })
+  expect(screen.getByText('Rule saved. 2 past transactions updated.')).toBeVisible()
+  await user.click(screen.getByRole('button', { name: 'Undo' }))
+  await waitFor(() => expect(api.callsTo('PUT /rules/order')).toHaveLength(1))
+  expect(api.callsTo('PATCH /rules/1')[1]?.body).toMatchObject({ value: 'Blue Door' })
+  expect(api.callsTo('PUT /rules/order')[0]?.body).toEqual({ ids: [1, 2] })
 
   await user.click(screen.getByRole('button', { name: /^Move down: .*Blue Door/ }))
-  await waitFor(() => expect(api.callsTo('PUT /rules/order')).toHaveLength(1))
+  await waitFor(() => expect(api.callsTo('PUT /rules/order')).toHaveLength(2))
 
   await user.click(screen.getByRole('button', { name: /^Delete rule: .*Blue Door/ }))
   await user.click(await screen.findByRole('button', { name: 'Delete rule' }))

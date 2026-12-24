@@ -5,6 +5,7 @@ import { Kbd } from '@/components/ui/kbd'
 import { cn } from '@/lib/cn'
 import { playExit } from '@/lib/motion'
 import { dismissNotice, holdNotice, releaseNotice, useNotice, type Notice } from '@/lib/notice'
+import { shortcutLabel } from '@/lib/platform'
 
 export function NoticeBar() {
   const notice = useNotice()
@@ -23,6 +24,8 @@ function Toast({ notice }: { notice: Notice }) {
   /** What had focus before the notice did. */
   const before = useRef<EventTarget | null>(null)
   const isError = notice.tone === 'error'
+  const { action } = notice
+  const shortcut = action?.shortcut ?? (action?.label === 'Undo' && shortcutLabel('Z'))
   const Icon = isError ? WarningCircle : CheckCircle
 
   useLayoutEffect(
@@ -50,21 +53,21 @@ function Toast({ notice }: { notice: Notice }) {
     >
       <Icon className={cn('size-4 shrink-0', isError ? 'text-over' : 'text-accent')} aria-hidden />
       <p className="min-w-0 py-1.5 break-words">{notice.message}</p>
-      {notice.action && (
+      {action && (
         <Button
           variant="ghost"
           size="sm"
           className="text-accent hover:text-accent"
           onClick={() => {
-            notice.action?.run()
+            action.run()
             // The action may have shown a notice of its own.
             dismissNotice(notice)
           }}
         >
-          {notice.action.label}
-          {notice.action.shortcut && (
+          {action.label}
+          {shortcut && (
             <span className="max-md:hidden" aria-hidden>
-              <Kbd>{notice.action.shortcut}</Kbd>
+              <Kbd>{shortcut}</Kbd>
             </span>
           )}
         </Button>

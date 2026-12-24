@@ -1,5 +1,6 @@
-import { screen, waitFor } from '@testing-library/react'
-import { afterEach, expect, it } from 'vitest'
+import { act, screen, waitFor } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
+import { showNotice } from '@/lib/notice'
 import { setSidebarFolded, setTheme } from '@/lib/preferences'
 import { renderRoute } from '@/test/render'
 
@@ -71,4 +72,28 @@ it('keeps focus on the link when leaving the review inbox', async () => {
   await user.click(link)
   await screen.findByRole('heading', { level: 1, name: 'Recurring' })
   expect(link).toHaveFocus()
+})
+
+it('finds categories and accounts from the command menu', async () => {
+  const { router, user } = await openApp()
+  await user.keyboard('{Control>}k{/Control}')
+  await user.keyboard('everyday')
+  expect(await screen.findByRole('option', { name: 'Everyday Checking Account' })).toBeVisible()
+  await user.clear(screen.getByRole('combobox'))
+  await user.keyboard('dining{Enter}')
+  await waitFor(() => expect(router.state.location.href).toBe('/activity?category=2'))
+})
+
+it('undoes what the notice offers with Ctrl+Z, except while typing', async () => {
+  const { user } = renderRoute('/activity')
+  const search = await screen.findByRole('searchbox', { name: 'Search transactions' })
+  const run = vi.fn()
+  act(() => showNotice({ message: 'Done.', tone: 'info', action: { label: 'Undo', run } }))
+  await user.click(search)
+  await user.keyboard('{Control>}z{/Control}')
+  expect(run).not.toHaveBeenCalled()
+  act(() => search.blur())
+  await user.keyboard('{Control>}z{/Control}')
+  expect(run).toHaveBeenCalledOnce()
+  expect(screen.queryByText('Done.')).not.toBeInTheDocument()
 })

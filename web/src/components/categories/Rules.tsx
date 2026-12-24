@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, X } from '@phosphor-icons/react'
 import { request } from '@/api/client'
 import { useDeleteRule, useOrderRules, useSaveRule } from '@/api/queries'
+import { useRuleNotice } from '@/api/rule-notice'
 import type { Category, Rule } from '@/api/types'
 import { CategoryIcon } from '@/components/CategoryIcon'
 import { CategoryPicker } from '@/components/CategoryPicker'
@@ -134,6 +135,7 @@ interface EditRuleProps {
 export function EditRule({ rule, draft, onClose }: EditRuleProps) {
   const start = rule ?? draft
   const save = useSaveRule()
+  const announce = useRuleNotice()
   const [field, setField] = useState<Rule['field']>(start?.field ?? 'merchant')
   const [match, setMatch] = useState<Rule['match']>(start?.match ?? 'contains')
   const [value, setValue] = useState(start?.value ?? '')
@@ -145,7 +147,12 @@ export function EditRule({ rule, draft, onClose }: EditRuleProps) {
     if (categoryId === null) return
     save.mutate(
       { id: rule?.id, ...pattern, category_id: categoryId, ...(draft && { first: true }) },
-      { onSuccess: onClose },
+      {
+        onSuccess: (saved) => {
+          announce('Rule saved.', saved)
+          onClose()
+        },
+      },
     )
   }
 

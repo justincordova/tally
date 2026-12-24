@@ -1,6 +1,6 @@
 import { screen, waitFor } from '@testing-library/react'
 import { expect, it } from 'vitest'
-import { transactionRoutes } from '@/test/api'
+import { failWith, transactionRoutes } from '@/test/api'
 import { makeTransaction } from '@/test/fixtures'
 import { renderRoute } from '@/test/render'
 
@@ -75,4 +75,43 @@ it('adds up what the filters match', async () => {
     search: 'market',
     date_from: '2026-01-01',
   })
+})
+
+it('keeps the open transaction in the address, so Back closes it', async () => {
+  const { router, user } = renderRoute('/activity?q=door')
+  await user.click(await screen.findByRole('button', { name: /Blue Door Coffee/ }))
+  expect(await screen.findByRole('dialog', { name: 'Blue Door Coffee' })).toBeVisible()
+  expect(router.state.location.search).toEqual({ q: 'door', open: 1 })
+  router.history.back()
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(router.state.location.search).toEqual({ q: 'door' })
+
+  await user.click(await screen.findByRole('button', { name: /Blue Door Coffee/ }))
+  await user.click(await screen.findByRole('button', { name: 'Close' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(router.state.location.search).toEqual({ q: 'door' })
+})
+
+it('opens a linked transaction that is not on the list', async () => {
+  const { router, user } = renderRoute('/activity?open=8', {
+    'GET /transactions/8': makeTransaction({ id: 8, merchant: 'Old Bookshop' }),
+  })
+  expect(await screen.findByRole('dialog', { name: 'Old Bookshop' })).toBeVisible()
+  await user.click(screen.getByRole('button', { name: 'Close' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(router.state.location.search).toEqual({})
+})
+
+it('says why a linked transaction could not open', async () => {
+  renderRoute('/activity?open=8', { 'GET /transactions/8': failWith(404, 'It is gone.') })
+  const dialog = await screen.findByRole('dialog', { name: "This transaction couldn't open" })
+  expect(dialog).toHaveTextContent('It is gone.')
+})
+
+it('follows a link inside the details to the filtered list', async () => {
+  const { router, user } = renderRoute('/activity')
+  await user.click(await screen.findByRole('button', { name: /Blue Door Coffee/ }))
+  await user.click(await screen.findByRole('link', { name: 'See all from Blue Door Coffee' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(router.state.location.search).toEqual({ q: 'Blue Door Coffee' })
 })

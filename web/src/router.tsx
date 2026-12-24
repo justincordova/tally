@@ -11,9 +11,8 @@ import {
 import { AppShell } from '@/components/AppShell'
 import { PageError } from '@/components/PageError'
 import { PageHeader } from '@/components/PageHeader'
-import { isMonth } from '@/lib/dates'
 import { IS_STATIC_DEMO } from '@/lib/demo'
-import { readActivitySearch } from '@/lib/filters'
+import { readActivitySearch, readMonth } from '@/lib/filters'
 import { readSection, type SettingsSection } from '@/lib/settings'
 
 const root = createRootRoute({
@@ -28,9 +27,6 @@ const root = createRootRoute({
   ),
   errorComponent: PageError,
 })
-
-const readMonth = (search: Record<string, unknown>): { month?: string } =>
-  isMonth(search.month) ? { month: search.month } : {}
 
 const overview = createRoute({
   getParentRoute: () => root,

@@ -201,3 +201,50 @@ it('explains a file it cannot open', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('That file is empty.')
   expect(screen.getByLabelText(/^CSV file/)).toBeEnabled()
 })
+
+it('keeps the choices about duplicates when the columns are changed', async () => {
+  const [, maybe] = preview.rows
+  if (!maybe) throw new Error('The preview has no possible duplicate.')
+  const { api, user } = await chooseFile({
+    'POST /imports/preview': {
+      ...preview,
+      rows: [maybe, { ...maybe, row: 5, fingerprint: 'other-row', description: 'CORNER CAFE' }],
+      new_count: 0,
+      duplicate_count: 0,
+      possible_duplicate_count: 2,
+    },
+  })
+  await pick(user, await screen.findByLabelText(/^Date format/), 'MM/DD/YYYY')
+  await pick(user, screen.getByLabelText('Amount'), 'Value')
+  await user.click(screen.getByRole('button', { name: 'Preview' }))
+  const first = () => within(screen.getByRole('group', { name: /row 3, PAGE TURNER/ }))
+  await screen.findByRole('group', { name: /row 3/ })
+  await user.click(first().getByRole('radio', { name: 'Import' }))
+  await user.click(screen.getByRole('button', { name: 'Change the columns' }))
+  await user.click(await screen.findByRole('button', { name: 'Preview' }))
+  await screen.findByRole('group', { name: /row 3/ })
+  expect(first().getByRole('radio', { name: 'Import' })).toBeChecked()
+
+  await user.click(screen.getByRole('button', { name: 'Skip the rest' }))
+  await user.click(screen.getByRole('button', { name: 'Import 1 transaction' }))
+  await waitFor(() => expect(api.callsTo('POST /imports')).toHaveLength(1))
+  expect(field(api.callsTo('POST /imports')[0], 'decisions')).toEqual({
+    'maybe-row': 'import',
+    'other-row': 'skip',
+  })
+})
+
+it('sends no choice about a row that stopped being a duplicate', async () => {
+  const { api, user } = await chooseFile()
+  await pick(user, await screen.findByLabelText(/^Date format/), 'MM/DD/YYYY')
+  await pick(user, screen.getByLabelText('Amount'), 'Value')
+  await user.click(screen.getByRole('button', { name: 'Preview' }))
+  await user.click(await screen.findByRole('button', { name: 'Skip all' }))
+  await user.click(screen.getByRole('button', { name: 'Change the columns' }))
+  const rows = preview.rows.filter(({ status }) => status === 'new')
+  api.answer({ 'POST /imports/preview': { ...preview, rows, possible_duplicate_count: 0 } })
+  await user.click(await screen.findByRole('button', { name: 'Preview' }))
+  await user.click(await screen.findByRole('button', { name: 'Import 1 transaction' }))
+  await waitFor(() => expect(api.callsTo('POST /imports')).toHaveLength(1))
+  expect(field(api.callsTo('POST /imports')[0], 'decisions')).toEqual({})
+})

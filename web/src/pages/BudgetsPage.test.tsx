@@ -11,7 +11,7 @@ it('says in words how much is left or over', async () => {
     'GET /budgets': makeBudgetMonth({
       categories: [
         makeBudget({ rollover: true, carry: '50.00', available: '450.00', left: '92.00' }),
-        overBudget,
+        { ...overBudget, carry: '-20.00' },
         noBudget,
       ],
     }),
@@ -20,6 +20,9 @@ it('says in words how much is left or over', async () => {
   expect(groceries).toHaveTextContent('$92.00 left')
   expect(groceries).toHaveTextContent('$358.00 of $450.00, including $50.00 left over')
   expect(main().getByRole('button', { name: /^Dining out/ })).toHaveTextContent('$18.00 over')
+  expect(main().getByRole('button', { name: /^Dining out/ })).toHaveTextContent(
+    ', after $20.00 overspent in November',
+  )
   expect(main().getByText(/spent of/)).toHaveTextContent('$476.00 spent of $500.00')
   expect(main().getByText('$24.00')).toBeInTheDocument()
   expect(main().getByText('left in your budgets')).toBeVisible()
@@ -131,7 +134,7 @@ it('edits the month on screen, not the current one', async () => {
   expect(await screen.findByText('December 2026')).toBeVisible()
   await user.click(screen.getByRole('button', { name: 'Previous month' }))
   expect(await screen.findByText('November 2026')).toBeVisible()
-  await user.click(await screen.findByRole('button', { name: 'Set a budget for Rent' }))
+  await user.click(await screen.findByRole('button', { name: 'Set budget for Rent' }))
   await user.type(await screen.findByLabelText('Amount each month'), '1500{Enter}')
   await waitFor(() => expect(api.callsTo('PUT /budgets/3')).toHaveLength(1))
   expect(api.callsTo('PUT /budgets/3')[0]?.body).toEqual({ month: '2026-11', amount: '1500' })
@@ -144,4 +147,54 @@ it('says what is wrong with an amount it cannot read', async () => {
   await user.type(amount, 'x')
   await user.tab()
   expect(amount).toHaveAccessibleDescription('Enter an amount like 1,200.50.')
+})
+
+it('sets one budget after another without closing', async () => {
+  const other = { ...noBudget, category_id: 5, name: 'Repairs', recent_average: '64.00' }
+  const { api, user } = renderRoute('/budgets', {
+    'GET /budgets': makeBudgetMonth({ categories: [noBudget, other] }),
+    'PUT /budgets/3': makeBudgetMonth(),
+  })
+  expect((await screen.findByText('Repairs')).closest('li')).toHaveTextContent('usually $64.00')
+  await user.click(screen.getByRole('button', { name: 'Set budget for Rent' }))
+  await user.type(await screen.findByLabelText('Amount each month'), '1450')
+  await user.click(screen.getByRole('button', { name: 'Save and next' }))
+  expect(await screen.findByRole('dialog', { name: 'Repairs budget' })).toBeVisible()
+  expect(screen.getByLabelText('Amount each month')).toHaveValue('')
+  expect(screen.queryByRole('button', { name: 'Save and next' })).not.toBeInTheDocument()
+  expect(api.callsTo('PUT /budgets/3')).toHaveLength(1)
+})
+
+it('links a planned month to the months before it', async () => {
+  const { user } = renderRoute('/budgets?month=2027-01', {
+    'GET /budgets': makeBudgetMonth({ month: '2027-01' }),
+  })
+  await user.click(await screen.findByRole('button', { name: /^Groceries/ }))
+  const link = await screen.findByRole('link', { name: 'See recent Groceries transactions' })
+  expect(link).toHaveAttribute('href', '/activity?category=1&from=2026-10-01&to=2026-12-31')
+})
+
+it('reports a failed save after the dialog was closed', async () => {
+  let fail = () => {}
+  const { user } = renderRoute('/budgets', {
+    'PUT /budgets/1': () =>
+      new Promise((resolve) => {
+        fail = () => resolve(new Response('{"detail":"Not saved."}', { status: 500 }))
+      }),
+  })
+  await user.click(await screen.findByRole('button', { name: /^Groceries/ }))
+  await user.click(await screen.findByRole('button', { name: 'Save budget' }))
+  await user.click(screen.getByRole('button', { name: 'Close' }))
+  fail()
+  expect(await screen.findByText('Not saved.')).toBeVisible()
+})
+
+it.each([
+  ['4300.00', /add up to \$450\.00 a month, \$3,850\.00 less than you usually bring in/],
+  ['400.00', /add up to \$450\.00 a month, \$50\.00 more than you usually bring in/],
+])('compares the budgets with a usual income of %s', async (average_income, text) => {
+  const categories = [makeBudget({ budget: '450.00' }), noBudget]
+  renderRoute('/budgets', { 'GET /budgets': makeBudgetMonth({ average_income, categories }) })
+  await screen.findByText('left in your budgets')
+  expect(main().getByText(/Your budgets add up/)).toHaveTextContent(text)
 })

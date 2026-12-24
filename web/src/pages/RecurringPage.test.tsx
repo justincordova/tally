@@ -76,3 +76,10 @@ it('takes back "Not recurring" from the notice', async () => {
   await waitFor(() => expect(api.callsTo('PATCH /recurring/1')).toHaveLength(2))
   expect(api.callsTo('PATCH /recurring/1')[1]?.body).toEqual({ dismissed: false })
 })
+
+it('marks charges Tally only just recognized', async () => {
+  renderRoute('/recurring', { 'GET /recurring': [rent, { ...domain, is_new: true }] })
+  const row = (await screen.findByText('Domain')).closest('li')
+  expect(row).toHaveTextContent('Every year New')
+  expect(screen.getByText('Oak Rentals').closest('li')).not.toHaveTextContent('New')
+})

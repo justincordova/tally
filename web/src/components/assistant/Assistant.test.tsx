@@ -191,6 +191,7 @@ test('undoing a suggested rule deletes the rule it made', async () => {
   await user.click(await panel.findByRole('button', { name: 'Apply' }))
   await user.click(await panel.findByRole('button', { name: 'Undo' }))
   expect(await panel.findByRole('button', { name: 'Apply' })).toBeInTheDocument()
+  expect(api.callsTo('POST /rules')[0]?.body).toMatchObject({ first: true })
   expect(api.callsTo('DELETE /rules/77')).toHaveLength(1)
 })
 

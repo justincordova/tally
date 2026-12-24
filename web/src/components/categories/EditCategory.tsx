@@ -21,11 +21,15 @@ interface EditCategoryProps {
   category: Category | null
   categories: Category[]
   onClose: () => void
+  /** The name to start a new category with. */
+  initialName?: string
+  onSaved?: (category: Category) => void
 }
 
-export function EditCategory({ category, categories, onClose }: EditCategoryProps) {
+export function EditCategory(props: EditCategoryProps) {
+  const { category, categories, onClose, initialName = '', onSaved } = props
   const save = useSaveCategory()
-  const [name, setName] = useState(category?.name ?? '')
+  const [name, setName] = useState(category?.name ?? initialName)
   const [group, setGroup] = useState(category?.group ?? '')
   const [kind, setKind] = useState<CategoryKind>(category?.kind ?? 'expense')
   const [icon, setIcon] = useState(category?.icon ?? 'tag')
@@ -33,7 +37,17 @@ export function EditCategory({ category, categories, onClose }: EditCategoryProp
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    save.mutate({ id: category?.id, name, group, icon, kind }, { onSuccess: onClose })
+    // This dialog can open from inside another form, which would otherwise be submitted too.
+    event.stopPropagation()
+    save.mutate(
+      { id: category?.id, name, group, icon, kind },
+      {
+        onSuccess: (saved) => {
+          onClose()
+          onSaved?.(saved)
+        },
+      },
+    )
   }
 
   if (category && deleting) {

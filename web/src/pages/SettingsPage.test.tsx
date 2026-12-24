@@ -58,3 +58,13 @@ it('remembers the theme', async () => {
   expect(document.documentElement.dataset.theme).toBe('dark')
   expect(localStorage.getItem('tally-theme')).toBe('dark')
 })
+
+it('shows the passwords being typed when asked', async () => {
+  const { user } = renderRoute('/settings')
+  const password = await screen.findByLabelText('Current password')
+  expect(password).toHaveAttribute('type', 'password')
+  await user.click(screen.getByRole('button', { name: 'Show passwords' }))
+  expect(password).toHaveAttribute('type', 'text')
+  await user.click(screen.getByRole('button', { name: 'Hide passwords' }))
+  expect(password).toHaveAttribute('type', 'password')
+})
