@@ -27,6 +27,13 @@ import { formatLongDay } from '@/lib/dates'
 import { readActivitySearch, toApiFilters, type ActivitySearch } from '@/lib/filters'
 import { formatMoney, isNegative, isZero, parseAmount } from '@/lib/money'
 
+declare module '@tanstack/react-router' {
+  interface HistoryState {
+    /** The step before this one is the list the transaction was opened from. */
+    openedFromList?: boolean
+  }
+}
+
 const route = getRouteApi('/activity')
 
 function groupByDay(transactions: Transaction[]): [string, Transaction[]][] {
@@ -62,18 +69,19 @@ export function ActivityPage() {
     enabled: open !== undefined && !listed && !query.isPending,
   })
   const router = useRouter()
-  // Going back closes the details, so closing them goes back too instead of adding a step.
-  const openedHere = useRef(false)
 
   function show(transaction: Transaction) {
-    openedHere.current = true
-    void navigate({ search: { ...search, open: transaction.id }, resetScroll: false })
+    void navigate({
+      search: { ...search, open: transaction.id },
+      state: { openedFromList: true },
+      resetScroll: false,
+    })
   }
 
+  // Going back closes the details, so closing them goes back too instead of adding a step.
   function close() {
-    if (openedHere.current) router.history.back()
+    if (router.state.location.state.openedFromList) router.history.back()
     else void navigate({ search, replace: true, resetScroll: false })
-    openedHere.current = false
   }
 
   return (

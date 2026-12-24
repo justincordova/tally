@@ -24,10 +24,11 @@ interface EditCategoryProps {
   /** The name to start a new category with. */
   initialName?: string
   onSaved?: (category: Category) => void
+  onCloseFocus?: () => void
 }
 
 export function EditCategory(props: EditCategoryProps) {
-  const { category, categories, onClose, initialName = '', onSaved } = props
+  const { category, categories, onClose, initialName = '', onSaved, onCloseFocus } = props
   const save = useSaveCategory()
   const [name, setName] = useState(category?.name ?? initialName)
   const [group, setGroup] = useState(category?.group ?? '')
@@ -64,7 +65,12 @@ export function EditCategory(props: EditCategoryProps) {
   }
 
   return (
-    <Dialog open onClose={onClose} title={category ? `Edit ${category.name}` : 'Add a category'}>
+    <Dialog
+      open
+      onClose={onClose}
+      onCloseFocus={onCloseFocus}
+      title={category ? `Edit ${category.name}` : 'Add a category'}
+    >
       <form onSubmit={submit} className="space-y-4">
         <Field label="Name">
           <Input

@@ -4,7 +4,10 @@ import { makeTransaction } from '@/test/fixtures'
 
 it('keeps the part of a description before numbers that change', () => {
   expect(steadyPart('GRN MKT 0088 12/04')).toBe('GRN MKT')
-  expect(steadyPart('  City   Gym ')).toBe('City Gym')
+  expect(steadyPart('  City Gym ')).toBe('City Gym')
+  expect(steadyPart('EMPLOYER INC\nDIRECT DEPOSIT')).toBe('EMPLOYER INC')
+  expect(steadyPart('OAK RENTALS  WEB')).toBe('OAK RENTALS')
+  expect(steadyPart('')).toBe('')
   expect(steadyPart('7-ELEVEN 3312')).toBe('7-ELEVEN 3312')
 })
 

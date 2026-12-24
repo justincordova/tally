@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Plus } from '@phosphor-icons/react'
 import { Popover } from 'radix-ui'
@@ -45,6 +45,7 @@ export function CategoryPicker(props: CategoryPickerProps) {
   const { data: categories = [], isPending, error } = useQuery(categoriesQuery)
   const [ownOpen, setOwnOpen] = useState(false)
   const [newName, setNewName] = useState<string | null>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
   const open = props.open ?? ownOpen
 
   const selected =
@@ -83,6 +84,7 @@ export function CategoryPicker(props: CategoryPickerProps) {
     <>
       <Popover.Root open={open} onOpenChange={setOpen}>
         <Popover.Trigger
+          ref={trigger}
           type="button"
           aria-label={`${label}: ${selected?.name ?? clearLabel ?? 'Choose a category'}`}
           className={cn(
@@ -100,6 +102,8 @@ export function CategoryPicker(props: CategoryPickerProps) {
           align="start"
           aria-label={label}
           onCloseAutoFocus={(event) => {
+            // The dialog for a new category has just taken focus, and has to keep it.
+            if (newName !== null) return event.preventDefault()
             if (!onCloseFocus) return
             event.preventDefault()
             onCloseFocus()
@@ -142,6 +146,7 @@ export function CategoryPicker(props: CategoryPickerProps) {
           categories={categories}
           onClose={() => setNewName(null)}
           onSaved={({ id }) => onChange(id)}
+          onCloseFocus={onCloseFocus ?? (() => trigger.current?.focus())}
         />
       )}
     </>

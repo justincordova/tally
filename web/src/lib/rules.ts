@@ -28,9 +28,13 @@ export function matchesPattern(
   return match === 'starts_with' ? text.startsWith(wanted) : text.includes(wanted)
 }
 
-/** The start of a bank description, up to a store number or date that changes every time. */
+/**
+ * The start of a bank description, up to a store number or date that changes every time. It also
+ * stops at a double space or line break, because searches and rules look for the exact text.
+ */
 export function steadyPart(description: string): string {
-  const words = description.trim().split(/\s+/)
+  const [start = ''] = /^\S+(?: \S+)*/.exec(description.trim()) ?? []
+  const words = start.split(' ')
   const changing = words.findIndex((word) => /\d/.test(word))
   return (changing > 0 ? words.slice(0, changing) : words).join(' ').slice(0, 100).trim()
 }

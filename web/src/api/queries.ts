@@ -322,12 +322,19 @@ export const useSaveRule = () =>
 
 /** Puts one saved rule back as it was. `before` is the full list from before the change. */
 export const useUndoRule = () =>
-  useChange(async ({ id, before }: { id: number; before: Rule[] }) => {
+  useChange(async ({ saved, before }: { saved: SavedRule; before: Rule[] }) => {
+    const { id } = saved
     const old = before.find((rule) => rule.id === id)
     if (!old) return request('DELETE', `/rules/${id}`)
     const { field, match, value, category_id } = old
     await request('PATCH', `/rules/${id}`, { body: { field, match, value, category_id } })
-    return request('PUT', '/rules/order', { body: { ids: before.map((rule) => rule.id) } })
+    if (saved.position === old.position) return
+    // Other rules may have changed since, so only this one moves back.
+    const ids = (await request<Rule[]>('GET', '/rules')).map((rule) => rule.id)
+    const others = ids.filter((other) => other !== id)
+    const next = before.slice(before.indexOf(old) + 1).find((rule) => others.includes(rule.id))
+    others.splice(next ? others.indexOf(next.id) : others.length, 0, id)
+    await request('PUT', '/rules/order', { body: { ids: others } })
   })
 
 export const useDeleteRule = () =>

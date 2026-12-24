@@ -15,6 +15,8 @@ interface DialogProps {
   side?: boolean
   /** Stays in view below the scrolling content. */
   footer?: ReactNode
+  /** Called instead of returning focus to what opened the dialog. */
+  onCloseFocus?: () => void
   children: ReactNode
 }
 
@@ -78,7 +80,8 @@ function useSheetDrag(close: () => void) {
 }
 
 /** A bottom sheet on phones. On larger screens, a centered dialog or a side panel. */
-export function Dialog({ open, onClose, title, description, side, footer, children }: DialogProps) {
+export function Dialog(props: DialogProps) {
+  const { open, onClose, title, description, side, footer, onCloseFocus, children } = props
   // Radix only returns focus to its own trigger, and these dialogs open from page state.
   const [opener] = useState(() => document.activeElement)
   const overlay = useRef<HTMLDivElement>(null)
@@ -113,7 +116,12 @@ export function Dialog({ open, onClose, title, description, side, footer, childr
           onInteractOutside={ignoreNotices}
           onCloseAutoFocus={(event) => {
             event.preventDefault()
-            if (opener instanceof HTMLElement && opener.isConnected && opener !== document.body) {
+            if (onCloseFocus) onCloseFocus()
+            else if (
+              opener instanceof HTMLElement &&
+              opener.isConnected &&
+              opener !== document.body
+            ) {
               opener.focus()
             } else if (document.activeElement === document.body) {
               document.getElementById('content')?.focus()

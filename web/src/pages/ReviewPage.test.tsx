@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import { expect, it } from 'vitest'
 import type { Transaction } from '@/api/types'
 import { failWith, neverAnswers, transactionRoutes, type Routes } from '@/test/api'
-import { dining, groceries, makeRule, makeTransaction, refTo } from '@/test/fixtures'
+import { categories, dining, groceries, makeRule, makeTransaction, refTo } from '@/test/fixtures'
 import { renderRoute } from '@/test/render'
 
 const coffee = makeTransaction({ id: 1, merchant: 'Blue Door Coffee' })
@@ -399,4 +399,41 @@ it('keeps the category when the menu is opened and Enter is pressed', async () =
   await user.keyboard('{Enter}')
   await waitFor(() => expect(screen.queryByRole('combobox')).not.toBeInTheDocument())
   expect(api.callsTo('PATCH /transactions/1')).toEqual([])
+})
+
+it('puts a changed rule back in its place, keeping later changes to other rules', async () => {
+  const rule = (id: number, value: string) => makeRule({ id, position: id, match: 'equals', value })
+  const green = rule(2, 'Green Market')
+  const { api, user } = await openInbox(undefined, {
+    'GET /rules': [rule(1, 'A'), green, rule(3, 'B'), rule(4, 'C')],
+    'PATCH /rules/2': { ...green, position: 1, changed: 1 },
+    'PUT /rules/order': [],
+  })
+  await user.keyboard('jc')
+  await screen.findByRole('combobox', { name: 'Search categories' })
+  await user.keyboard('groc{Enter}')
+  await user.click(await screen.findByRole('button', { name: 'Always do this' }))
+  await screen.findByText(/1 past transaction updated/)
+  // Rule 3 was deleted in the meantime.
+  api.answer({ 'GET /rules': [green, rule(1, 'A'), rule(4, 'C')] })
+  await user.click(screen.getByRole('button', { name: 'Undo' }))
+  await waitFor(() => expect(api.callsTo('PUT /rules/order')).toHaveLength(1))
+  expect(api.callsTo('PUT /rules/order')[0]?.body).toEqual({ ids: [1, 2, 4] })
+  expect(api.callsTo('PATCH /rules/2')[1]?.body).toMatchObject({ category_id: dining.id })
+})
+
+it('adds a category from the keyboard without touching the row behind', async () => {
+  const vet = { ...groceries, id: 9, name: 'Vet' }
+  const { api, user } = await openInbox(undefined, { 'POST /categories': vet })
+  await user.keyboard('jc')
+  await screen.findByRole('combobox', { name: 'Search categories' })
+  await user.keyboard('Vet{Enter}')
+  await screen.findByRole('dialog', { name: 'Add a category' })
+  await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument())
+  api.answer({ 'GET /categories': [...categories, vet] })
+  await user.keyboard('x{Tab}Pets{Enter}')
+  await waitFor(() => expect(api.callsTo('POST /categories')).toHaveLength(1))
+  expect(api.callsTo('POST /categories')[0]?.body).toMatchObject({ name: 'Vetx', group: 'Pets' })
+  await waitFor(() => expect(row('Green Market')).toHaveFocus())
+  expect(row('Green Market')).not.toHaveTextContent('excluded')
 })

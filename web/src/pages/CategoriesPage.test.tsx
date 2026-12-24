@@ -45,12 +45,13 @@ it('edits, reorders, and deletes rules', async () => {
   expect(api.callsTo('PATCH /rules/1')[0]?.body).toMatchObject({ value: 'Blue Door Coffee' })
   expect(screen.getByText('Rule saved. 2 past transactions updated.')).toBeVisible()
   await user.click(screen.getByRole('button', { name: 'Undo' }))
-  await waitFor(() => expect(api.callsTo('PUT /rules/order')).toHaveLength(1))
+  await waitFor(() => expect(api.callsTo('PATCH /rules/1')).toHaveLength(2))
   expect(api.callsTo('PATCH /rules/1')[1]?.body).toMatchObject({ value: 'Blue Door' })
-  expect(api.callsTo('PUT /rules/order')[0]?.body).toEqual({ ids: [1, 2] })
+  // The edit didn't move the rule, so there is no order to put back.
+  expect(api.callsTo('PUT /rules/order')).toEqual([])
 
   await user.click(screen.getByRole('button', { name: /^Move down: .*Blue Door/ }))
-  await waitFor(() => expect(api.callsTo('PUT /rules/order')).toHaveLength(2))
+  await waitFor(() => expect(api.callsTo('PUT /rules/order')).toHaveLength(1))
 
   await user.click(screen.getByRole('button', { name: /^Delete rule: .*Blue Door/ }))
   await user.click(await screen.findByRole('button', { name: 'Delete rule' }))

@@ -115,3 +115,18 @@ it('follows a link inside the details to the filtered list', async () => {
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   expect(router.state.location.search).toEqual({ q: 'Blue Door Coffee' })
 })
+
+it('stays on the list when closing a link that Back returned to', async () => {
+  const { router, user } = renderRoute('/activity?open=1')
+  await user.click(await screen.findByRole('link', { name: 'See all from Blue Door Coffee' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  await user.click(await screen.findByRole('button', { name: /Blue Door Coffee/ }))
+  await screen.findByRole('dialog')
+  router.history.back()
+  await waitFor(() => expect(router.state.location.search).toEqual({ q: 'Blue Door Coffee' }))
+  router.history.back()
+  await waitFor(() => expect(router.state.location.search).toEqual({ open: 1 }))
+  await user.click(await screen.findByRole('button', { name: 'Close' }))
+  await waitFor(() => expect(router.state.location.search).toEqual({}))
+  expect(router.state.location.pathname).toBe('/activity')
+})
