@@ -1,5 +1,6 @@
 import { Popover as Radix } from 'radix-ui'
 import type { ComponentProps } from 'react'
+import { dropdownPanel } from '@/components/ui/dropdown'
 import { cn } from '@/lib/cn'
 
 export function PopoverContent({ className, ...props }: ComponentProps<typeof Radix.Content>) {
@@ -9,7 +10,8 @@ export function PopoverContent({ className, ...props }: ComponentProps<typeof Ra
         sideOffset={6}
         collisionPadding={12}
         className={cn(
-          'z-60 origin-(--radix-popover-content-transform-origin) rounded-xl border border-control bg-surface shadow-pop outline-none data-[state=closed]:animate-pop-out data-[state=open]:animate-pop-in',
+          dropdownPanel,
+          'origin-(--radix-popover-content-transform-origin)',
           className,
         )}
         {...props}

@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import { failWith, type ApiCall } from '@/test/api'
 import { assistantSettings, makeBudgetMonth, makeBudget } from '@/test/fixtures'
-import { renderRoute } from '@/test/render'
+import { pick, renderRoute } from '@/test/render'
 import type { AssistantAccountEdit, AssistantProvider, AssistantSettings } from '@/api/types'
 
 const budget = {
@@ -289,7 +289,7 @@ test('the settings save a key and what the assistant can see', async () => {
 
 test('another provider needs its own key and a model', async () => {
   const { user, api } = renderRoute('/settings?section=assistant', settingsApi())
-  await user.selectOptions(await screen.findByLabelText('Provider'), 'openai')
+  await pick(user, await screen.findByLabelText('Provider'), 'OpenAI (GPT)')
   expect(await screen.findByText('OpenAI API key')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /^Model/ })).toBeNull()
 
@@ -313,7 +313,7 @@ test('another provider needs its own key and a model', async () => {
 
 test('your own server needs an address but no key', async () => {
   const { user, api } = renderRoute('/settings?section=assistant', settingsApi())
-  await user.selectOptions(await screen.findByLabelText('Provider'), 'custom')
+  await pick(user, await screen.findByLabelText('Provider'), 'Your own server')
   await user.type(await screen.findByLabelText(/^Address/), 'http://localhost:1234/v1')
   await user.click(screen.getByRole('button', { name: 'Save server' }))
   expect(await screen.findByText('Connected')).toBeInTheDocument()

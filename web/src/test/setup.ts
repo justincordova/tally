@@ -15,6 +15,8 @@ class FakeResizeObserver implements ResizeObserver {
 }
 window.ResizeObserver = FakeResizeObserver
 window.scrollTo = () => {}
+Element.prototype.scrollIntoView = () => {}
+Element.prototype.hasPointerCapture = () => false
 window.matchMedia = (media) =>
   Object.assign(new EventTarget(), {
     matches: false,

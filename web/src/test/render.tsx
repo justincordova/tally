@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router'
-import { render } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import { render, screen } from '@testing-library/react'
+import userEvent, { type UserEvent } from '@testing-library/user-event'
 import { createQueryClient } from '@/api/query-client'
 import { sessionQuery } from '@/api/session'
 import { createAppRouter } from '@/router'
@@ -30,4 +30,10 @@ export function renderRoute(path: string, routes?: Routes) {
     </QueryClientProvider>,
   )
   return { api, user, router, client }
+}
+
+/** Opens a dropdown and picks one of its options by name. */
+export async function pick(user: UserEvent, dropdown: HTMLElement, name: string) {
+  await user.click(dropdown)
+  await user.click(await screen.findByRole('option', { name }))
 }

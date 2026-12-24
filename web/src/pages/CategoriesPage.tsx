@@ -177,13 +177,14 @@ function EditCategory({ category, categories, onClose }: EditCategoryProps) {
           ))}
         </datalist>
         <Field label="Counts as">
-          <Select value={kind} onChange={(event) => setKind(event.target.value as CategoryKind)}>
-            {Object.entries(KINDS).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </Select>
+          <Select
+            value={kind}
+            onChange={setKind}
+            options={Object.entries(KINDS).map(([value, label]) => ({
+              value: value as CategoryKind,
+              label,
+            }))}
+          />
         </Field>
         <fieldset>
           <legend className="mb-1.5 text-sm font-medium">Icon</legend>
@@ -389,26 +390,22 @@ function EditRule({ rule, onClose }: { rule: Rule | null; onClose: () => void })
           <Field label="When the">
             <Select
               value={field}
-              onChange={(event) => setField(event.target.value as Rule['field'])}
-            >
-              {Object.entries(FIELDS).map(([option, label]) => (
-                <option key={option} value={option}>
-                  {label.toLowerCase()}
-                </option>
-              ))}
-            </Select>
+              onChange={setField}
+              options={Object.entries(FIELDS).map(([value, label]) => ({
+                value: value as Rule['field'],
+                label: label.toLowerCase(),
+              }))}
+            />
           </Field>
           <Field label="Match">
             <Select
               value={match}
-              onChange={(event) => setMatch(event.target.value as Rule['match'])}
-            >
-              {Object.entries(MATCHES).map(([option, label]) => (
-                <option key={option} value={option}>
-                  {label}
-                </option>
-              ))}
-            </Select>
+              onChange={setMatch}
+              options={Object.entries(MATCHES).map(([value, label]) => ({
+                value: value as Rule['match'],
+                label,
+              }))}
+            />
           </Field>
         </div>
         <Field label="Text">

@@ -1,10 +1,12 @@
-import { useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Popover } from 'radix-ui'
-import { CaretDown, Check } from '@phosphor-icons/react'
 import { categoriesQuery } from '@/api/queries'
 import type { Category } from '@/api/types'
 import { CategoryIcon } from '@/components/CategoryIcon'
+import { DropdownCaret, dropdownBorder, dropdownTrigger } from '@/components/ui/dropdown'
+import { PopoverContent } from '@/components/ui/popover'
+import { SearchList } from '@/components/ui/search-list'
 import { cn } from '@/lib/cn'
 
 interface CategoryPickerProps {
@@ -37,45 +39,28 @@ export function CategoryPicker(props: CategoryPickerProps) {
   const { data: categories = [], isPending, error } = useQuery(categoriesQuery)
   const [ownOpen, setOwnOpen] = useState(false)
   const open = props.open ?? ownOpen
-  const [search, setSearch] = useState('')
-  const [active, setActive] = useState(0)
-  const listId = useId()
-  const list = useRef<HTMLUListElement>(null)
 
   const selected =
     categories.find((category) => category.id === value) ??
     (current?.id === value ? current : undefined)
-  const term = search.trim().toLowerCase()
   const options: Option[] = [
     ...(clearLabel ? [{ id: null, name: clearLabel, group: '', icon: null }] : []),
     ...categories.filter((category) => !kind || category.kind === kind),
-  ].filter(({ name, group }) => `${name} ${group}`.toLowerCase().includes(term))
+  ]
+
+  function find(term: string) {
+    const wanted = term.toLowerCase()
+    return options.filter(({ name, group }) => `${name} ${group}`.toLowerCase().includes(wanted))
+  }
 
   function setOpen(next: boolean) {
-    setSearch('')
-    setActive(0)
     setOwnOpen(next)
     props.onOpenChange?.(next)
   }
 
-  function choose(option: Option | undefined) {
-    if (!option) return
+  function choose(option: Option) {
     setOpen(false)
     if (option.id !== value) onChange(option.id)
-  }
-
-  function move(step: number) {
-    const next = Math.min(Math.max(active + step, 0), options.length - 1)
-    setActive(next)
-    list.current?.children[next]?.scrollIntoView?.({ block: 'nearest' })
-  }
-
-  function onKeyDown(event: KeyboardEvent) {
-    if (event.key === 'ArrowDown') move(1)
-    else if (event.key === 'ArrowUp') move(-1)
-    else if (event.key === 'Enter') choose(options[active])
-    else return
-    event.preventDefault()
   }
 
   return (
@@ -83,76 +68,46 @@ export function CategoryPicker(props: CategoryPickerProps) {
       <Popover.Trigger
         type="button"
         aria-label={`${label}: ${selected?.name ?? clearLabel ?? 'none chosen'}`}
-        className={cn(
-          'flex h-9.5 w-full min-w-0 items-center gap-2 rounded-md px-3 text-left text-sm transition-colors duration-150 pointer-coarse:h-11',
-          quiet ? 'hover:bg-raised' : 'border border-field bg-surface hover:bg-raised',
-        )}
+        className={cn(dropdownTrigger, quiet ? 'enabled:hover:bg-raised' : dropdownBorder)}
       >
         <CategoryIcon icon={selected?.icon ?? null} />
         <span className={cn('flex-1 truncate', !selected && 'text-muted')}>
           {selected?.name ?? clearLabel ?? 'Choose a category'}
         </span>
-        <CaretDown className="size-4 shrink-0 text-muted" aria-hidden />
+        <DropdownCaret />
       </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Content
-          align="start"
-          sideOffset={4}
-          collisionPadding={12}
-          aria-label={label}
-          onCloseAutoFocus={(event) => {
-            if (!onCloseFocus) return
-            event.preventDefault()
-            onCloseFocus()
+      <PopoverContent
+        align="start"
+        aria-label={label}
+        onCloseAutoFocus={(event) => {
+          if (!onCloseFocus) return
+          event.preventDefault()
+          onCloseFocus()
+        }}
+        className="w-64"
+      >
+        <SearchList
+          label="Search categories"
+          find={find}
+          optionKey={(option) => option.id ?? 'clear'}
+          isSelected={(option) => option.id === value}
+          onChoose={choose}
+          status={(term, count) => {
+            if (count > 0) return null
+            if (isPending) return 'Loading categories'
+            if (error && categories.length === 0)
+              return `Categories couldn't load. ${error.message}`
+            return `No category matches "${term}".`
           }}
-          className="z-60 w-64 origin-(--radix-popover-content-transform-origin) rounded-xl border border-control bg-surface shadow-pop data-[state=closed]:animate-pop-out"
         >
-          <input
-            role="combobox"
-            aria-expanded
-            aria-controls={listId}
-            aria-activedescendant={options.length ? `${listId}-${active}` : undefined}
-            aria-label="Search categories"
-            placeholder="Search categories"
-            value={search}
-            onChange={(event) => {
-              setSearch(event.target.value)
-              setActive(0)
-            }}
-            onKeyDown={onKeyDown}
-            className="h-11 w-full border-b border-line bg-transparent px-3 text-base outline-none placeholder:text-muted sm:text-sm"
-          />
-          <ul ref={list} id={listId} role="listbox" className="max-h-72 overflow-y-auto p-1.5">
-            {options.map((option, index) => (
-              <li
-                key={option.id ?? 'clear'}
-                id={`${listId}-${index}`}
-                role="option"
-                aria-selected={option.id === value}
-                onPointerMove={() => setActive(index)}
-                onClick={() => choose(option)}
-                className={cn(
-                  'flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-sm',
-                  index === active && 'bg-raised',
-                )}
-              >
-                <CategoryIcon icon={option.icon} />
-                <span className="flex-1 truncate">{option.name}</span>
-                {option.id === value && <Check className="size-4 text-accent" aria-hidden />}
-              </li>
-            ))}
-          </ul>
-          {options.length === 0 && (
-            <p role="status" className="px-3 pb-3 text-sm text-muted">
-              {isPending
-                ? 'Loading categories'
-                : error && categories.length === 0
-                  ? `Categories couldn't load. ${error.message}`
-                  : `No category matches "${search}".`}
-            </p>
+          {(option) => (
+            <>
+              <CategoryIcon icon={option.icon} />
+              <span className="flex-1 truncate">{option.name}</span>
+            </>
           )}
-        </Popover.Content>
-      </Popover.Portal>
+        </SearchList>
+      </PopoverContent>
     </Popover.Root>
   )
 }

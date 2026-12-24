@@ -247,13 +247,14 @@ function AddAccount({ onClose }: { onClose: () => void }) {
           />
         </Field>
         <Field label="Type">
-          <Select value={type} onChange={(event) => setType(event.target.value as AccountType)}>
-            {Object.entries(TYPES).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </Select>
+          <Select
+            value={type}
+            onChange={setType}
+            options={Object.entries(TYPES).map(([value, label]) => ({
+              value: value as AccountType,
+              label,
+            }))}
+          />
         </Field>
         <BalanceField
           owed={type === 'credit' || type === 'loan'}

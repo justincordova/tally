@@ -229,14 +229,16 @@ function MappingForm({ inspection, initial, busy, error, onBack, onSubmit }: Map
     { optional, hint }: { optional?: string; hint?: string } = {},
   ) => (
     <Field label={label} hint={hint}>
-      <Select name={name} defaultValue={start[name] ?? ''} required={!optional}>
-        <option value="">{optional ?? 'Choose a column'}</option>
-        {headers.map((header) => (
-          <option key={header} value={header}>
-            {header}
-          </option>
-        ))}
-      </Select>
+      <Select
+        name={name}
+        defaultValue={start[name] ?? ''}
+        required={!optional}
+        placeholder={optional ?? 'Choose a column'}
+        options={[
+          ...(optional ? [{ value: '', label: optional }] : []),
+          ...headers.map((header) => ({ value: header, label: header })),
+        ]}
+      />
     </Field>
   )
 
@@ -266,23 +268,25 @@ function MappingForm({ inspection, initial, busy, error, onBack, onSubmit }: Map
       <div className="card grid max-w-3xl gap-4 p-5 sm:grid-cols-2">
         {column('date_column', 'Date')}
         <Field label="Date format" hint="Check that the day and month are the right way round.">
-          <Select name="date_format" defaultValue={start.date_format ?? ''} required>
-            <option value="">Choose a format</option>
-            {DATE_FORMATS.map((format) => (
-              <option key={format}>{format}</option>
-            ))}
-          </Select>
+          <Select
+            name="date_format"
+            defaultValue={start.date_format ?? ''}
+            required
+            placeholder="Choose a format"
+            options={DATE_FORMATS.map((format) => ({ value: format, label: format }))}
+          />
         </Field>
         {column('description_column', 'Description')}
         {column('merchant_column', 'Merchant', { optional: 'Not in this file' })}
         <Field label="Amounts are in">
           <Select
             value={twoColumns ? 'two' : 'one'}
-            onChange={(event) => setTwoColumns(event.target.value === 'two')}
-          >
-            <option value="one">One column</option>
-            <option value="two">Separate columns for money out and in</option>
-          </Select>
+            onChange={(next) => setTwoColumns(next === 'two')}
+            options={[
+              { value: 'one', label: 'One column' },
+              { value: 'two', label: 'Separate columns for money out and in' },
+            ]}
+          />
         </Field>
         {twoColumns ? (
           <>
@@ -293,18 +297,26 @@ function MappingForm({ inspection, initial, busy, error, onBack, onSubmit }: Map
           <>
             {column('amount_column', 'Amount')}
             <Field label="Spending appears as">
-              <Select name="sign" defaultValue={start.sign}>
-                <option value="negative_is_out">Negative numbers, like -12.50</option>
-                <option value="positive_is_out">Positive numbers, like 12.50</option>
-              </Select>
+              <Select
+                name="sign"
+                defaultValue={start.sign}
+                options={[
+                  { value: 'negative_is_out', label: 'Negative numbers, like -12.50' },
+                  { value: 'positive_is_out', label: 'Positive numbers, like 12.50' },
+                ]}
+              />
             </Field>
           </>
         )}
         <Field label="Decimals use">
-          <Select name="decimal_separator" defaultValue={start.decimal_separator}>
-            <option value=".">A point, like 1,234.50</option>
-            <option value=",">A comma, like 1.234,50</option>
-          </Select>
+          <Select
+            name="decimal_separator"
+            defaultValue={start.decimal_separator}
+            options={[
+              { value: '.', label: 'A point, like 1,234.50' },
+              { value: ',', label: 'A comma, like 1.234,50' },
+            ]}
+          />
         </Field>
       </div>
       <FormError error={error} />

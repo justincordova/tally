@@ -50,6 +50,8 @@
   --animate-fade-out: fade-out 140ms ease both;
   --animate-pop-in: pop-in 180ms var(--ease-out) both;
   --animate-pop-out: pop-out 120ms ease both;
+  --animate-drop-in: drop-in 200ms var(--ease-out) both;
+  --animate-drop-out: drop-out 130ms ease both;
   --animate-sheet-in: sheet-in 320ms var(--ease-out) both;
   --animate-sheet-out: sheet-out 200ms ease both;
   --animate-panel-in: panel-in 280ms var(--ease-out) both;
@@ -99,6 +101,18 @@
     to {
       opacity: 0;
       transform: scale(0.98);
+    }
+  }
+  @keyframes drop-in {
+    from {
+      opacity: 0;
+      transform: translateY(var(--drop, -8px)) scale(0.96);
+    }
+  }
+  @keyframes drop-out {
+    to {
+      opacity: 0;
+      transform: translateY(calc(var(--drop, -8px) / 2)) scale(0.98);
     }
   }
   @keyframes sheet-in {
@@ -307,87 +321,5 @@
       opacity: 0;
       transform: translateY(12px) scale(0.98);
     }
-  }
-
-  /* Browsers that can style the list of a native select get one that matches the menus.
-     Others, and phones, show their own. */
-  @supports (appearance: base-select) {
-    @media (hover: hover) and (pointer: fine) {
-      .select,
-      .select::picker(select) {
-        appearance: base-select;
-      }
-
-      .select {
-        display: flex;
-        align-items: center;
-      }
-
-      .select::picker-icon {
-        display: none;
-      }
-
-      .select::picker(select) {
-        margin-block: 6px;
-        max-height: 20rem;
-        padding: 4px;
-        border: 1px solid var(--color-control);
-        border-radius: var(--radius-lg);
-        background: var(--color-surface);
-        color: var(--color-ink);
-        box-shadow: var(--shadow-pop);
-        opacity: 0;
-        transform: translateY(-4px);
-        transition:
-          opacity 140ms ease,
-          transform 180ms var(--ease-out),
-          display 140ms allow-discrete,
-          overlay 140ms allow-discrete;
-      }
-
-      .select:open::picker(select) {
-        opacity: 1;
-        transform: none;
-
-        @starting-style {
-          opacity: 0;
-          transform: translateY(-4px);
-        }
-      }
-
-      .select option {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        padding: 7px 10px;
-        border-radius: var(--radius-md);
-        font-size: 0.875rem;
-      }
-
-      .select option:is(:hover, :focus-visible) {
-        outline: none;
-        background: var(--color-raised);
-      }
-
-      .select option:checked {
-        font-weight: 500;
-        color: var(--color-accent);
-      }
-
-      .select option::checkmark {
-        order: 1;
-        margin-left: auto;
-        color: var(--color-accent);
-      }
-    }
-  }
-}
-
-@keyframes draw-across {
-  from {
-    clip-path: inset(0 100% 0 0);
-  }
-  to {
-    clip-path: inset(0);
   }
 }

@@ -160,53 +160,49 @@ function Filters({ search, onChange }: FiltersProps) {
       >
         <Field label="Account">
           <Select
-            value={search.account ?? ''}
-            onChange={(event) => onChange({ account: event.target.value })}
-          >
-            <option value="">All accounts</option>
-            {accounts
-              .filter(({ hidden }) => !hidden)
-              .map(({ id, name }) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-          </Select>
+            value={String(search.account ?? '')}
+            onChange={(account) => onChange({ account })}
+            options={[
+              { value: '', label: 'All accounts' },
+              ...accounts
+                .filter(({ hidden }) => !hidden)
+                .map(({ id, name }) => ({ value: String(id), label: name })),
+            ]}
+          />
         </Field>
         <Field label="Category">
           <Select
-            value={search.category ?? ''}
-            onChange={(event) => onChange({ category: event.target.value })}
-          >
-            <option value="">All categories</option>
-            <option value="none">Uncategorized</option>
-            {categories.map(({ id, name }) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </Select>
+            value={String(search.category ?? '')}
+            onChange={(category) => onChange({ category })}
+            options={[
+              { value: '', label: 'All categories' },
+              { value: 'none', label: 'Uncategorized' },
+              ...categories.map(({ id, name }) => ({ value: String(id), label: name })),
+            ]}
+          />
         </Field>
         <Field label="Direction">
           <Select
             value={search.direction ?? ''}
-            onChange={(event) => onChange({ direction: event.target.value })}
-          >
-            <option value="">{search.min || search.max ? 'Money out (default)' : 'Both'}</option>
-            <option value="out">Money out</option>
-            <option value="in">Money in</option>
-          </Select>
+            onChange={(direction) => onChange({ direction })}
+            options={[
+              { value: '', label: search.min || search.max ? 'Money out (default)' : 'Both' },
+              { value: 'out', label: 'Money out' },
+              { value: 'in', label: 'Money in' },
+            ]}
+          />
         </Field>
         <Field label="Status">
           <Select
             value={search.status ?? ''}
-            onChange={(event) => onChange({ status: event.target.value })}
-          >
-            <option value="">Any status</option>
-            <option value="unreviewed">Not reviewed</option>
-            <option value="pending">Pending</option>
-            <option value="excluded">Excluded</option>
-          </Select>
+            onChange={(status) => onChange({ status })}
+            options={[
+              { value: '', label: 'Any status' },
+              { value: 'unreviewed', label: 'Not reviewed' },
+              { value: 'pending', label: 'Pending' },
+              { value: 'excluded', label: 'Excluded' },
+            ]}
+          />
         </Field>
         <Field label="At least">
           <DelayedInput
@@ -252,14 +248,14 @@ function SeriesFilter({ value, onChange }: { value: number; onChange: (value: st
   const { data: series = [] } = useQuery(recurringQuery)
   return (
     <Field label="Recurring charge">
-      <Select value={value} onChange={(event) => onChange(event.target.value)}>
-        <option value="">All transactions</option>
-        {series.map(({ id, merchant }) => (
-          <option key={id} value={id}>
-            {merchant}
-          </option>
-        ))}
-      </Select>
+      <Select
+        value={String(value)}
+        onChange={onChange}
+        options={[
+          { value: '', label: 'All transactions' },
+          ...series.map(({ id, merchant }) => ({ value: String(id), label: merchant })),
+        ]}
+      />
     </Field>
   )
 }

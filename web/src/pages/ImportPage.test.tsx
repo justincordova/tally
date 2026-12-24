@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react'
 import { expect, it } from 'vitest'
 import type { ImportInspection, ImportPreview, ImportResult } from '@/api/types'
 import { failWith, type ApiCall, type Routes } from '@/test/api'
-import { renderRoute } from '@/test/render'
+import { pick, renderRoute } from '@/test/render'
 
 const inspection: ImportInspection = {
   headers: ['Posted', 'Details', 'Value'],
@@ -85,9 +85,9 @@ it('goes from a file to saved transactions', async () => {
   // Nothing is sent until the columns Tally couldn't guess are chosen.
   await user.click(screen.getByRole('button', { name: 'Preview' }))
   expect(api.callsTo('POST /imports/preview')).toEqual([])
-  await user.selectOptions(screen.getByLabelText(/^Date format/), 'DD/MM/YYYY')
-  await user.selectOptions(screen.getByLabelText('Amount'), 'Value')
-  await user.selectOptions(screen.getByLabelText('Spending appears as'), 'positive_is_out')
+  await pick(user, screen.getByLabelText(/^Date format/), 'DD/MM/YYYY')
+  await pick(user, screen.getByLabelText('Amount'), 'Value')
+  await pick(user, screen.getByLabelText('Spending appears as'), 'Positive numbers, like 12.50')
   await user.click(screen.getByRole('button', { name: 'Preview' }))
 
   expect(await screen.findByText('1 new, 1 already in Tally, 1 to decide.')).toBeVisible()
@@ -123,10 +123,10 @@ it('goes from a file to saved transactions', async () => {
 
 it('maps separate columns for money out and in', async () => {
   const { api, user } = await chooseFile()
-  await user.selectOptions(await screen.findByLabelText(/^Date format/), 'MM/DD/YYYY')
-  await user.selectOptions(screen.getByLabelText('Amounts are in'), 'two')
-  await user.selectOptions(screen.getByLabelText('Money out'), 'Value')
-  await user.selectOptions(screen.getByLabelText('Money in'), 'Details')
+  await pick(user, await screen.findByLabelText(/^Date format/), 'MM/DD/YYYY')
+  await pick(user, screen.getByLabelText('Amounts are in'), 'Separate columns for money out and in')
+  await pick(user, screen.getByLabelText('Money out'), 'Value')
+  await pick(user, screen.getByLabelText('Money in'), 'Details')
   await user.click(screen.getByRole('button', { name: 'Preview' }))
   await screen.findByText(/1 to decide/)
   expect(field(api.callsTo('POST /imports/preview')[0], 'mapping')).toMatchObject({
@@ -145,16 +145,16 @@ it('names the rows it cannot read and keeps the choices for another try', async 
       error_count: 1,
     },
   })
-  await user.selectOptions(await screen.findByLabelText(/^Date format/), 'MM/DD/YYYY')
-  await user.selectOptions(screen.getByLabelText('Amount'), 'Value')
+  await pick(user, await screen.findByLabelText(/^Date format/), 'MM/DD/YYYY')
+  await pick(user, screen.getByLabelText('Amount'), 'Value')
   await user.click(screen.getByRole('button', { name: 'Preview' }))
   expect(await screen.findByRole('heading', { name: "1 row can't be read" })).toBeVisible()
   expect(screen.getByText('Row 2, Posted: "13/40/2026" is not a date.')).toBeVisible()
   expect(screen.queryByRole('button', { name: /^Import/ })).not.toBeInTheDocument()
 
   await user.click(screen.getByRole('button', { name: 'Change the columns' }))
-  expect(screen.getByLabelText(/^Date format/)).toHaveValue('MM/DD/YYYY')
-  expect(screen.getByLabelText('Amount')).toHaveValue('Value')
+  expect(screen.getByLabelText(/^Date format/)).toHaveTextContent('MM/DD/YYYY')
+  expect(screen.getByLabelText('Amount')).toHaveTextContent('Value')
 })
 
 it('explains a file it cannot open', async () => {

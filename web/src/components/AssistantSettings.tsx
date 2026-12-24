@@ -4,7 +4,6 @@ import { assistantSettingsQuery, useEditAssistant, useEditAssistantAccount } fro
 import type {
   AssistantAccount,
   AssistantAccountEdit,
-  AssistantProvider,
   AssistantSettings as Settings,
 } from '@/api/types'
 import { ModelPicker } from '@/components/ModelPicker'
@@ -55,14 +54,9 @@ function Form({ settings }: { settings: Settings }) {
             className="w-full sm:w-72"
             value={provider}
             disabled={edit.isPending}
-            onChange={(event) => edit.mutate({ provider: event.target.value as AssistantProvider })}
-          >
-            {PROVIDERS.map(({ value, label }) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </Select>
+            options={PROVIDERS}
+            onChange={(next) => edit.mutate({ provider: next })}
+          />
         </SettingRow>
         <FormError error={edit.error} />
       </Section>
