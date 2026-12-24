@@ -100,9 +100,9 @@ tally/
 
 **Plaid sync**
 
-1. Take one app-wide Postgres advisory lock. If it is already held, report that a sync is running. The lock is transaction-level and lives on its own connection for the whole sync, so it always releases if the sync fails. CSV imports and recurring refreshes use the same lock.
+1. Take one app-wide Postgres advisory lock. If it is already held, report that a sync is running. The lock is transaction-level and lives on its own connection for the whole sync, so it always releases if the sync fails. CSV imports and recurring refreshes use the same lock. Rule edits, deleting a category, removing a bank, and undoing an import wait up to 3 seconds for it first.
 2. For each due Item, fetch every page from `/transactions/sync` before writing anything. On `TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION`, restart from the cursor this update began with.
-3. Fetch balances for all accounts from `/accounts/get`. The sync response can leave out accounts with no activity.
+3. Fetch balances for all accounts from `/accounts/get`. The sync response can leave out accounts with no activity. Accounts the bank no longer shares are closed, and reopen if they come back.
 4. In one database transaction per Item, save transaction changes, apply rules, refresh recurring series, and save balances and the new cursor.
 5. Record the result in `sync_runs`. One failed Item does not stop the others.
 
@@ -137,7 +137,7 @@ All money columns are `NUMERIC(14, 2)`. Timestamps are stored in UTC.
 - **Original**, written only by sync or import: provider ID, pending ID, dates, amount, name, merchant, Plaid category, pending flag
 - **User**, never written by sync except for the pending and amount-change rules below: category, notes, excluded, reviewed time
 - **Derived**, safe to recalculate: Plaid-mapped category, rule category, recurring series, effective date
-- **Lifecycle**: source, CSV fingerprint, `removed_at`
+- **Lifecycle**: source, CSV fingerprint, `import_run_id`, `removed_at`
 
 The displayed category is the first one present: user, rule, Plaid, then uncategorized. The exception is loan accounts, where the category is always Transfer and transactions cannot be recategorized or split.
 
@@ -194,7 +194,7 @@ The displayed category is the first one present: user, rule, Plaid, then uncateg
 - The user picks an account, maps columns, date format, and sign convention, then previews before saving. Tally remembers the mapping for that account.
 - Re-importing the same file adds nothing. Two genuine identical purchases in one file are both kept. The fingerprint is date, amount, original description, and occurrence number among identical rows in the file, and is unique per account. Exact matches are skipped before the check below.
 - Remaining rows with the same amount and account within three days of an existing transaction are flagged as possible duplicates, and the user decides.
-- An import saves completely or not at all. Errors name the row and column.
+- An import saves completely or not at all. Errors name the row and column. Rows that can't be read block the import until you fix the file or choose to leave them out.
 - The preview adds up money out and money in, so swapped signs are easy to spot before saving.
 - An import can be undone, which erases the transactions it added. Afterward Tally shows how many still need a category and offers to update the account's balance.
 - The user can change a CSV account's type and currency, and close it or open it again. Banks set these for their own accounts.
@@ -291,14 +291,14 @@ Example: $3,000 is available, $1,450 rent is due on the 28th, and $1,200 is spen
 └───────────┴───────────────┴──────────────┴───────────────┘
 ```
 
-**Navigation.** The sidebar folds to icons with a button or `[`, and the browser remembers it. The account button at its foot opens a menu with the profile, settings, theme, and logging out. Phones get a top bar and bottom tabs. Cmd+K or Ctrl+K opens a menu that jumps to a page or searches transactions. A bank or backup problem is a plain line at the top of every page.
+**Navigation.** The sidebar folds to icons with a button or `[`, and the browser remembers it. The account button at its foot opens a menu with the profile, settings, theme, and logging out. Phones get a top bar and bottom tabs. Cmd+K on a Mac, or Ctrl+K elsewhere, opens a menu that jumps to a page or searches transactions. A bank or backup problem is a plain line at the top of every page.
 
 **Other pages.** Each one answers a question people open it for:
 
 - **Activity** adds up what the filters match, such as what one store has cost this year. Transfers and excluded transactions are listed but add nothing, and a split adds only its matching part. Searching for a number also finds that amount, in or out.
 - **Review** offers to always use a category for a merchant right after one is changed, by button or with `A`. Without a merchant name, it starts a rule from the steady part of the bank description. When many are waiting, everything before this month can be marked reviewed at once.
 - **Recurring** opens with what active charges cost in a typical month. Weekly charges count 52 ÷ 12 times and yearly ones 1 ÷ 12. The list follows the month: still due, paid, then later.
-- **Budgets** shows the usual spending while setting an amount: the average of up to three earlier months, starting from the first with any spending. Next month can be opened to plan ahead.
+- **Budgets** shows the usual spending while setting an amount: the average of up to three finished months, starting from the first with any spending. Next month can be opened to plan ahead.
 
 **Undo.** Actions that are easy to reverse happen at once and offer Undo, such as reviewing, removing a split, or stopping a budget. Actions that lose something ask first, in the same place.
 
@@ -340,6 +340,7 @@ Example: $3,000 is available, $1,450 rent is due on the 28th, and $1,200 is spen
 **Behavior**
 
 - The review inbox works entirely by keyboard.
+- With accounts but no transactions yet, the Overview links to Accounts instead of showing zeros.
 - Every page has loading, empty, error, and out-of-date states. A failed sync shows when data was last updated and how to fix it. Changing the month or a filter keeps the old numbers, dimmed, until the new ones arrive.
 - If one page crashes, the menu keeps working and the page offers a reload.
 - An unexpected server error shows a reference that matches a line in the server's log.
