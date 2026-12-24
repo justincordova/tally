@@ -243,7 +243,7 @@ function AfterBills({ data }: { data: Dashboard }) {
     <span className="block">
       {isNegative(after)
         ? `Bills still due will put you ${formatMoney(after, { absolute: true })} over.`
-        : `${formatMoney(after)} once the bills still due are paid.`}
+        : `${formatMoney(after)} left once the bills still due are paid.`}
     </span>
   )
 }

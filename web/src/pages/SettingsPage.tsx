@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
 import {
@@ -49,11 +49,20 @@ const SECTIONS: Record<SettingsSection, SectionInfo> = {
 export function SettingsPage() {
   const { section = SETTINGS_SECTIONS[0] ?? 'appearance' } = route.useSearch()
   const { Content } = SECTIONS[section]
+  const nav = useRef<HTMLElement>(null)
+
+  // On a phone the sections scroll sideways, and the open one may be out of view.
+  useEffect(() => {
+    const link = nav.current?.querySelector<HTMLElement>('[aria-current]')
+    if (nav.current && link) nav.current.scrollLeft = link.offsetLeft - nav.current.offsetLeft - 16
+  }, [section])
+
   return (
     <>
       <PageHeader title="Settings" />
       <div className="grid items-start gap-4 md:grid-cols-[12rem_minmax(0,1fr)] md:gap-8">
         <nav
+          ref={nav}
           aria-label="Settings"
           className="-mx-1 flex gap-1 overflow-x-auto p-1 md:sticky md:top-8 md:flex-col"
         >
