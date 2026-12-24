@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
-import { Bank, CaretRight, Repeat, Tray, TrendUp } from '@phosphor-icons/react'
+import { Bank, CaretRight, Receipt, Repeat, Tray, TrendUp } from '@phosphor-icons/react'
 import { dashboardQuery, plaidItemsQuery } from '@/api/queries'
 import { useSession } from '@/api/session'
 import type { Dashboard } from '@/api/types'
@@ -58,9 +58,11 @@ export function OverviewPage() {
         />
       </PageHeader>
       <QueryState query={query}>
-        {(data) =>
-          data.net_worth === null && !hasActivity(data) ? <FirstRun /> : <Report data={data} />
-        }
+        {(data) => {
+          if (hasActivity(data)) return <Report data={data} />
+          if (data.net_worth === null) return <NoAccounts />
+          return isBlank(data) ? <NoTransactions /> : <Report data={data} />
+        }}
       </QueryState>
     </>
   )
@@ -69,12 +71,26 @@ export function OverviewPage() {
 const hasActivity = ({ cash_flow }: Dashboard) =>
   cash_flow.some(({ income, spending }) => !isZero(income) || !isZero(spending))
 
-function FirstRun() {
+const isBlank = ({ is_current, left_to_spend, bills_due }: Dashboard) =>
+  is_current && left_to_spend === null && bills_due.length === 0
+
+function NoAccounts() {
   return (
     <Empty icon={Bank} title="Add an account to get started">
       <p>
         Connect a bank or import a CSV file. Your spending, bills, and budgets will show up here.
       </p>
+      <Link to="/accounts" className="text-link">
+        Go to Accounts
+      </Link>
+    </Empty>
+  )
+}
+
+function NoTransactions() {
+  return (
+    <Empty icon={Receipt} title="No spending to show yet">
+      <p>Import a CSV file or sync your bank, and this page fills in.</p>
       <Link to="/accounts" className="text-link">
         Go to Accounts
       </Link>

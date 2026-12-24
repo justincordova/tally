@@ -19,15 +19,17 @@ interface ImportedProps {
 export function Imported({ account, result, onRestart }: ImportedProps) {
   const undo = useUndoImport()
   const { imported, uncategorized } = result
+  const others = [
+    result.duplicates > 0 && `${result.duplicates} already in Tally`,
+    result.skipped > 0 && `${result.skipped} left out`,
+  ].filter(Boolean)
   return (
     <section className="card max-w-2xl space-y-5 p-6">
       <div>
         <StepHeading className="text-lg">
           {imported === 1 ? '1 transaction' : `${imported} transactions`} imported
         </StepHeading>
-        <p className="mt-1 text-muted">
-          {result.duplicates} already in Tally, {result.skipped} skipped.
-        </p>
+        {others.length > 0 && <p className="mt-1 text-muted">{others.join(', ')}.</p>}
       </div>
       {uncategorized > 0 && (
         <p>

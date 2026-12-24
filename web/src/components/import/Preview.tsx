@@ -24,22 +24,23 @@ const ROWS_SHOWN = 100
 export function Preview({ preview, currency, saving, error, onBack, onSave }: PreviewProps) {
   const [decisions, setDecisions] = useState<Decisions>({})
   const [showAll, setShowAll] = useState(false)
+  const [leavesOut, setLeavesOut] = useState(false)
   const uncertain = preview.rows.filter(({ status }) => status === 'possible_duplicate')
   const fresh = preview.rows.filter(({ status }) => status === 'new')
   const undecided = uncertain.filter(({ fingerprint }) => !decisions[fingerprint]).length
   const total =
     fresh.length + uncertain.filter(({ fingerprint }) => decisions[fingerprint] === 'import').length
 
-  if (preview.error_count > 0) {
+  const unreadable = preview.error_count === 1 ? '1 row' : `${preview.error_count} rows`
+
+  if (preview.error_count > 0 && !leavesOut) {
     return (
       <section className="space-y-4">
-        <StepHeading>
-          {preview.error_count === 1
-            ? "1 row can't be read"
-            : `${preview.error_count} rows can't be read`}
-        </StepHeading>
+        <StepHeading>{unreadable} can't be read</StepHeading>
         <p className="text-sm text-muted">
-          Nothing was saved. This is often a wrong column or date format.
+          {preview.rows.length > 0
+            ? 'Nothing is saved yet. Banks sometimes add rows for totals or pending charges, which you can leave out.'
+            : 'Nothing was saved. This is often a wrong column or date format.'}
         </p>
         <ul className="rows text-sm">
           {preview.errors.slice(0, 20).map(({ row, column, message }, index) => (
@@ -49,7 +50,14 @@ export function Preview({ preview, currency, saving, error, onBack, onSave }: Pr
             </li>
           ))}
         </ul>
-        <Button onClick={onBack}>Change the columns</Button>
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={onBack}>Change the columns</Button>
+          {preview.rows.length > 0 && (
+            <Button variant="outline" onClick={() => setLeavesOut(true)}>
+              Leave {preview.error_count === 1 ? 'it' : 'them'} out
+            </Button>
+          )}
+        </div>
       </section>
     )
   }
@@ -61,6 +69,7 @@ export function Preview({ preview, currency, saving, error, onBack, onSave }: Pr
         <p>
           {preview.new_count} new, {preview.duplicate_count} already in Tally,{' '}
           {preview.possible_duplicate_count} to decide.
+          {leavesOut && ` ${unreadable} left out.`}
         </p>
         {fresh.length > 0 && (
           <p className="figures mt-1 text-sm text-muted">

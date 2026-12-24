@@ -239,6 +239,12 @@ export const useSetBudget = (options?: { showsOwnError: boolean }) =>
     options,
   )
 
+/** Removes the month's own amount, so an earlier month's applies again. */
+export const useClearBudget = () =>
+  useChange(({ category_id, month }: { category_id: number; month: string }) =>
+    request<BudgetMonth>('DELETE', `/budgets/${category_id}`, { query: { month } }),
+  )
+
 export const useDismissSeries = () =>
   useChange(({ id, dismissed }: { id: number; dismissed: boolean }) =>
     request<Series>('PATCH', `/recurring/${id}`, { body: { dismissed } }),

@@ -73,6 +73,13 @@ describe('empty pages say what to do next', () => {
       },
       'Add an account to get started',
     ],
+    [
+      '/',
+      {
+        'GET /dashboard': makeDashboard({ cash_flow: [], bills_due: [], left_to_spend: null }),
+      },
+      'No spending to show yet',
+    ],
     ['/review', { 'GET /transactions': { items: [], next_cursor: null } }, "You're all caught up"],
     ['/activity', { 'GET /transactions': { items: [], next_cursor: null } }, 'No transactions yet'],
     [

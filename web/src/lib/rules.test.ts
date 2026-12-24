@@ -22,8 +22,8 @@ it('matches without regard to case', () => {
   expect(matches('description', 'contains', 'door')).toBe(true)
   expect(
     matchesPattern(
-      { field: 'merchant', match: 'contains', value: 'x' },
-      makeTransaction({ merchant: null }),
+      { field: 'merchant', match: 'contains', value: 'gym' },
+      makeTransaction({ merchant: null, description: 'CITY GYM 22' }),
     ),
-  ).toBe(false)
+  ).toBe(true)
 })

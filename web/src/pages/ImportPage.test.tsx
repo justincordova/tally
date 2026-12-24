@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import { expect, it } from 'vitest'
 import type { ImportInspection, ImportPreview, ImportResult } from '@/api/types'
 import { failWith, type ApiCall, type Routes } from '@/test/api'
@@ -174,6 +174,26 @@ it('names the rows it cannot read and keeps the choices for another try', async 
   await user.click(screen.getByRole('button', { name: 'Change the columns' }))
   expect(screen.getByLabelText(/^Date format/)).toHaveTextContent('MM/DD/YYYY')
   expect(screen.getByLabelText('Amount')).toHaveTextContent('Value')
+})
+
+it('can leave out rows it cannot read', async () => {
+  const { api, user } = await chooseFile({
+    'POST /imports/preview': {
+      ...preview,
+      rows: preview.rows.filter(({ status }) => status === 'new'),
+      possible_duplicate_count: 0,
+      errors: [{ row: 2, column: 'Posted', message: '"Pending" is not a date.' }],
+      error_count: 1,
+    },
+  })
+  await pick(user, await screen.findByLabelText(/^Date format/), 'MM/DD/YYYY')
+  await pick(user, screen.getByLabelText('Amount'), 'Value')
+  await user.click(screen.getByRole('button', { name: 'Preview' }))
+  await user.click(await screen.findByRole('button', { name: 'Leave it out' }))
+  expect(screen.getByText(/1 row left out\./)).toBeVisible()
+  await user.click(screen.getByRole('button', { name: /^Import \d/ }))
+  await waitFor(() => expect(api.callsTo('POST /imports')).toHaveLength(1))
+  expect(field(api.callsTo('POST /imports')[0], 'skip_unreadable')).toBe(true)
 })
 
 it('explains a file it cannot open', async () => {

@@ -163,7 +163,7 @@ function Filters({ search, onChange }: FiltersProps) {
           <DelayedInput
             type="search"
             aria-label="Search transactions"
-            placeholder="Search merchants, descriptions, and notes"
+            placeholder="Search merchants, notes, and amounts"
             className="pl-9"
             value={q ?? ''}
             onCommit={(value) => onChange({ q: value })}

@@ -17,11 +17,12 @@ export const describePattern = ({ field, match, value }: RulePattern) =>
 /** A rule that isn't saved yet. */
 export type RuleDraft = RulePattern & { category_id: number }
 
+/** The same check the server makes. A row without a merchant is matched by its description. */
 export function matchesPattern(
   { field, match, value }: RulePattern,
   { merchant, description }: Transaction,
 ): boolean {
-  const text = ((field === 'merchant' ? merchant : description) ?? '').toLowerCase()
+  const text = ((field === 'merchant' && merchant) || description).toLowerCase()
   const wanted = value.toLowerCase()
   if (match === 'equals') return text === wanted
   return match === 'starts_with' ? text.startsWith(wanted) : text.includes(wanted)

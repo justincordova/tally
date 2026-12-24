@@ -12,7 +12,10 @@ const savings = makeAccount({
 })
 
 it('adds an account in another currency and says it is left out of totals', async () => {
-  const { api, user } = renderRoute('/accounts', { 'POST /accounts': savings })
+  const { api, user } = renderRoute('/accounts', {
+    'POST /accounts': savings,
+    'GET /accounts': [savings],
+  })
   await user.click(await screen.findByRole('button', { name: 'Add a CSV account' }))
   const dialog = within(await screen.findByRole('dialog', { name: 'Add a CSV account' }))
   await user.type(dialog.getByLabelText('Name'), 'Euro Trip')
@@ -27,6 +30,9 @@ it('adds an account in another currency and says it is left out of totals', asyn
     currency: 'EUR',
     current_balance: '250',
   })
+  expect(await screen.findByText('Old Savings was added.')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Import a file' }))
+  expect(await screen.findByRole('heading', { name: 'Import a CSV file' })).toBeVisible()
 })
 
 it('closes an account you added yourself', async () => {

@@ -65,16 +65,26 @@ it('offers the usual spending as the amount', async () => {
   expect(api.callsTo('PUT /budgets/1')[0]?.body).toEqual({ month: '2026-12', amount: '362.40' })
 })
 
-it('stops budgeting a category', async () => {
-  const { api, user } = renderRoute('/budgets', { 'PUT /budgets/1': makeBudgetMonth() })
+it.each([true, false])('stops budgeting and undoes it, own amount: %s', async (set_this_month) => {
+  const { api, user } = renderRoute('/budgets', {
+    'GET /budgets': makeBudgetMonth({ categories: [makeBudget({ set_this_month })] }),
+    'PUT /budgets/1': makeBudgetMonth(),
+    'DELETE /budgets/1': makeBudgetMonth(),
+  })
   await user.click(await screen.findByRole('button', { name: /^Groceries/ }))
   await user.click(await screen.findByRole('button', { name: 'Stop budgeting' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   expect(api.callsTo('PUT /budgets/1')[0]?.body).toEqual({ month: '2026-12', amount: null })
 
   await user.click(await screen.findByRole('button', { name: 'Undo' }))
-  await waitFor(() => expect(api.callsTo('PUT /budgets/1')).toHaveLength(2))
-  expect(api.callsTo('PUT /budgets/1')[1]?.body).toEqual({ month: '2026-12', amount: '400.00' })
+  if (set_this_month) {
+    await waitFor(() => expect(api.callsTo('PUT /budgets/1')).toHaveLength(2))
+    expect(api.callsTo('PUT /budgets/1')[1]?.body).toEqual({ month: '2026-12', amount: '400.00' })
+  } else {
+    // An amount from an earlier month must keep following that month.
+    await waitFor(() => expect(api.callsTo('DELETE /budgets/1')).toHaveLength(1))
+    expect(api.callsTo('PUT /budgets/1')).toHaveLength(1)
+  }
 })
 
 it('asks before dropping what was carried over', async () => {

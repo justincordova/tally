@@ -95,7 +95,16 @@ function ImportSteps({ account }: { account: Account }) {
           preview.reset()
           save.reset()
         }}
-        onSave={(decisions) => save.mutate(toForm(file, account.id, { mapping, decisions }))}
+        onSave={(decisions) =>
+          save.mutate(
+            toForm(file, account.id, {
+              mapping,
+              decisions,
+              // The preview only offers saving past unreadable rows once they've been shown.
+              skip_unreadable: preview.data.error_count > 0,
+            }),
+          )
+        }
       />
     )
   }

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
-import { budgetsQuery, useSetBudget, useSetRollover } from '@/api/queries'
+import { budgetsQuery, useClearBudget, useSetBudget, useSetRollover } from '@/api/queries'
 import { useSession } from '@/api/session'
 import type { BudgetMonth, CategoryBudget } from '@/api/types'
 import { BudgetBar, BudgetStatus } from '@/components/BudgetBar'
@@ -39,15 +39,17 @@ export function BudgetsPage() {
         />
       </PageHeader>
       <QueryState query={query}>
-        {(data) => <Budgets data={data} isLatest={data.month === latest} />}
+        {(data) => <Budgets key={data.month} data={data} isLatest={data.month === latest} />}
       </QueryState>
     </>
   )
 }
 
 function Budgets({ data, isLatest }: { data: BudgetMonth; isLatest: boolean }) {
+  const { today } = useSession()
   const [editingId, setEditingId] = useState<number | null>(null)
-  const restore = useSetBudget()
+  const change = useSetBudget()
+  const clear = useClearBudget()
   const budgeted = data.categories.filter(({ budget }) => budget !== null)
   const others = data.categories.filter(({ budget }) => budget === null)
   const groups = [...new Set(others.map(({ group }) => group))]
@@ -55,13 +57,23 @@ function Budgets({ data, isLatest }: { data: BudgetMonth; isLatest: boolean }) {
   const over = isNegative(data.left)
   const used = Number(data.net_spending) / (Number(data.available) || 1)
 
-  function offerRestore({ category_id, name, budget }: CategoryBudget) {
+  async function stop({ category_id, name, budget, set_this_month }: CategoryBudget) {
+    const { month } = data
+    setEditingId(null)
+    try {
+      await change.mutateAsync({ category_id, month, amount: null })
+    } catch {
+      return // The error is already on screen.
+    }
     showNotice({
-      message: `${name} has no budget from ${formatMonth(data.month)}.`,
+      message: `${name} has no budget from ${formatMonth(month)}.`,
       tone: 'info',
       action: {
         label: 'Undo',
-        run: () => restore.mutate({ category_id, month: data.month, amount: budget }),
+        run: () =>
+          set_this_month
+            ? change.mutate({ category_id, month, amount: budget })
+            : clear.mutate({ category_id, month }),
       },
     })
   }
@@ -92,6 +104,7 @@ function Budgets({ data, isLatest }: { data: BudgetMonth; isLatest: boolean }) {
                 <BudgetRow
                   row={row}
                   month={data.month}
+                  isPlanned={data.month > monthOf(today)}
                   onEdit={() => setEditingId(row.category_id)}
                 />
               </li>
@@ -153,7 +166,7 @@ function Budgets({ data, isLatest }: { data: BudgetMonth; isLatest: boolean }) {
           month={data.month}
           isLatest={isLatest}
           onClose={() => setEditingId(null)}
-          onStopped={() => offerRestore(editing)}
+          onStop={() => void stop(editing)}
         />
       )}
     </div>
@@ -163,10 +176,12 @@ function Budgets({ data, isLatest }: { data: BudgetMonth; isLatest: boolean }) {
 interface BudgetRowProps {
   row: CategoryBudget
   month: string
+  /** The month before isn't over, so what it leaves can still change. */
+  isPlanned: boolean
   onEdit: () => void
 }
 
-function BudgetRow({ row, month, onEdit }: BudgetRowProps) {
+function BudgetRow({ row, month, isPlanned, onEdit }: BudgetRowProps) {
   const carry = row.carry !== null && !isZero(row.carry) ? row.carry : null
   return (
     <button
@@ -180,7 +195,7 @@ function BudgetRow({ row, month, onEdit }: BudgetRowProps) {
         <span className="figures block text-sm text-muted">
           {formatMoney(row.net_spending)} of {formatMoney(row.available ?? '0')}
           {carry &&
-            `, including ${formatMoney(carry, { absolute: true })} ${isNegative(carry) ? 'overspent' : 'left over'} from ${formatMonthName(addMonths(month, -1))}`}
+            `, including ${formatMoney(carry, { absolute: true })} ${isNegative(carry) ? 'overspent' : 'left over'} from ${formatMonthName(addMonths(month, -1))}${isPlanned ? ' so far' : ''}`}
         </span>
       </span>
       <BudgetStatus row={row} className="text-right font-medium md:order-1" />
@@ -196,10 +211,10 @@ interface EditBudgetProps {
   month: string
   isLatest: boolean
   onClose: () => void
-  onStopped: () => void
+  onStop: () => void
 }
 
-function EditBudget({ row, month, isLatest, onClose, onStopped }: EditBudgetProps) {
+function EditBudget({ row, month, isLatest, onClose, onStop }: EditBudgetProps) {
   const save = useSetBudget({ showsOwnError: true })
   const [amount, setAmount] = useState(row.budget ?? '')
   const parsed = parseAmount(amount)
@@ -246,21 +261,7 @@ function EditBudget({ row, month, isLatest, onClose, onStopped }: EditBudgetProp
             Save budget
           </Button>
           {row.budget !== null && (
-            <Button
-              variant="ghost"
-              pending={save.isPending}
-              onClick={() =>
-                save.mutate(
-                  { category_id, month, amount: null },
-                  {
-                    onSuccess: () => {
-                      onClose()
-                      onStopped()
-                    },
-                  },
-                )
-              }
-            >
+            <Button variant="ghost" pending={save.isPending} onClick={onStop}>
               Stop budgeting
             </Button>
           )}

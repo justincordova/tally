@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { useNavigate } from '@tanstack/react-router'
 import { useCreateAccount, useUpdateAccount } from '@/api/queries'
 import type { Account, AccountType } from '@/api/types'
 import { MoneyInput } from '@/components/MoneyInput'
@@ -11,6 +12,7 @@ import { Switch } from '@/components/ui/switch'
 import { ACCOUNT_TYPES } from '@/lib/account-types'
 import { currencyOptions } from '@/lib/currencies'
 import { parseAmount } from '@/lib/money'
+import { showNotice } from '@/lib/notice'
 
 function BalanceField({
   owed,
@@ -69,6 +71,7 @@ const isOwed = (type: AccountType) => type === 'credit' || type === 'loan'
 
 export function AddAccount({ onClose }: { onClose: () => void }) {
   const create = useCreateAccount()
+  const navigate = useNavigate()
   const [name, setName] = useState('')
   const [type, setType] = useState<AccountType>('depository')
   const [currency, setCurrency] = useState('USD')
@@ -78,7 +81,26 @@ export function AddAccount({ onClose }: { onClose: () => void }) {
   function submit(event: FormEvent) {
     event.preventDefault()
     if (current_balance !== null) {
-      create.mutate({ name, type, currency, current_balance }, { onSuccess: onClose })
+      create.mutate(
+        { name, type, currency, current_balance },
+        {
+          onSuccess: (account) => {
+            onClose()
+            showNotice({
+              message: `${account.name} was added.`,
+              tone: 'info',
+              action: {
+                label: 'Import a file',
+                run: () =>
+                  void navigate({
+                    to: '/accounts/$accountId/import',
+                    params: { accountId: String(account.id) },
+                  }),
+              },
+            })
+          },
+        },
+      )
     }
   }
 
