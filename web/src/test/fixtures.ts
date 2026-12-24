@@ -16,7 +16,7 @@ import type {
 } from '@/api/types'
 
 /** Every fixture is generated data, seen on Wednesday, December 23, 2026. */
-export const TODAY = '2026-12-23'
+const TODAY = '2026-12-23'
 
 export const session: SessionInfo = {
   name: 'Test Person',
@@ -252,7 +252,7 @@ export const makeRun = (fields: Partial<SyncRun> = {}): SyncRun => ({
   ...fields,
 })
 
-export const makeAssistantAccount = (
+const makeAssistantAccount = (
   provider: AssistantAccount['provider'],
   fields: Partial<AssistantAccount> = {},
 ): AssistantAccount => ({

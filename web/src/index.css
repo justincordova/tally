@@ -29,7 +29,6 @@
   --color-pine: #0f3d30;
   --color-on-pine: #eff5f1;
 
-  --radius-xs: 0.125rem;
   --radius-sm: 0.1875rem;
   --radius-md: 0.3125rem;
   --radius-lg: 0.4375rem;
@@ -139,6 +138,13 @@
   }
 }
 
+@utility text-link {
+  color: var(--color-accent);
+  font-weight: 500;
+  text-decoration-line: underline;
+  text-underline-offset: 2px;
+}
+
 @utility card {
   border: 1px solid var(--color-line);
   border-radius: var(--radius-xl);
@@ -146,9 +152,8 @@
   box-shadow: var(--shadow-card);
 }
 
-/* The one loud surface: brand green with the dark theme's colors on it */
-/* Every token used inside is set here. The build turns light-dark() into values that are picked
-   once for the whole page, so color-scheme alone doesn't switch them. */
+/* The login page's brand green, with the dark theme's colors on it. Each color is set here because
+   the build picks light-dark() values once for the whole page, whatever color-scheme says. */
 @utility slab {
   --color-ink: var(--color-on-pine);
   --color-line: #2a5c4b;

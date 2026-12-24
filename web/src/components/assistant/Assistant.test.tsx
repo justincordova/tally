@@ -1,9 +1,9 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import { expect, test } from 'vitest'
+import type { AssistantAccountEdit, AssistantProvider, AssistantSettings } from '@/api/types'
 import { failWith, type ApiCall } from '@/test/api'
 import { assistantSettings, makeBudgetMonth, makeBudget } from '@/test/fixtures'
 import { pick, renderRoute } from '@/test/render'
-import type { AssistantAccountEdit, AssistantProvider, AssistantSettings } from '@/api/types'
 
 const budget = {
   kind: 'budget',

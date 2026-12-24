@@ -6,15 +6,15 @@ import type {
   AssistantAccountEdit,
   AssistantSettings as Settings,
 } from '@/api/types'
-import { ModelPicker } from '@/components/ModelPicker'
+import { ModelPicker } from '@/components/assistant/ModelPicker'
 import { QueryState } from '@/components/QueryState'
 import { Section } from '@/components/Section'
 import { SettingRow } from '@/components/SettingRow'
 import { Button } from '@/components/ui/button'
 import { Field, FormError } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { Select } from '@/components/ui/select'
 import { Segmented } from '@/components/ui/segmented'
+import { Select } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { showNotice } from '@/lib/notice'
 import { PROVIDERS, providerInfo } from '@/lib/providers'
@@ -207,12 +207,7 @@ function Connection({ account, temporary }: { account: AssistantAccount; tempora
         {keyPage && (
           <p className="text-sm text-muted">
             Create one in the{' '}
-            <a
-              href={keyPage.url}
-              target="_blank"
-              rel="noreferrer"
-              className="font-medium text-accent underline underline-offset-2"
-            >
+            <a href={keyPage.url} target="_blank" rel="noreferrer" className="text-link">
               {keyPage.name}
             </a>
             . {company} bills you for what you use.

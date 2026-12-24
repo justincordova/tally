@@ -8,22 +8,15 @@ import {
 } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { ArrowUp, Check, Stop } from '@phosphor-icons/react'
-import {
-  assistantSettingsQuery,
-  useConversation,
-  useSuggestion,
-  type Proposal,
-  type Suggestion,
-  type Turn,
-} from '@/api/assistant'
-import { RichText } from '@/components/RichText'
+import { ArrowUp, Stop } from '@phosphor-icons/react'
+import { assistantSettingsQuery } from '@/api/assistant'
+import { useConversation, type Turn } from '@/api/conversation'
+import { type Suggestion } from '@/api/suggestions'
+import { SuggestionCard } from '@/components/assistant/SuggestionCard'
 import { QueryState } from '@/components/QueryState'
+import { RichText } from '@/components/RichText'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
-import { FormError } from '@/components/ui/field'
-import { formatDay, formatMonth } from '@/lib/dates'
-import { formatMoney } from '@/lib/money'
 
 interface AssistantProps {
   open: boolean
@@ -110,7 +103,7 @@ function NeedsKey({ onLeave }: { onLeave: () => void }) {
         to="/settings"
         search={{ section: 'assistant' }}
         onClick={onLeave}
-        className="inline-block font-medium text-accent underline underline-offset-2"
+        className="inline-block text-link"
       >
         Set up the assistant
       </Link>
@@ -216,72 +209,6 @@ function Thinking() {
         />
       ))}
     </span>
-  )
-}
-
-const FIELDS = { merchant: 'the merchant', description: 'the description' }
-const MATCHES = { contains: 'contains', equals: 'is', starts_with: 'starts with' }
-
-function wording(proposal: Proposal): { title: string; detail: string } {
-  switch (proposal.kind) {
-    case 'budget': {
-      const { category, previous_amount: before, amount, month } = proposal
-      const from = before === null ? 'New budget' : `Now ${formatMoney(before)}`
-      return {
-        title: `${category} budget: ${formatMoney(amount)} a month`,
-        detail: `${from}. Applies from ${formatMonth(month)} until the next month with its own amount.`,
-      }
-    }
-    case 'category': {
-      const { merchant, category, previous_category, date, amount, currency } = proposal
-      return {
-        title: `${merchant}: ${category}`,
-        detail: `${formatMoney(amount, {}, currency)} on ${formatDay(date)}. Now ${previous_category ?? 'uncategorized'}.`,
-      }
-    }
-    case 'rule': {
-      const { field, match, value, category, matches } = proposal
-      return {
-        title: `Always use ${category} when ${FIELDS[field]} ${MATCHES[match]} "${value}"`,
-        detail: `Matches ${matches} past ${matches === 1 ? 'transaction' : 'transactions'}.`,
-      }
-    }
-  }
-}
-
-interface SuggestionCardProps {
-  suggestion: Suggestion
-  onSaved: (saved: Suggestion) => void
-}
-
-function SuggestionCard({ suggestion, onSaved }: SuggestionCardProps) {
-  const save = useSuggestion(onSaved)
-  const { title, detail } = wording(suggestion.proposal)
-  const { applied } = suggestion
-  return (
-    <section aria-label={`Suggestion: ${title}`} className="card space-y-3 p-4">
-      <div>
-        <p className="font-semibold break-words">{title}</p>
-        <p className="mt-0.5 text-muted">{detail}</p>
-      </div>
-      <FormError error={save.error} />
-      <div className="flex min-h-8 items-center gap-3">
-        {applied && (
-          <span role="status" className="flex items-center gap-1.5 font-medium text-positive">
-            <Check className="size-4" aria-hidden />
-            Applied
-          </span>
-        )}
-        <Button
-          size="sm"
-          variant={applied ? 'ghost' : 'primary'}
-          aria-disabled={save.isPending}
-          onClick={() => !save.isPending && save.mutate(suggestion)}
-        >
-          {applied ? 'Undo' : 'Apply'}
-        </Button>
-      </div>
-    </section>
   )
 }
 

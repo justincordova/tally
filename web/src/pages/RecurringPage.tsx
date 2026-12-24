@@ -5,9 +5,9 @@ import { CalendarDots } from '@phosphor-icons/react'
 import { recurringQuery, useDismissSeries } from '@/api/queries'
 import { useSession } from '@/api/session'
 import type { Series } from '@/api/types'
+import { Figure } from '@/components/Figure'
 import { PageHeader } from '@/components/PageHeader'
 import { Empty, QueryState } from '@/components/QueryState'
-import { RollingMoney } from '@/components/RollingMoney'
 import { Button } from '@/components/ui/button'
 import { formatDay, formatFullDay, relativeDay } from '@/lib/dates'
 import { formatMoney, sumMoney } from '@/lib/money'
@@ -45,14 +45,11 @@ function SeriesLists({ series }: { series: Series[] }) {
     <div className="space-y-8">
       {active.length > 0 ? (
         <div className="space-y-5">
-          <p className="flex flex-wrap items-baseline gap-x-3">
-            <RollingMoney
-              amount={sumMoney(active.map(({ monthly_amount }) => monthly_amount))}
-              absolute
-              className="font-display text-[2.75rem] font-semibold tracking-[-0.03em]"
-            />
-            <span className="text-lg text-muted">in a typical month</span>
-          </p>
+          <Figure
+            amount={sumMoney(active.map(({ monthly_amount }) => monthly_amount))}
+            absolute
+            label="in a typical month"
+          />
           <List rows={active} />
         </div>
       ) : (

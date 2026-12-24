@@ -225,7 +225,7 @@ export function MonthChart({ daily, bills_due, today, available, left_to_spend }
           <Link
             to="/activity"
             search={{ from: selected, to: selected }}
-            className="flex h-11 items-center font-medium text-accent underline underline-offset-2"
+            className="flex h-11 items-center text-link"
           >
             See transactions on {formatDay(selected)}
           </Link>

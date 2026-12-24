@@ -21,7 +21,7 @@ const root = createRootRoute({
   notFoundComponent: () => (
     <>
       <PageHeader title="Page not found" />
-      <Link to="/" className="text-accent underline underline-offset-2">
+      <Link to="/" className="text-link">
         Go to the overview
       </Link>
     </>

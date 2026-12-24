@@ -2,7 +2,7 @@ import type { TransactionFilters } from '@/api/queries'
 import { isDay } from '@/lib/dates'
 import { parseAmount } from '@/lib/money'
 
-export const STATUSES = ['unreviewed', 'pending', 'excluded'] as const
+const STATUSES = ['unreviewed', 'pending', 'excluded'] as const
 
 /** The Activity page's filters, as they appear in the URL. */
 export interface ActivitySearch {

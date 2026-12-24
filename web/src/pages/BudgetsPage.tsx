@@ -5,19 +5,18 @@ import { budgetsQuery, useSetBudget, useSetRollover } from '@/api/queries'
 import { useSession } from '@/api/session'
 import type { BudgetMonth, CategoryBudget } from '@/api/types'
 import { BudgetBar, BudgetStatus } from '@/components/BudgetBar'
-import { Section } from '@/components/Section'
 import { CategoryIcon } from '@/components/CategoryIcon'
+import { Figure } from '@/components/Figure'
+import { Meter } from '@/components/Meter'
 import { MoneyInput } from '@/components/MoneyInput'
 import { MonthNav } from '@/components/MonthNav'
 import { PageHeader } from '@/components/PageHeader'
 import { QueryState } from '@/components/QueryState'
-import { RollingMoney } from '@/components/RollingMoney'
-import { Meter } from '@/components/Meter'
+import { Section } from '@/components/Section'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/field'
 import { Switch } from '@/components/ui/switch'
-import { cn } from '@/lib/cn'
 import { addMonths, formatMonth, formatMonthName, monthOf, monthRange } from '@/lib/dates'
 import { formatMoney, isNegative, isZero, parseAmount, toCents } from '@/lib/money'
 
@@ -58,19 +57,12 @@ function Budgets({ data, isLatest }: { data: BudgetMonth; isLatest: boolean }) {
       {budgeted.length > 0 ? (
         <>
           <Section index={0}>
-            <p className="flex flex-wrap items-baseline gap-x-3">
-              <RollingMoney
-                amount={data.left}
-                absolute
-                className={cn(
-                  'font-display text-[2.75rem] font-semibold tracking-[-0.03em]',
-                  over && 'text-over',
-                )}
-              />
-              <span className="text-lg text-muted">
-                {over ? 'over your budgets' : 'left in your budgets'}
-              </span>
-            </p>
+            <Figure
+              amount={data.left}
+              absolute
+              over={over}
+              label={over ? 'over your budgets' : 'left in your budgets'}
+            />
             <Meter
               className="mt-3 max-w-md"
               share={over ? 1 : used}
@@ -244,7 +236,7 @@ function EditBudget({ row, month, isLatest, onClose }: EditBudgetProps) {
         <Link
           to="/activity"
           search={{ category: category_id, ...monthRange(month) }}
-          className="block text-sm font-medium text-accent underline underline-offset-2"
+          className="block text-sm text-link"
         >
           See {row.name} transactions
         </Link>

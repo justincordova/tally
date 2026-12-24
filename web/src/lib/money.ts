@@ -9,8 +9,6 @@ interface MoneyOptions {
   signed?: boolean
   /** Drop the minus sign, for labels like "$18 over". */
   absolute?: boolean
-  /** Leave out the cents. */
-  whole?: boolean
 }
 
 export function formatMoney(amount: string, options: MoneyOptions = {}, currency = 'USD'): string {
@@ -20,8 +18,8 @@ export function formatMoney(amount: string, options: MoneyOptions = {}, currency
   const text = new Intl.NumberFormat('en-US', {
     ...(hasIsoCode && { style: 'currency', currency }),
     signDisplay: options.signed ? 'exceptZero' : 'negative',
-    maximumFractionDigits: options.whole ? 0 : 2,
-    minimumFractionDigits: options.whole ? 0 : 2,
+    maximumFractionDigits: 2,
+    minimumFractionDigits: 2,
   })
     .format(value as Decimal)
     .replace('-', '\u2212')

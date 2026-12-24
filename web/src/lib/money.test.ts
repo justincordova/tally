@@ -9,7 +9,7 @@ describe('formatMoney', () => {
   it('shows direction with a sign', () => {
     expect(formatMoney('-12.50')).toBe('\u2212$12.50')
     expect(formatMoney('12.50', { signed: true })).toBe('+$12.50')
-    expect(formatMoney('-18.00', { absolute: true, whole: true })).toBe('$18')
+    expect(formatMoney('-18.00', { absolute: true })).toBe('$18.00')
   })
 })
 

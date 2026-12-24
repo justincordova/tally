@@ -1,0 +1,137 @@
+import { useState, type FormEvent } from 'react'
+import { useCreateAccount, useUpdateAccount } from '@/api/queries'
+import type { Account, AccountType } from '@/api/types'
+import { MoneyInput } from '@/components/MoneyInput'
+import { Button } from '@/components/ui/button'
+import { Dialog } from '@/components/ui/dialog'
+import { Field, FormError } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
+import { ACCOUNT_TYPES } from '@/lib/account-types'
+import { parseAmount } from '@/lib/money'
+
+function BalanceField({
+  owed,
+  value,
+  onChange,
+}: {
+  owed: boolean
+  value: string
+  onChange: (value: string) => void
+}) {
+  return (
+    <Field
+      label={owed ? 'Amount you owe now' : 'Current balance'}
+      hint="CSV files don't include it, so update it here whenever you like."
+    >
+      <MoneyInput allowNegative placeholder="$0.00" required value={value} onChange={onChange} />
+    </Field>
+  )
+}
+
+export function AddAccount({ onClose }: { onClose: () => void }) {
+  const create = useCreateAccount()
+  const [name, setName] = useState('')
+  const [type, setType] = useState<AccountType>('depository')
+  const [balance, setBalance] = useState('')
+  const current_balance = parseAmount(balance)
+
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    if (current_balance !== null) {
+      create.mutate({ name, type, current_balance }, { onSuccess: onClose })
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title="Add a CSV account"
+      description="Use this for a bank you don't connect. You can import its files afterward."
+    >
+      <form onSubmit={submit} className="space-y-4">
+        <Field label="Name">
+          <Input
+            required
+            maxLength={100}
+            placeholder="Everyday Checking"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </Field>
+        <Field label="Type">
+          <Select
+            value={type}
+            onChange={setType}
+            options={Object.entries(ACCOUNT_TYPES).map(([value, label]) => ({
+              value: value as AccountType,
+              label,
+            }))}
+          />
+        </Field>
+        <BalanceField
+          owed={type === 'credit' || type === 'loan'}
+          value={balance}
+          onChange={setBalance}
+        />
+        <FormError error={create.error} />
+        <Button type="submit" disabled={current_balance === null || create.isPending}>
+          Add account
+        </Button>
+      </form>
+    </Dialog>
+  )
+}
+
+export function EditAccount({ account, onClose }: { account: Account; onClose: () => void }) {
+  const update = useUpdateAccount()
+  const isCsv = account.plaid_item_id === null
+  const [name, setName] = useState(account.name)
+  const [balance, setBalance] = useState(account.current_balance ?? '')
+  const [hidden, setHidden] = useState(account.hidden)
+  const current_balance = parseAmount(balance)
+
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    const edit = { id: account.id, name, hidden }
+    const balanceChanged = isCsv && balance !== (account.current_balance ?? '')
+    if (balanceChanged && current_balance === null) return
+    update.mutate(
+      balanceChanged && current_balance !== null ? { ...edit, current_balance } : edit,
+      { onSuccess: onClose },
+    )
+  }
+
+  return (
+    <Dialog open onClose={onClose} title={`Edit ${account.name}`}>
+      <form onSubmit={submit} className="space-y-4">
+        <Field label="Name">
+          <Input
+            required
+            maxLength={100}
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </Field>
+        {isCsv && !account.closed_at && (
+          <BalanceField owed={account.is_liability} value={balance} onChange={setBalance} />
+        )}
+        <label className="flex items-center justify-between gap-4 text-sm">
+          <span>
+            <span className="block font-medium">Hide from totals</span>
+            <span className="text-muted">
+              Hides its transactions and leaves it out of budgets, cash flow, and net worth.
+            </span>
+          </span>
+          <Switch checked={hidden} onCheckedChange={setHidden} />
+        </label>
+        <FormError error={update.error} />
+        <Button type="submit" disabled={update.isPending}>
+          Save account
+        </Button>
+      </form>
+    </Dialog>
+  )
+}

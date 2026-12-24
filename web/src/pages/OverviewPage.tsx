@@ -1,19 +1,20 @@
 import { lazy, Suspense } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
-import { ArrowsClockwise, Bank, CaretRight, Repeat, Tray, TrendUp } from '@phosphor-icons/react'
-import { dashboardQuery, plaidItemsQuery, useSync } from '@/api/queries'
+import { Bank, CaretRight, Repeat, Tray, TrendUp } from '@phosphor-icons/react'
+import { dashboardQuery, plaidItemsQuery } from '@/api/queries'
 import { useSession } from '@/api/session'
 import type { Dashboard } from '@/api/types'
 import { BudgetBar, BudgetStatus } from '@/components/BudgetBar'
-import { Section } from '@/components/Section'
 import { CategoryIcon } from '@/components/CategoryIcon'
-import { MonthNav } from '@/components/MonthNav'
+import { Figure } from '@/components/Figure'
 import { MonthChart } from '@/components/MonthChart'
+import { MonthNav } from '@/components/MonthNav'
 import { PageHeader } from '@/components/PageHeader'
 import { Empty, QueryState } from '@/components/QueryState'
 import { RollingMoney } from '@/components/RollingMoney'
-import { Button } from '@/components/ui/button'
+import { Section } from '@/components/Section'
+import { SyncButton } from '@/components/SyncButton'
 import { cn } from '@/lib/cn'
 import {
   addMonths,
@@ -40,6 +41,7 @@ export function OverviewPage() {
   const { month = monthOf(today) } = route.useSearch()
   const navigate = route.useNavigate()
   const latest = monthOf(today)
+  const { data: banks } = useQuery(plaidItemsQuery)
   const query = useQuery(dashboardQuery(month === latest ? undefined : month))
 
   return (
@@ -50,7 +52,7 @@ export function OverviewPage() {
           latest={latest}
           onChange={(next) => void navigate({ search: next === latest ? {} : { month: next } })}
         />
-        <SyncButton />
+        {banks && banks.items.length > 0 && <SyncButton />}
       </PageHeader>
       <QueryState query={query}>
         {(data) =>
@@ -64,25 +66,13 @@ export function OverviewPage() {
 const hasActivity = ({ cash_flow }: Dashboard) =>
   cash_flow.some(({ income, spending }) => !isZero(income) || !isZero(spending))
 
-function SyncButton() {
-  const { data } = useQuery(plaidItemsQuery)
-  const sync = useSync()
-  if (!data?.items.length) return null
-  return (
-    <Button variant="outline" disabled={sync.isPending} onClick={() => sync.mutate()}>
-      <ArrowsClockwise className={cn(sync.isPending && 'animate-spin')} />
-      {sync.isPending ? 'Syncing' : 'Sync now'}
-    </Button>
-  )
-}
-
 function FirstRun() {
   return (
     <Empty icon={Bank} title="Add an account to get started">
       <p>
         Connect a bank or import a CSV file. Your spending, bills, and budgets will show up here.
       </p>
-      <Link to="/accounts" className="font-medium text-accent underline underline-offset-2">
+      <Link to="/accounts" className="text-link">
         Go to Accounts
       </Link>
     </Empty>
@@ -181,13 +171,13 @@ function Headline({ data }: { data: Dashboard }) {
   if (left === null) {
     return (
       <div className="mb-6 space-y-1">
-        <Figure amount={data.net_spending} label={is_current ? 'spent so far' : 'spent'} />
+        <Figure
+          size="overview"
+          amount={data.net_spending}
+          label={is_current ? 'spent so far' : 'spent'}
+        />
         <p className="text-muted">
-          <Link
-            to="/budgets"
-            search={is_current ? {} : { month }}
-            className="font-medium text-accent underline underline-offset-2"
-          >
+          <Link to="/budgets" search={is_current ? {} : { month }} className="text-link">
             Set a budget
           </Link>{' '}
           to see what's left to spend.
@@ -205,7 +195,7 @@ function Headline({ data }: { data: Dashboard }) {
       : `left over in ${formatMonthName(month)}`
   return (
     <div className="mb-6 space-y-1">
-      <Figure amount={left} label={label} over={over} />
+      <Figure size="overview" amount={left} label={label} over={over} />
       <p className="text-muted">
         {is_current ? (
           <>
@@ -229,22 +219,6 @@ function BudgetNote({ data }: { data: Dashboard }) {
       {isNegative(outside)
         ? `${formatMoney(outside, { absolute: true })} came back outside your budgets.`
         : `${formatMoney(outside)} was spent outside your budgets and isn't shown.`}
-    </p>
-  )
-}
-
-function Figure({ amount, label, over }: { amount: string; label: string; over?: boolean }) {
-  return (
-    <p className="flex flex-wrap items-baseline gap-x-3">
-      <RollingMoney
-        amount={amount}
-        absolute={over}
-        className={cn(
-          'font-display text-[clamp(2.75rem,9vw,4rem)] font-semibold tracking-[-0.035em]',
-          over && 'text-over',
-        )}
-      />
-      <span className="text-lg text-muted">{label}</span>
     </p>
   )
 }

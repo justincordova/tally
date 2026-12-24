@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, type FormEvent } from 'react'
+import { Suspense, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
@@ -9,47 +9,20 @@ import {
   Wallet,
   type Icon as PhosphorIcon,
 } from '@phosphor-icons/react'
-import {
-  accountsQuery,
-  dashboardQuery,
-  plaidItemsQuery,
-  syncRunsQuery,
-  useCreateAccount,
-  useRemoveBank,
-  useSync,
-  useUpdateAccount,
-} from '@/api/queries'
+import { accountsQuery, dashboardQuery } from '@/api/queries'
 import { useSession } from '@/api/session'
-import type { Account, AccountType, PlaidItem } from '@/api/types'
-import { MoneyInput } from '@/components/MoneyInput'
-import { Section } from '@/components/Section'
+import type { Account, AccountType } from '@/api/types'
+import { AddAccount, EditAccount } from '@/components/accounts/AccountDialogs'
+import { Banks } from '@/components/accounts/Banks'
+import { PlaidConnect } from '@/components/accounts/LazyPlaidConnect'
+import { Figure } from '@/components/Figure'
 import { PageHeader } from '@/components/PageHeader'
 import { Empty, QueryState } from '@/components/QueryState'
-import { RollingMoney } from '@/components/RollingMoney'
+import { Section } from '@/components/Section'
 import { Button } from '@/components/ui/button'
-import { Dialog } from '@/components/ui/dialog'
-import { Field, FormError } from '@/components/ui/field'
-import { Input } from '@/components/ui/input'
-import { Select } from '@/components/ui/select'
-import { Switch } from '@/components/ui/switch'
-import { cn } from '@/lib/cn'
-import { formatFullDay, formatTime } from '@/lib/dates'
-import { formatMoney, parseAmount } from '@/lib/money'
-
-// The browse-only build must not contain any Plaid code.
-// Written out in full here, so that the bundler can leave the unused branch out of the build.
-const PlaidConnect =
-  import.meta.env.VITE_STATIC_DEMO === 'true'
-    ? () => null
-    : lazy(() => import('@/components/PlaidConnect'))
-
-const TYPES: Record<AccountType, string> = {
-  depository: 'Checking or savings',
-  credit: 'Credit card',
-  loan: 'Loan',
-  investment: 'Investment',
-  other: 'Other',
-}
+import { ACCOUNT_TYPES } from '@/lib/account-types'
+import { formatFullDay } from '@/lib/dates'
+import { formatMoney } from '@/lib/money'
 
 const TYPE_ICONS: Record<AccountType, PhosphorIcon> = {
   depository: Bank,
@@ -92,13 +65,7 @@ export function AccountsPage() {
             <div className="space-y-8">
               {dashboard?.net_worth != null && (
                 <Section index={0}>
-                  <p className="flex flex-wrap items-baseline gap-x-3">
-                    <RollingMoney
-                      amount={dashboard.net_worth}
-                      className="font-display text-[2.75rem] font-semibold tracking-[-0.03em]"
-                    />
-                    <span className="text-lg text-muted">net worth</span>
-                  </p>
+                  <Figure amount={dashboard.net_worth} label="net worth" />
                 </Section>
               )}
               <AccountGroups accounts={rows} onEdit={setEditing} />
@@ -148,7 +115,7 @@ function AccountRow({ account, onEdit }: { account: Account; onEdit: () => void 
   const Icon = TYPE_ICONS[account.type]
   const details = [
     account.institution_name,
-    TYPES[account.type],
+    ACCOUNT_TYPES[account.type],
     account.mask && `ending ${account.mask}`,
     account.currency !== 'USD' && `${account.currency}, not in totals`,
     account.closed_at
@@ -193,282 +160,5 @@ function AccountRow({ account, onEdit }: { account: Account; onEdit: () => void 
         </Button>
       </div>
     </li>
-  )
-}
-
-function BalanceField({
-  owed,
-  value,
-  onChange,
-}: {
-  owed: boolean
-  value: string
-  onChange: (value: string) => void
-}) {
-  return (
-    <Field
-      label={owed ? 'Amount you owe now' : 'Current balance'}
-      hint="CSV files don't include it, so update it here whenever you like."
-    >
-      <MoneyInput allowNegative placeholder="$0.00" required value={value} onChange={onChange} />
-    </Field>
-  )
-}
-
-function AddAccount({ onClose }: { onClose: () => void }) {
-  const create = useCreateAccount()
-  const [name, setName] = useState('')
-  const [type, setType] = useState<AccountType>('depository')
-  const [balance, setBalance] = useState('')
-  const current_balance = parseAmount(balance)
-
-  function submit(event: FormEvent) {
-    event.preventDefault()
-    if (current_balance !== null) {
-      create.mutate({ name, type, current_balance }, { onSuccess: onClose })
-    }
-  }
-
-  return (
-    <Dialog
-      open
-      onClose={onClose}
-      title="Add a CSV account"
-      description="Use this for a bank you don't connect. You can import its files afterward."
-    >
-      <form onSubmit={submit} className="space-y-4">
-        <Field label="Name">
-          <Input
-            required
-            maxLength={100}
-            placeholder="Everyday Checking"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </Field>
-        <Field label="Type">
-          <Select
-            value={type}
-            onChange={setType}
-            options={Object.entries(TYPES).map(([value, label]) => ({
-              value: value as AccountType,
-              label,
-            }))}
-          />
-        </Field>
-        <BalanceField
-          owed={type === 'credit' || type === 'loan'}
-          value={balance}
-          onChange={setBalance}
-        />
-        <FormError error={create.error} />
-        <Button type="submit" disabled={current_balance === null || create.isPending}>
-          Add account
-        </Button>
-      </form>
-    </Dialog>
-  )
-}
-
-function EditAccount({ account, onClose }: { account: Account; onClose: () => void }) {
-  const update = useUpdateAccount()
-  const isCsv = account.plaid_item_id === null
-  const [name, setName] = useState(account.name)
-  const [balance, setBalance] = useState(account.current_balance ?? '')
-  const [hidden, setHidden] = useState(account.hidden)
-  const current_balance = parseAmount(balance)
-
-  function submit(event: FormEvent) {
-    event.preventDefault()
-    const edit = { id: account.id, name, hidden }
-    const balanceChanged = isCsv && balance !== (account.current_balance ?? '')
-    if (balanceChanged && current_balance === null) return
-    update.mutate(
-      balanceChanged && current_balance !== null ? { ...edit, current_balance } : edit,
-      { onSuccess: onClose },
-    )
-  }
-
-  return (
-    <Dialog open onClose={onClose} title={`Edit ${account.name}`}>
-      <form onSubmit={submit} className="space-y-4">
-        <Field label="Name">
-          <Input
-            required
-            maxLength={100}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </Field>
-        {isCsv && !account.closed_at && (
-          <BalanceField owed={account.is_liability} value={balance} onChange={setBalance} />
-        )}
-        <label className="flex items-center justify-between gap-4 text-sm">
-          <span>
-            <span className="block font-medium">Hide from totals</span>
-            <span className="text-muted">
-              Hides its transactions and leaves it out of budgets, cash flow, and net worth.
-            </span>
-          </span>
-          <Switch checked={hidden} onCheckedChange={setHidden} />
-        </label>
-        <FormError error={update.error} />
-        <Button type="submit" disabled={update.isPending}>
-          Save account
-        </Button>
-      </form>
-    </Dialog>
-  )
-}
-
-const ITEM_STATUS: Record<PlaidItem['status'], string> = {
-  active: 'Connected',
-  login_required: 'Needs you to log in again',
-  error: "Couldn't update",
-  removed: 'Removed',
-}
-
-function Banks() {
-  const banks = useQuery(plaidItemsQuery)
-  const { data } = banks
-  const sync = useSync()
-  const [removing, setRemoving] = useState<PlaidItem | null>(null)
-  const items = data?.items ?? []
-  return (
-    <>
-      {!data && banks.error && (
-        <Section title="Connected banks">
-          <QueryState query={banks}>{() => null}</QueryState>
-        </Section>
-      )}
-      {items.length > 0 && (
-        <Section
-          title="Connected banks"
-          action={
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={sync.isPending}
-              onClick={() => sync.mutate()}
-            >
-              {sync.isPending ? 'Syncing' : 'Sync now'}
-            </Button>
-          }
-        >
-          <ul className="rows">
-            {items.map((item) => {
-              const broken = item.status !== 'active'
-              return (
-                <li
-                  key={item.id}
-                  className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5"
-                >
-                  <div className="min-w-0 flex-1 basis-40">
-                    <p className="truncate font-medium">{item.institution_name}</p>
-                    <p className={cn('text-sm', broken ? 'text-warning' : 'text-muted')}>
-                      {ITEM_STATUS[item.status]}
-                      {item.last_synced_at
-                        ? `, last updated ${formatTime(item.last_synced_at)}`
-                        : ', not updated yet'}
-                      {!item.history_complete && !broken && '. Older history is still arriving'}
-                    </p>
-                  </div>
-                  {item.status === 'login_required' && (
-                    <Suspense>
-                      <PlaidConnect item={item} />
-                    </Suspense>
-                  )}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    aria-label={`Remove ${item.institution_name}`}
-                    onClick={() => setRemoving(item)}
-                  >
-                    Remove
-                  </Button>
-                </li>
-              )
-            })}
-          </ul>
-        </Section>
-      )}
-      {data && data.recorded_count > 0 && (
-        <p className="mt-3 text-sm text-muted">
-          {data.recorded_count} of {data.limit} Plaid connections used. Removing a bank doesn't free
-          its place.
-        </p>
-      )}
-      <RecentRuns items={items} />
-      {removing && <RemoveBank item={removing} onClose={() => setRemoving(null)} />}
-    </>
-  )
-}
-
-function RemoveBank({ item, onClose }: { item: PlaidItem; onClose: () => void }) {
-  const remove = useRemoveBank()
-  const run = (keep_history: boolean) =>
-    remove.mutate({ id: item.id, keep_history }, { onSuccess: onClose })
-  return (
-    <Dialog
-      open
-      onClose={onClose}
-      title={`Remove ${item.institution_name}?`}
-      description="Tally stops updating it and its accounts leave your net worth from today. This can't be undone, and the Plaid connection stays used up."
-    >
-      <div className="space-y-4">
-        <FormError error={remove.error} />
-        <div className="flex flex-wrap gap-2">
-          <Button variant="danger" disabled={remove.isPending} onClick={() => run(true)}>
-            Remove and keep its history
-          </Button>
-          <Button variant="danger" disabled={remove.isPending} onClick={() => run(false)}>
-            Remove and hide its history
-          </Button>
-        </div>
-        <p className="text-sm text-muted">
-          Hide the history if you plan to connect this bank again, so nothing counts twice.
-        </p>
-      </div>
-    </Dialog>
-  )
-}
-
-const RUN_KIND = { plaid: 'Bank sync', csv: 'CSV import', backup: 'Backup' }
-
-function RecentRuns({ items }: { items: PlaidItem[] }) {
-  const runs = useQuery(syncRunsQuery)
-  const { data = [] } = runs
-  if (!runs.data && runs.error) {
-    return (
-      <Section title="Recent activity">
-        <QueryState query={runs}>{() => null}</QueryState>
-      </Section>
-    )
-  }
-  if (data.length === 0) return null
-  const bankName = (id: number | null) =>
-    items.find((item) => item.id === id)?.institution_name ?? null
-  return (
-    <Section title="Recent activity">
-      <ul className="rows text-sm">
-        {data.slice(0, 8).map((run) => (
-          <li key={run.id} className="flex flex-wrap justify-between gap-x-6 gap-y-0.5 px-5 py-2.5">
-            <span>{bankName(run.plaid_item_id) ?? RUN_KIND[run.kind]}</span>
-            <span className={cn('flex-1', run.status === 'failed' ? 'text-over' : 'text-muted')}>
-              {run.status === 'failed'
-                ? `Failed. ${run.error ?? ''}`
-                : run.status === 'running'
-                  ? 'In progress'
-                  : run.kind === 'backup'
-                    ? 'Saved'
-                    : `${run.added} added, ${run.modified} changed, ${run.removed} removed`}
-            </span>
-            <time dateTime={run.started_at} className="text-muted">
-              {formatTime(run.started_at)}
-            </time>
-          </li>
-        ))}
-      </ul>
-    </Section>
   )
 }

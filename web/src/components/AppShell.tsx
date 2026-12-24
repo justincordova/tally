@@ -13,8 +13,8 @@ import { useSession } from '@/api/session'
 import { Avatar } from '@/components/Avatar'
 import { CommandMenu } from '@/components/CommandMenu'
 import { Logo } from '@/components/Logo'
-import { AssistantIcon } from '@/components/PageIcons'
 import { NoticeBar } from '@/components/NoticeBar'
+import { AssistantIcon } from '@/components/PageIcons'
 import { ProfileMenu } from '@/components/ProfileMenu'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
@@ -29,7 +29,7 @@ import { toggleSidebar, useSidebarFolded } from '@/lib/preferences'
 const Assistant =
   import.meta.env.VITE_STATIC_DEMO === 'true'
     ? () => null
-    : lazy(() => import('@/components/Assistant'))
+    : lazy(() => import('@/components/assistant/Assistant'))
 
 function useReviewCount(): number {
   return useQuery(reviewCountQuery).data?.count ?? 0
