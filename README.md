@@ -2,6 +2,8 @@
 
 A self-hosted personal finance app for one person. It pulls transactions from banks through [Plaid](https://plaid.com) or CSV files and answers three questions: where did my money go, am I on budget, and what is due next?
 
+**[Live demo](https://justincordova.github.io/tally/)**: browse the app with made-up data. To edit things too, run it yourself as below.
+
 The backend is Python (FastAPI, SQLAlchemy, Postgres). The frontend is React and TypeScript.
 
 ## Try it
