@@ -1,0 +1,2 @@
+# These files test unusual line endings and encodings, so git must not change them.
+api/tests/fixtures/*.csv -text
