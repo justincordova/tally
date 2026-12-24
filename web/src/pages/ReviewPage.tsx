@@ -29,13 +29,16 @@ import { showNotice } from '@/lib/notice'
 import { categoryLabel, nameOf } from '@/lib/transactions'
 
 const SHORTCUTS = [
-  ['J / K', 'Move'],
+  ['↑ ↓', 'Move'],
   ['Enter', 'Mark reviewed'],
   ['C', 'Change category'],
   ['X', 'Exclude'],
   ['O', 'Open details'],
   ['U', 'Undo'],
 ]
+
+/** How far each key moves through the list. */
+const STEPS: Record<string, number> = { j: 1, arrowdown: 1, k: -1, arrowup: -1 }
 
 export function ReviewPage() {
   const query = useInfiniteQuery(transactionsQuery({ reviewed: false }))
@@ -184,19 +187,38 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
     if (event.key.toLowerCase() === 'u' && lastReviewed) void undo(lastReviewed)
   }
 
+  /** Moves to the next or previous row, and reports whether the key was one that moves. */
+  function moveWith(event: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey'>) {
+    if (event.metaKey || event.ctrlKey || event.altKey) return false
+    const step = STEPS[event.key.toLowerCase()]
+    if (step === undefined || !active) return false
+    focusRow((rows[activeIndex + step] ?? active).id)
+    return true
+  }
+
+  // Clicking empty space takes focus off the list. The movement keys bring it back.
+  const onPageKeyDown = useEffectEvent((event: globalThis.KeyboardEvent) => {
+    const focused = document.activeElement
+    if (focused !== document.body && focused?.id !== 'content') return
+    if (!event.defaultPrevented && moveWith(event)) event.preventDefault()
+  })
+  useEffect(() => {
+    const listen = (event: globalThis.KeyboardEvent) => onPageKeyDown(event)
+    document.addEventListener('keydown', listen)
+    return () => document.removeEventListener('keydown', listen)
+  }, [])
+
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
-    // Only when a row itself has focus, so typing in a control never triggers a shortcut.
-    if (!(event.target as HTMLElement).dataset.row || !active) return
-    if (event.metaKey || event.ctrlKey || event.altKey) return
+    const target = event.target as HTMLElement
+    // An open category menu sits elsewhere on the page and has its own keys.
+    if (!active || !list.current?.contains(target)) return
+    if (moveWith(event)) {
+      event.preventDefault()
+      return
+    }
+    // The rest only when a row itself has focus, so its buttons keep their own keys.
+    if (!target.dataset.row || event.metaKey || event.ctrlKey || event.altKey) return
     switch (event.key.toLowerCase()) {
-      case 'j':
-      case 'arrowdown':
-        focusRow(rows[activeIndex + 1]?.id)
-        break
-      case 'k':
-      case 'arrowup':
-        focusRow(rows[activeIndex - 1]?.id)
-        break
       case 'enter':
         // Holding the key down must not clear the inbox.
         if (!event.repeat) void markReviewed([active.id])

@@ -32,6 +32,27 @@ async function openInbox(
   return page
 }
 
+it('moves with the arrow keys, even from a button or after clicking empty space', async () => {
+  const { user } = await openInbox()
+  await user.keyboard('{ArrowDown}')
+  expect(row('Green Market')).toHaveFocus()
+  within(row('Green Market')).getByRole('button', { name: /^Mark/ }).focus()
+  await user.keyboard('{ArrowDown}')
+  expect(row('Page Turner Books')).toHaveFocus()
+  await user.click(document.body)
+  expect(document.body).toHaveFocus()
+  await user.keyboard('{ArrowUp}')
+  expect(row('Green Market')).toHaveFocus()
+})
+
+it('leaves the arrow keys to an open category menu', async () => {
+  const { user } = await openInbox()
+  await user.keyboard('c')
+  const search = await screen.findByRole('combobox', { name: 'Search categories' })
+  await user.keyboard('{ArrowDown}')
+  expect(search).toHaveFocus()
+})
+
 it('moves between rows with J and K and stops at the ends', async () => {
   const { user } = await openInbox()
   await user.keyboard('k')

@@ -360,8 +360,8 @@ const SHORTCUTS: { title: string; keys: [string[], string][] }[] = [
   {
     title: 'In Review',
     keys: [
-      [['J'], 'Next transaction'],
-      [['K'], 'Previous transaction'],
+      [['↓'], 'Next transaction (or J)'],
+      [['↑'], 'Previous transaction (or K)'],
       [['Enter'], 'Mark reviewed'],
       [['C'], 'Change category'],
       [['X'], 'Exclude from totals'],
