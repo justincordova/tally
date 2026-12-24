@@ -117,11 +117,13 @@ function List({ rows }: { rows: Series[] }) {
               variant="ghost"
               size="sm"
               className="justify-self-end text-muted md:order-2"
-              disabled={dismiss.isPending}
+              aria-disabled={dismiss.isPending}
               aria-label={
                 row.dismissed ? `Restore ${row.merchant}` : `Not recurring: ${row.merchant}`
               }
-              onClick={() => dismiss.mutate({ id: row.id, dismissed: !row.dismissed })}
+              onClick={() =>
+                !dismiss.isPending && dismiss.mutate({ id: row.id, dismissed: !row.dismissed })
+              }
             >
               {row.dismissed ? 'Restore' : 'Not recurring'}
             </Button>

@@ -1,7 +1,9 @@
 import type { ComponentProps } from 'react'
+import { useDescription } from '@/components/ui/field-hint'
 import { cn } from '@/lib/cn'
 
 export function Input({ className, ...props }: ComponentProps<'input'>) {
+  const description = useDescription(props['aria-describedby'])
   return (
     <input
       className={cn(
@@ -9,6 +11,7 @@ export function Input({ className, ...props }: ComponentProps<'input'>) {
         className,
       )}
       {...props}
+      aria-describedby={description}
     />
   )
 }

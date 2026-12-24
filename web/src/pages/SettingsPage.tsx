@@ -13,7 +13,7 @@ import {
   User,
   type Icon as PhosphorIcon,
 } from '@phosphor-icons/react'
-import { syncRunsQuery } from '@/api/queries'
+import { lastBackupQuery } from '@/api/queries'
 import { useEditProfile, useLogoutOthers, useSession } from '@/api/session'
 import { AssistantSettings } from '@/components/AssistantSettings'
 import { Avatar } from '@/components/Avatar'
@@ -334,16 +334,16 @@ function YourData() {
 
 function BackupStatus() {
   const { mode } = useSession()
-  const { data: runs, error } = useQuery(syncRunsQuery)
-  const backup = runs?.find(({ kind }) => kind === 'backup')
+  const { data: backup, error } = useQuery({ ...lastBackupQuery, enabled: mode !== 'demo' })
   const failed = backup?.status === 'failed'
 
   function describe(): string {
     if (mode === 'demo') return 'Off in demo mode, because this data is generated.'
     if (error) return error.message
-    if (!runs) return 'Checking'
-    if (!backup) return 'No recent backup. Tally makes one a day once .env has a backup key.'
+    if (backup === undefined) return 'Checking'
+    if (!backup) return 'No backup yet. Tally makes one a day once .env has a backup key.'
     if (failed) return `The last one failed. ${backup.error ?? ''}`
+    if (backup.status === 'running') return 'Saving one now.'
     return `Last saved ${formatTime(backup.started_at)}.`
   }
   return <p className={cn('text-sm', failed ? 'text-over' : 'text-muted')}>{describe()}</p>

@@ -44,7 +44,7 @@ function Toast({ notice }: { notice: Notice }) {
         size="icon"
         className="size-8"
         aria-label="Dismiss"
-        onClick={dismissNotice}
+        onClick={() => dismissNotice()}
       >
         <X />
       </Button>

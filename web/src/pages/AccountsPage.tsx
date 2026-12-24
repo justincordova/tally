@@ -390,11 +390,13 @@ function Banks() {
               )
             })}
           </ul>
-          <p className="mt-3 text-sm text-muted">
-            {data?.recorded_count} of {data?.limit} Plaid connections used. Removing a bank doesn't
-            free its place.
-          </p>
         </Section>
+      )}
+      {data && data.recorded_count > 0 && (
+        <p className="mt-3 text-sm text-muted">
+          {data.recorded_count} of {data.limit} Plaid connections used. Removing a bank doesn't free
+          its place.
+        </p>
       )}
       <RecentRuns items={items} />
       {removing && <RemoveBank item={removing} onClose={() => setRemoving(null)} />}

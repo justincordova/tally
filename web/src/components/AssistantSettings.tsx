@@ -53,9 +53,8 @@ function Form({ settings }: { settings: Settings }) {
             aria-label="Provider"
             className="w-full sm:w-72"
             value={provider}
-            disabled={edit.isPending}
             options={PROVIDERS}
-            onChange={(next) => edit.mutate({ provider: next })}
+            onChange={(next) => !edit.isPending && edit.mutate({ provider: next })}
           />
         </SettingRow>
         <FormError error={edit.error} />
@@ -70,8 +69,7 @@ function Form({ settings }: { settings: Settings }) {
               <Switch
                 aria-label={label}
                 checked={settings[field]}
-                disabled={edit.isPending}
-                onCheckedChange={(allowed) => edit.mutate({ [field]: allowed })}
+                onCheckedChange={(allowed) => !edit.isPending && edit.mutate({ [field]: allowed })}
               />
             </SettingRow>
           ))}

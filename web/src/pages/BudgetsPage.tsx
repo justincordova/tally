@@ -51,6 +51,7 @@ function Budgets({ data, isLatest }: { data: BudgetMonth; isLatest: boolean }) {
   const groups = [...new Set(others.map(({ group }) => group))]
   const editing = data.categories.find(({ category_id }) => category_id === editingId)
   const over = isNegative(data.left)
+  const used = Number(data.net_spending) / (Number(data.available) || 1)
 
   return (
     <div className="space-y-8">
@@ -72,8 +73,8 @@ function Budgets({ data, isLatest }: { data: BudgetMonth; isLatest: boolean }) {
             </p>
             <Meter
               className="mt-3 max-w-md"
-              share={over ? 1 : Number(data.net_spending) / (Number(data.available) || 1)}
-              status={over ? 'over' : 'on_track'}
+              share={over ? 1 : used}
+              status={over ? 'over' : used >= 0.9 ? 'close' : 'on_track'}
             />
             <p className="figures mt-3 text-sm text-muted">
               {formatMoney(data.net_spending)} spent of {formatMoney(data.available)}
@@ -224,8 +225,9 @@ function EditBudget({ row, month, isLatest, onClose }: EditBudgetProps) {
             </span>
             <Switch
               checked={row.rollover}
-              disabled={setRollover.isPending}
-              onCheckedChange={(rollover) => setRollover.mutate({ id: category_id, rollover })}
+              onCheckedChange={(rollover) =>
+                !setRollover.isPending && setRollover.mutate({ id: category_id, rollover })
+              }
             />
           </label>
         )}

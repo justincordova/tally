@@ -6,18 +6,20 @@ import { toCents } from '@/lib/money'
 
 const cache = new Map<string, Promise<unknown>>()
 
+async function fetchFile(name: string): Promise<unknown> {
+  const response = await fetch(`${import.meta.env.BASE_URL}demo/${name}.json`)
+  if (response.ok) return response.json()
+  if (response.status === 404) throw new ApiError(404, "This demo doesn't include that month.")
+  throw new ApiError(response.status, "The demo data didn't load. Try again.")
+}
+
 function load<T>(name: string): Promise<T> {
   let file = cache.get(name)
   if (!file) {
-    file = fetch(`${import.meta.env.BASE_URL}demo/${name}.json`).then((response) => {
-      if (response.ok) return response.json() as unknown
-      cache.delete(name)
-      if (response.status === 404) {
-        throw new ApiError(404, "This demo doesn't include that month.")
-      }
-      throw new ApiError(response.status, "The demo data didn't load. Try again.")
-    })
+    file = fetchFile(name)
     cache.set(name, file)
+    // A failed file is requested again the next time.
+    file.catch(() => cache.delete(name))
   }
   return file as Promise<T>
 }

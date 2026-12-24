@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { rulesQuery, useSaveRule, useUpdateTransaction } from '@/api/queries'
+import { useMerchantRule } from '@/api/merchant-rule'
+import { useUpdateTransaction } from '@/api/queries'
 import type { Transaction } from '@/api/types'
 import { Amount } from '@/components/Amount'
 import { CategoryPicker } from '@/components/CategoryPicker'
@@ -10,7 +10,6 @@ import { Dialog } from '@/components/ui/dialog'
 import { Field, FormError } from '@/components/ui/field'
 import { Switch } from '@/components/ui/switch'
 import { formatFullDay } from '@/lib/dates'
-import { showNotice } from '@/lib/notice'
 import { nameOf } from '@/lib/transactions'
 
 interface TransactionDialogProps {
@@ -43,6 +42,8 @@ function Details({
   onChange: (transaction: Transaction) => void
 }) {
   const update = useUpdateTransaction()
+  // Separate, because another edit would drop what this one does when it fails.
+  const updateNotes = useUpdateTransaction()
   const [splitting, setSplitting] = useState(false)
   const { id, category, splits } = transaction
   const draftNotes = useRef(transaction.notes)
@@ -57,7 +58,7 @@ function Details({
     const previous = savedNotes.current
     if (notes === previous) return
     savedNotes.current = notes
-    update.mutate(
+    updateNotes.mutate(
       { id, notes },
       { onSuccess: onChange, onError: () => (savedNotes.current = previous) },
     )
@@ -179,50 +180,25 @@ function CategoryActions({
   transaction: Transaction
   save: (edit: { category_id: null }) => void
 }) {
-  const saveRule = useSaveRule()
-  const { data: rules } = useQuery(rulesQuery)
-  const { category, category_source, merchant, description } = transaction
+  const rule = useMerchantRule()
+  const { category, category_source } = transaction
   if (category_source !== 'manual' || !category) {
     return category_source === 'rule' ? (
       <p className="text-muted">Set by one of your rules.</p>
     ) : null
   }
-  const text = merchant || description
-  const pattern = {
-    field: merchant ? ('merchant' as const) : ('description' as const),
-    // Rules hold up to 100 characters, so longer text is matched by its beginning.
-    match: text.length > 100 ? ('contains' as const) : ('equals' as const),
-    value: text.slice(0, 100).trim(),
-  }
-  const existing = rules?.find(
-    (rule) =>
-      rule.field === pattern.field &&
-      rule.match === pattern.match &&
-      rule.value.toLowerCase() === pattern.value.toLowerCase(),
-  )
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
-        {existing?.category_id === category.id ? (
+        {rule.isSaved(transaction, category) ? (
           <p className="text-muted">A rule always uses {category.name} for this merchant.</p>
         ) : (
           <Button
             variant="outline"
             size="sm"
             className="h-auto min-h-8 py-1 text-left whitespace-normal"
-            disabled={saveRule.isPending || !rules}
-            onClick={() =>
-              saveRule.mutate(
-                { ...pattern, id: existing?.id, category_id: category.id },
-                {
-                  onSuccess: () =>
-                    showNotice({
-                      message: `${nameOf(transaction)} will always be ${category.name}.`,
-                      tone: 'info',
-                    }),
-                },
-              )
-            }
+            disabled={!rule.ready}
+            onClick={() => rule.save(transaction, category)}
           >
             Always use {category.name} for this merchant
           </Button>
@@ -231,7 +207,7 @@ function CategoryActions({
           Reset category
         </Button>
       </div>
-      <FormError error={saveRule.error} />
+      <FormError error={rule.error} />
     </div>
   )
 }

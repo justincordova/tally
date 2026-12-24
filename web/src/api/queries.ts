@@ -14,6 +14,7 @@ import type {
   Category,
   CategoryKind,
   Dashboard,
+  ImportResult,
   PlaidItems,
   Rule,
   RulePattern,
@@ -84,6 +85,14 @@ export const syncRunsQuery = queryOptions({
   queryFn: () => request<SyncRun[]>('GET', '/sync/runs'),
 })
 
+export const lastBackupQuery = queryOptions({
+  queryKey: ['sync-runs', 'backup'],
+  queryFn: async () => {
+    const [latest] = await request<SyncRun[]>('GET', '/sync/runs', { query: { kind: 'backup' } })
+    return latest ?? null
+  },
+})
+
 export const reviewCountQuery = queryOptions({
   queryKey: ['review-count'],
   queryFn: () => request<{ count: number }>('GET', '/transactions/review-count'),
@@ -107,27 +116,42 @@ function refreshTotals(client: QueryClient) {
   }
 }
 
-async function replaceTransaction(client: QueryClient, changed: Transaction) {
-  // A list requested before this edit was saved would put the old row back.
-  await client.cancelQueries({ queryKey: ['transactions'] })
+function editLists(client: QueryClient, edit: (item: Transaction) => Transaction) {
   client.setQueriesData<InfiniteData<TransactionPage>>({ queryKey: ['transactions'] }, (data) =>
     data
       ? {
           ...data,
           pages: data.pages.map((page) => ({
             ...page,
-            items: page.items.map((item) => (item.id === changed.id ? changed : item)),
+            items: page.items.map(edit),
           })),
         }
       : data,
   )
+}
+
+/** Marks rows in the lists already loaded, so an old answer can't bring them back. */
+export function markInLists(client: QueryClient, ids: number[], reviewed: boolean) {
+  editLists(client, (item) => (ids.includes(item.id) ? { ...item, reviewed } : item))
+}
+
+async function replaceTransaction(client: QueryClient, changed: Transaction) {
+  // A list requested before this edit was saved would put the old row back.
+  const reloading = new Set(
+    client
+      .getQueryCache()
+      .findAll({ queryKey: ['transactions'], fetchStatus: 'fetching' })
+      .map(({ queryHash }) => queryHash),
+  )
+  await client.cancelQueries({ queryKey: ['transactions'] })
+  editLists(client, (item) => (item.id === changed.id ? changed : item))
   refreshTotals(client)
   // Mark other cached lists as old, so they reload the next time they are opened.
   void client.invalidateQueries({ queryKey: ['transactions'], refetchType: 'none' })
   void client.refetchQueries({
     queryKey: ['transactions'],
     type: 'active',
-    predicate: (query) => query.state.data === undefined,
+    predicate: (query) => query.state.data === undefined || reloading.has(query.queryHash),
   })
 }
 
@@ -251,7 +275,7 @@ export const useDeleteCategory = () =>
 
 export const useSaveRule = () =>
   useChange(
-    ({ id, ...body }: RulePattern & { category_id: number; id?: number }) =>
+    ({ id, ...body }: RulePattern & { category_id: number; first?: boolean; id?: number }) =>
       id === undefined
         ? request<Rule>('POST', '/rules', { body })
         : request<Rule>('PATCH', `/rules/${id}`, { body }),
@@ -291,6 +315,6 @@ export const useRemoveBank = () =>
   )
 
 export const useImport = () =>
-  useChange((body: FormData) => request<{ imported: number }>('POST', '/imports', { body }), {
+  useChange((body: FormData) => request<ImportResult>('POST', '/imports', { body }), {
     showsOwnError: true,
   })

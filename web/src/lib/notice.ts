@@ -22,7 +22,9 @@ export function showNotice(notice: Notice) {
   if (notice.tone === 'info') timer = setTimeout(() => set(null), 8000)
 }
 
-export function dismissNotice() {
+/** Closes the notice on screen. Pass one to close it only if it's still showing. */
+export function dismissNotice(notice = current) {
+  if (notice !== current) return
   clearTimeout(timer)
   set(null)
 }

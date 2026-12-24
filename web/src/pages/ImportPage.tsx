@@ -447,7 +447,7 @@ function Preview({ preview, saving, error, onBack, onSave }: PreviewProps) {
       {fresh.length > 0 && (
         <section>
           <h2 className="mb-3 font-semibold">New transactions</h2>
-          <Table headers={['Date', 'Description', 'Amount']}>
+          <Table headers={['Date', 'Description', 'Amount']} amounts="Amount">
             {fresh.slice(0, showAll ? undefined : ROWS_SHOWN).map((row) => (
               <tr key={row.fingerprint} className="border-t border-line">
                 <td className="px-3 py-2 whitespace-nowrap">{formatFullDay(row.date)}</td>
@@ -486,7 +486,14 @@ function Preview({ preview, saving, error, onBack, onSave }: PreviewProps) {
   )
 }
 
-function Table({ headers, children }: { headers: string[]; children: ReactNode }) {
+interface TableProps {
+  headers: string[]
+  /** The column with amounts lined up on the right. */
+  amounts?: string
+  children: ReactNode
+}
+
+function Table({ headers, amounts, children }: TableProps) {
   return (
     <div className="figures card overflow-x-auto" tabIndex={0}>
       <table className="w-full text-left text-sm">
@@ -498,7 +505,7 @@ function Table({ headers, children }: { headers: string[]; children: ReactNode }
                 scope="col"
                 className={cn(
                   'px-3 py-2 font-medium whitespace-nowrap text-muted',
-                  header === 'Amount' && 'text-right',
+                  header === amounts && 'text-right',
                 )}
               >
                 {header}

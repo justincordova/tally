@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import { expect, it } from 'vitest'
 import type { Transaction } from '@/api/types'
 import { failWith, neverAnswers, transactionRoutes, type Routes } from '@/test/api'
-import { dining, groceries, makeTransaction, refTo } from '@/test/fixtures'
+import { dining, groceries, makeRule, makeTransaction, refTo } from '@/test/fixtures'
 import { renderRoute } from '@/test/render'
 
 const coffee = makeTransaction({ id: 1, merchant: 'Blue Door Coffee' })
@@ -285,4 +285,44 @@ it('shows a transaction again when a sync returns it to the inbox', async () => 
       : data,
   )
   await waitFor(() => expect(names()).toContain('Blue Door Coffee'))
+})
+
+it('keeps a reviewed row gone when the reload is interrupted by an edit', async () => {
+  const { api, user } = await openInbox()
+  const answer = transactionRoutes([coffee, market, books])['GET /transactions']
+  let reloads = 0
+  api.answer({ 'GET /transactions': () => (reloads++ === 0 ? new Promise(() => {}) : answer) })
+  await user.keyboard('{Enter}')
+  await waitFor(() => expect(reloads).toBe(1))
+  api.answer({ 'GET /transactions': failWith(500) })
+  await user.keyboard('x')
+  await waitFor(() => expect(row('Green Market')).toHaveTextContent('excluded'))
+  expect(names()).toEqual(['Green Market', 'Page Turner Books'])
+})
+
+it('undoes a review only once', async () => {
+  const { api, user } = await openInbox()
+  await user.keyboard('{Enter}')
+  await screen.findByText('Marked as reviewed.')
+  await user.keyboard('u')
+  await waitFor(() => expect(names()).toHaveLength(3))
+  expect(screen.queryByText('Marked as reviewed.')).not.toBeInTheDocument()
+  await user.keyboard('u')
+  expect(api.callsTo('PATCH /transactions/1')).toHaveLength(1)
+})
+
+it('offers to use a new category every time, ahead of other rules', async () => {
+  const { api, user } = await openInbox(undefined, { 'POST /rules': makeRule() })
+  await user.keyboard('jc')
+  await screen.findByRole('combobox', { name: 'Search categories' })
+  await user.keyboard('groc{Enter}')
+  await user.click(await screen.findByRole('button', { name: 'Always do this' }))
+  await screen.findByText('Green Market will always be Groceries.')
+  expect(api.callsTo('POST /rules')[0]?.body).toEqual({
+    field: 'merchant',
+    match: 'equals',
+    value: 'Green Market',
+    category_id: groceries.id,
+    first: true,
+  })
 })

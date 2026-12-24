@@ -39,11 +39,17 @@ const IDEAS = [
   'What bills are still coming up?',
 ]
 
-/** The panel can close while an answer is on its way, because the conversation lives here. */
+/** The conversation and the unsent question live here, so they survive closing the panel. */
 export default function Assistant({ open, question, onClose }: AssistantProps) {
   const conversation = useConversation()
   const settings = useQuery({ ...assistantSettingsQuery, enabled: open })
   const box = useRef<HTMLTextAreaElement>(null)
+  const [draft, setDraft] = useState(question)
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open && question) setDraft(question)
+  }
   if (!open) return null
   const ready = settings.data?.ready ?? false
   const { turns, busy } = conversation
@@ -56,7 +62,7 @@ export default function Assistant({ open, question, onClose }: AssistantProps) {
       onClose={onClose}
       title="Ask Tally"
       description="Answers come from your own numbers. Nothing changes until you apply it."
-      footer={ready && <Composer key={question} box={box} start={question} {...conversation} />}
+      footer={ready && <Composer box={box} text={draft} onEdit={setDraft} {...conversation} />}
     >
       <QueryState query={settings}>
         {(saved) =>
@@ -199,29 +205,17 @@ function Exchange({ turn, waiting, onSaved }: ExchangeProps) {
   )
 }
 
-/** Four strokes and a slash, counted over and over. */
 function Thinking() {
   return (
-    <svg
-      viewBox="0 0 22 16"
-      className="h-4 w-5.5 text-accent"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      aria-hidden
-    >
-      {['M4 2.5V13.5', 'M8.5 2.5V13.5', 'M13 2.5V13.5', 'M17.5 2.5V13.5', 'M1.5 11L20 5'].map(
-        (path, index) => (
-          <path
-            key={path}
-            d={path}
-            className="animate-tick"
-            style={{ animationDelay: `${index * 140}ms` }}
-          />
-        ),
-      )}
-    </svg>
+    <span className="flex gap-1" aria-hidden>
+      {[0, 1, 2].map((index) => (
+        <span
+          key={index}
+          className="size-1.5 animate-tick rounded-full bg-accent"
+          style={{ animationDelay: `${index * 160}ms` }}
+        />
+      ))}
+    </span>
   )
 }
 
@@ -293,21 +287,21 @@ function SuggestionCard({ suggestion, onSaved }: SuggestionCardProps) {
 
 interface ComposerProps {
   box: RefObject<HTMLTextAreaElement | null>
-  start: string
+  text: string
+  onEdit: (text: string) => void
   busy: boolean
   send: (question: string) => void
   stop: () => void
 }
 
-function Composer({ box, start, busy, send, stop }: ComposerProps) {
-  const [text, setText] = useState(start)
+function Composer({ box, text, onEdit, busy, send, stop }: ComposerProps) {
   const question = text.trim()
 
   function submit(event?: FormEvent) {
     event?.preventDefault()
     if (busy || !question) return
     send(question)
-    setText('')
+    onEdit('')
   }
 
   function onKeyDown(event: KeyboardEvent) {
@@ -328,7 +322,7 @@ function Composer({ box, start, busy, send, stop }: ComposerProps) {
         rows={1}
         maxLength={4000}
         value={text}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => onEdit(event.target.value)}
         onKeyDown={onKeyDown}
         className="field-sizing-content max-h-40 min-h-10 flex-1 resize-none rounded-md border border-field bg-surface px-3 py-2 text-base sm:text-sm"
       />

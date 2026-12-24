@@ -7,6 +7,7 @@ import {
   dropdownPanel,
   dropdownTrigger,
 } from '@/components/ui/dropdown'
+import { useDescription } from '@/components/ui/field-hint'
 import { cn } from '@/lib/cn'
 
 interface SelectProps<T extends string> {
@@ -28,6 +29,7 @@ interface SelectProps<T extends string> {
 export function Select<T extends string>(props: SelectProps<T>) {
   const { options, value, defaultValue, onChange, className, 'aria-label': label, ...root } = props
   const { placeholder = options.find((option) => option.value === '')?.label, ...rest } = root
+  const description = useDescription()
   return (
     <span className={cn('relative block', className)}>
       <Radix.Root
@@ -38,6 +40,7 @@ export function Select<T extends string>(props: SelectProps<T>) {
       >
         <Radix.Trigger
           aria-label={label}
+          aria-describedby={description}
           className={cn(dropdownTrigger, dropdownBorder, 'data-[placeholder]:text-muted')}
         >
           <span className="min-w-0 flex-1 truncate">

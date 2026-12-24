@@ -18,6 +18,8 @@ it('describes days relative to today', () => {
 
 it('rejects dates and months a URL could get wrong', () => {
   expect(isDay('2026-13-40')).toBe(false)
+  expect(isDay('2026-02-31')).toBe(false)
+  expect(isDay('2028-02-29')).toBe(true)
   expect(isMonth('2026-13')).toBe(false)
   expect(isMonth('2026-12')).toBe(true)
 })

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { usePlaidLink, type PlaidLinkOnSuccessMetadata } from 'react-plaid-link'
 import { ApiError, request } from '@/api/client'
 import { useSync } from '@/api/queries'
@@ -13,76 +13,59 @@ interface PlaidConnectProps {
   item?: PlaidItem
 }
 
-interface Pending {
-  message: string
+interface NewBank {
   publicToken: string
   metadata: PlaidLinkOnSuccessMetadata
+  /** The person knows it looks like a bank that is already connected. */
+  confirmed?: boolean
 }
+
+interface Duplicate {
+  message: string
+  bank: NewBank
+}
+
+const nameOf = ({ institution }: PlaidLinkOnSuccessMetadata) => institution?.name ?? 'Your bank'
 
 export default function PlaidConnect({ item }: PlaidConnectProps) {
   const client = useQueryClient()
   const sync = useSync()
   const [token, setToken] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [duplicate, setDuplicate] = useState<Pending | null>(null)
+  const [duplicate, setDuplicate] = useState<Duplicate | null>(null)
 
-  function fail(error: unknown) {
-    const message = error instanceof Error ? error.message : 'The bank could not be connected.'
-    showNotice({ message, tone: 'error' })
-  }
+  const start = useMutation({
+    mutationFn: () =>
+      request<{ link_token: string }>('POST', '/plaid/link-token', { body: { item_id: item?.id } }),
+    onSuccess: ({ link_token }) => setToken(link_token),
+  })
 
-  async function start() {
-    setBusy(true)
-    try {
-      const body = { item_id: item?.id }
-      const { link_token } = await request<{ link_token: string }>('POST', '/plaid/link-token', {
-        body,
-      })
-      setToken(link_token)
-    } catch (error) {
-      setBusy(false)
-      fail(error)
-    }
-  }
-
-  async function connect(
-    publicToken: string,
-    metadata: PlaidLinkOnSuccessMetadata,
-    confirmed = false,
-  ) {
-    const name = metadata.institution?.name ?? 'Your bank'
-    try {
-      await request<PlaidItem>('POST', '/plaid/items', {
+  const connect = useMutation({
+    meta: { showsOwnError: true },
+    mutationFn: ({ publicToken, metadata, confirmed }: NewBank) =>
+      request<PlaidItem>('POST', '/plaid/items', {
         body: {
           public_token: publicToken,
           institution_id: metadata.institution?.institution_id,
-          institution_name: name,
-          accounts: metadata.accounts.map((account) => ({
-            name: account.name,
-            mask: account.mask,
-          })),
-          confirm_duplicate: confirmed,
+          institution_name: nameOf(metadata),
+          accounts: metadata.accounts.map(({ name, mask }) => ({ name, mask })),
+          confirm_duplicate: confirmed ?? false,
         },
-      })
-    } catch (error) {
+      }),
+    onSuccess: (_saved, { metadata }) =>
+      finish(`${nameOf(metadata)} is connected. Its history can take a few minutes to arrive.`),
+    onError: (error, bank) => {
       if (error instanceof ApiError && error.code === 'likely_duplicate') {
-        setDuplicate({ message: error.message, publicToken, metadata })
+        setDuplicate({ message: error.message, bank })
       } else {
-        fail(error)
+        showNotice({ message: error.message, tone: 'error' })
       }
-      return
-    }
-    await finish(`${name} is connected. Its history can take a few minutes to arrive.`)
-  }
+    },
+  })
 
-  async function repair(id: number) {
-    try {
-      await request('POST', `/plaid/items/${id}/repaired`)
-      await finish('The bank is connected again.')
-    } catch (error) {
-      fail(error)
-    }
-  }
+  const repair = useMutation({
+    mutationFn: (id: number) => request('POST', `/plaid/items/${id}/repaired`),
+    onSuccess: () => finish('The bank is connected again.'),
+  })
 
   async function finish(message: string) {
     showNotice({ message, tone: 'info' })
@@ -90,21 +73,17 @@ export default function PlaidConnect({ item }: PlaidConnectProps) {
     sync.mutate(message)
   }
 
-  /** Keeps the button off until the bank is saved, so it can't be linked twice. */
-  async function whileBusy(work: Promise<void>) {
-    setToken(null)
-    setBusy(true)
-    await work
-    setBusy(false)
-  }
+  // Off until the bank is saved, so it can't be linked twice.
+  const busy =
+    start.isPending || token !== null || connect.isPending || repair.isPending || sync.isPending
 
   return (
     <>
       <Button
         size={item ? 'sm' : 'md'}
         variant={item ? 'outline' : 'primary'}
-        disabled={busy || sync.isPending}
-        onClick={() => void start()}
+        disabled={busy}
+        onClick={() => start.mutate()}
       >
         {item ? 'Log in again' : 'Connect a bank'}
       </Button>
@@ -112,12 +91,12 @@ export default function PlaidConnect({ item }: PlaidConnectProps) {
         <LinkWindow
           token={token}
           onSuccess={(publicToken, metadata) => {
-            if (item) void whileBusy(repair(item.id))
-            else if (publicToken) void whileBusy(connect(publicToken, metadata))
+            setToken(null)
+            if (item) repair.mutate(item.id)
+            else if (publicToken) connect.mutate({ publicToken, metadata })
           }}
           onExit={(message) => {
             setToken(null)
-            setBusy(false)
             if (message) showNotice({ message, tone: 'error' })
           }}
         />
@@ -135,7 +114,7 @@ export default function PlaidConnect({ item }: PlaidConnectProps) {
               variant="outline"
               onClick={() => {
                 setDuplicate(null)
-                void whileBusy(connect(duplicate.publicToken, duplicate.metadata, true))
+                connect.mutate({ ...duplicate.bank, confirmed: true })
               }}
             >
               Connect anyway

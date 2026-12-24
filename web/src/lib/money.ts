@@ -50,7 +50,9 @@ export function fromCents(cents: number): string {
 
 /** Turns typed text such as "$1,200.5" into an API amount, or null if it isn't one. */
 export function parseAmount(text: string): string | null {
-  const plain = text.replace(/[$,\s]/g, '').replace('\u2212', '-')
+  const typed = text.replace(/[$\s]/g, '').replace('\u2212', '-')
+  // A comma only separates thousands, so "12,50" is a mistake and not 1,250.
+  const plain = /^-?\d{1,3}(,\d{3})+(\.|$)/.test(typed) ? typed.replaceAll(',', '') : typed
   if (!/^-?(\d{1,12}(\.\d{0,2})?|\.\d{1,2})$/.test(plain)) return null
   return plain.replace(/^(-?)\./, '$10.').replace(/\.$/, '')
 }

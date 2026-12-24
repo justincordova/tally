@@ -8,7 +8,9 @@ import {
 } from 'react'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, CheckCircle } from '@phosphor-icons/react'
+import { useMerchantRule } from '@/api/merchant-rule'
 import {
+  markInLists,
   transactionsQuery,
   useReviewTransactions,
   useUndoReview,
@@ -25,7 +27,7 @@ import { Kbd } from '@/components/ui/kbd'
 import { cn } from '@/lib/cn'
 import { formatDay } from '@/lib/dates'
 import { measureRows, slideRows } from '@/lib/motion'
-import { showNotice } from '@/lib/notice'
+import { dismissNotice, showNotice, type Notice } from '@/lib/notice'
 import { categoryLabel, nameOf } from '@/lib/transactions'
 
 const SHORTCUTS = [
@@ -62,9 +64,8 @@ interface Review {
   ids: number[]
   /** Whether the server saved it. */
   saved: Promise<boolean>
+  notice?: Notice
 }
-
-/** Beyond this many strokes, the number says it better. */
 
 interface InboxProps {
   transactions: Transaction[]
@@ -75,6 +76,7 @@ interface InboxProps {
 function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
   const client = useQueryClient()
   const update = useUpdateTransaction()
+  const rule = useMerchantRule()
   const review = useReviewTransactions()
   const undoReview = useUndoReview()
   // Rows leave as soon as they are reviewed, without waiting for the list to reload.
@@ -128,10 +130,13 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
   }
 
   async function undo(latest: Review) {
-    const { ids, saved } = latest
+    if (undone.current.has(latest)) return
+    const { ids, saved, notice } = latest
+    if (notice) dismissNotice(notice)
     undone.current.add(latest)
     setLastReviewed(null)
     setCounted((count) => count - ids.length)
+    markInLists(client, ids, false)
     bringBack(ids)
     // The review has to reach the server first, or it would overwrite the undo.
     if (await saved) undoReview.mutate(ids)
@@ -163,7 +168,7 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
       () => true,
       () => false,
     )
-    const latest = { ids, saved }
+    const latest: Review = { ids, saved }
     setLastReviewed(latest)
     if (!(await saved)) {
       // An undo in the meantime has already put these back.
@@ -174,11 +179,31 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
     }
     // Undoing reloads the list itself.
     if (undone.current.has(latest)) return
+    markInLists(client, ids, true)
     void reload(ids)
-    showNotice({
+    latest.notice = {
       message: ids.length === 1 ? 'Marked as reviewed.' : `Marked ${ids.length} as reviewed.`,
       tone: 'info',
       action: { label: 'Undo', run: () => void undo(latest) },
+    }
+    showNotice(latest.notice)
+  }
+
+  function changeCategory(id: number, category_id: number | null) {
+    update.mutate({ id, category_id }, { onSuccess: offerRule })
+  }
+
+  function offerRule(changed: Transaction) {
+    const { category } = changed
+    if (!category || !rule.ready || rule.isSaved(changed, category)) return
+    showNotice({
+      message: `${nameOf(changed)} is now ${category.name}.`,
+      tone: 'info',
+      action: {
+        label: 'Always do this',
+        run: () =>
+          rule.save(changed, category, ({ message }) => showNotice({ message, tone: 'error' })),
+      },
     })
   }
 
@@ -228,7 +253,9 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
         else setOpen(active)
         break
       case 'x':
-        update.mutate({ id: active.id, excluded: !active.excluded })
+        if (!event.repeat && !update.isPending) {
+          update.mutate({ id: active.id, excluded: !active.excluded })
+        }
         break
       case 'o':
         setOpen(active)
@@ -335,7 +362,7 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
                 current={transaction.category}
                 open={picking === transaction.id}
                 onOpenChange={(next) => setPicking(next ? transaction.id : null)}
-                onChange={(category_id) => update.mutate({ id: transaction.id, category_id })}
+                onChange={(category_id) => changeCategory(transaction.id, category_id)}
                 onCloseFocus={() => focusRow(transaction.id)}
               />
             ) : (

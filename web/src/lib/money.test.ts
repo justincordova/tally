@@ -31,6 +31,8 @@ it('reads amounts the way people type them', () => {
   expect(parseAmount('.5')).toBe('0.5')
   expect(parseAmount('12.')).toBe('12')
   expect(parseAmount('12.345')).toBeNull()
+  expect(parseAmount('12,50')).toBeNull()
+  expect(parseAmount('-1,234,567')).toBe('-1234567')
   expect(parseAmount('')).toBeNull()
 })
 
