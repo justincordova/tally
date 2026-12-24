@@ -371,7 +371,7 @@ def cash_flow(db: Session, month: date) -> list[MonthFlow]:
 def read_dashboard(db: Session, month: date, today: date) -> Dashboard:
     """Everything the dashboard shows. Pace and bills due exist only for the current month."""
     is_current = month == month_start(today)
-    budget = read_month(db, month)
+    budget = read_month(db, month, today)
     has_budgets = bool(budget.budgeted)
     lines = load_lines(db, month, month_end(month))
     bills = load_bills(db)

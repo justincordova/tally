@@ -171,9 +171,10 @@ def save_rows(
     mapping: CsvMapping,
     decisions: Mapping[str, Decision],
     today: date,
+    skip_unreadable: bool,
 ) -> ImportResult:
     preview = preview_file(db, account_id, data, mapping)
-    if preview.errors:
+    if preview.errors and not (skip_unreadable and preview.rows):
         raise TallyError(describe_errors(preview.errors))
     chosen, skipped = choose_rows(preview.rows, decisions)
     transactions = [
@@ -203,7 +204,7 @@ def save_rows(
         run_id=run_id,
         imported=len(chosen),
         duplicates=duplicates,
-        skipped=skipped,
+        skipped=skipped + len(preview.errors),
         uncategorized=sum(needs_category and row.rule_category_id is None for row in transactions),
     )
 
@@ -215,13 +216,20 @@ def import_file(
     mapping: CsvMapping,
     decisions: Mapping[str, Decision],
     today: date,
+    *,
+    skip_unreadable: bool = False,
 ) -> ImportResult:
-    """Save every chosen row or none. Commits here, so the lock covers the whole import."""
+    """Save every chosen row or none. Commits here, so the lock covers the whole import.
+
+    A row that can't be read stops the import, unless the user chose to go on without it.
+    """
     with sync_lock():
         run = runs.start_run(db, RunKind.CSV)
         db.commit()
         try:
-            result = save_rows(db, run.id, account_id, data, mapping, decisions, today)
+            result = save_rows(
+                db, run.id, account_id, data, mapping, decisions, today, skip_unreadable
+            )
             runs.finish_run(run, added=result.imported)
             db.commit()
             logger.info(
@@ -241,18 +249,21 @@ def import_file(
     return result
 
 
-def undo_import(db: Session, run_id: int) -> int:
+def undo_import(db: Session, run_id: int, today: date) -> int:
     """Delete every transaction one import added, along with any edits made to them since.
 
-    The caller holds the sync lock, refreshes recurring charges, and commits.
+    The caller holds the sync lock and commits.
     """
     run = db.get(SyncRun, run_id)
     if run is None or run.kind != RunKind.CSV:
         raise NotFoundError("That import does not exist.")
     deleted = db.scalars(
-        delete(Transaction).where(Transaction.import_run_id == run_id).returning(Transaction.id)
+        delete(Transaction)
+        .where(Transaction.import_run_id == run_id)
+        .returning(Transaction.recurring_series_id)
     ).all()
     if not deleted:
         raise ConflictError("This import has no transactions left to remove.")
     run.removed = len(deleted)
+    refresh_recurring(db, today, orphans={series_id for series_id in deleted if series_id})
     return len(deleted)

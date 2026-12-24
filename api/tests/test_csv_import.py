@@ -54,8 +54,11 @@ def send(
     data: bytes | str,
     mapping: dict[str, Any] | None = None,
     decisions: dict[str, str] | None = None,
+    skip_unreadable: bool = False,
 ) -> Any:
     form = {"account_id": str(account_id)}
+    if skip_unreadable:
+        form["skip_unreadable"] = "true"
     if mapping is not None:
         form["mapping"] = json.dumps(mapping)
     if decisions is not None:
@@ -239,6 +242,19 @@ def test_inspect_leaves_an_ambiguous_date_format_to_the_user(
     body = send(client, "/inspect", account.id, rows("01/02/2026,x,1.00")).json()
     assert body["suggested_mapping"]["date_format"] is None
     assert body["date_formats"] == [DateFormat.MONTH_FIRST, DateFormat.DAY_FIRST]
+
+
+def test_inspect_ignores_cells_that_are_not_dates_or_amounts(
+    client: TestClient, db: Session
+) -> None:
+    card = make_account(db, type=AccountType.CREDIT)
+    db.commit()
+    data = (
+        "Date;Description;Amount\n12/23/2026;Shop;5,50\nPending;Cafe;4,00\n12/01/2026;Total;n/a\n"
+    )
+    suggested = send(client, "/inspect", card.id, data).json()["suggested_mapping"]
+    assert suggested["date_format"] == DateFormat.MONTH_FIRST
+    assert (suggested["decimal_separator"], suggested["sign"]) == (",", "positive_is_out")
 
 
 def test_inspect_detects_cards_that_print_purchases_as_positive(
@@ -495,7 +511,7 @@ def test_undo_removes_one_import_and_nothing_else(client: TestClient, db: Sessio
     assert (response.status_code, response.json()) == (200, {"deleted": 7})
     assert set(db.scalars(select(Transaction.description))) == {"By hand", "Other file"}
     assert db.scalar(select(func.count()).select_from(TransactionSplit)) == 0
-    assert client.get("/api/recurring").json()[0]["status"] == "ended"
+    assert client.get("/api/recurring").json() == []
     assert undoable() == {1: False, 2: True}
     runs = {run["id"]: run["removed"] for run in client.get("/api/sync/runs").json()}
     assert runs == {1: 7, 2: 0}
@@ -504,6 +520,18 @@ def test_undo_removes_one_import_and_nothing_else(client: TestClient, db: Sessio
     assert again.status_code == 409
     assert "no transactions left" in again.json()["detail"]
     assert send(client, "", account.id, monthly, MAPPING).json()["imported"] == 7
+
+
+def test_unreadable_rows_can_be_left_out(client: TestClient, db: Session) -> None:
+    account = make_account(db)
+    db.commit()
+    data = rows("2026-12-01,Shop,-5.00", "Pending,Cafe,-4.00")
+    assert send(client, "", account.id, data, MAPPING).status_code == 400
+    saved = send(client, "", account.id, data, MAPPING, skip_unreadable=True)
+    assert saved.status_code == 200
+    assert (saved.json()["imported"], saved.json()["skipped"]) == (1, 1)
+    nothing = rows("Pending,Cafe,-4.00")
+    assert send(client, "", account.id, nothing, MAPPING, skip_unreadable=True).status_code == 400
 
 
 def test_only_imports_can_be_undone(client: TestClient, db: Session) -> None:

@@ -8,7 +8,7 @@ from sqlalchemy import Date, cast, delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from tally.clock import add_months
+from tally.clock import add_months, month_start
 from tally.errors import NotFoundError, TallyError
 from tally.models import Budget, Category
 from tally.models.enums import CategoryKind
@@ -34,7 +34,7 @@ class CategoryBudget:
 
     category: Category
     net_spending: Decimal
-    # The usual month before this one. None without any earlier spending.
+    # The usual finished month before this one. None without any earlier spending.
     recent_average: Decimal | None = None
     budget: Decimal | None = None
     # True if this month has its own saved amount, instead of an earlier month's.
@@ -103,9 +103,9 @@ def carry_into(
     return carry
 
 
-def recent_average(category: Category, spending: Spending, month: date) -> Decimal | None:
-    """Average the last three months, or fewer if the first spending is more recent."""
-    months = [add_months(month, -back) for back in range(AVERAGE_MONTHS, 0, -1)]
+def recent_average(category: Category, spending: Spending, end: date) -> Decimal | None:
+    """Average the three months before `end`, or fewer if the first spending is more recent."""
+    months = [add_months(end, -back) for back in range(AVERAGE_MONTHS, 0, -1)]
     spent = [spending.get((category.id, earlier)) for earlier in months]
     first = next((index for index, total in enumerate(spent) if total is not None), None)
     if first is None:
@@ -143,12 +143,15 @@ def load_budgets(db: Session, month: date) -> dict[int, list[Budget]]:
 
 
 def category_budget(
-    category: Category, budgets: Sequence[Budget], spending: Spending, month: date
+    category: Category,
+    budgets: Sequence[Budget],
+    spending: Spending,
+    month: date,
+    average: Decimal | None,
 ) -> CategoryBudget:
     net_spending = spending.get((category.id, month), ZERO)
     budget = budget_in(budgets, month)
     set_this_month = bool(budgets) and budgets[-1].month == month
-    average = recent_average(category, spending, month)
     if budget is None:
         return CategoryBudget(category, net_spending, average, set_this_month=set_this_month)
     carry = carry_into(category, budgets, spending, month)
@@ -166,8 +169,10 @@ def category_budget(
     )
 
 
-def read_month(db: Session, month: date) -> BudgetMonth:
+def read_month(db: Session, month: date, today: date) -> BudgetMonth:
     """Build one month from history. Always three queries, however long the history is."""
+    # The current month isn't over, so it says nothing about a usual one.
+    average_end = min(month, month_start(today))
     categories = db.scalars(
         select(Category)
         .where(Category.kind == CategoryKind.EXPENSE)
@@ -177,13 +182,22 @@ def read_month(db: Session, month: date) -> BudgetMonth:
     carry_months = [first_carry_month(row, budgets.get(row.id, [])) for row in categories]
     start = min(
         [
-            add_months(month, -AVERAGE_MONTHS),
+            add_months(average_end, -AVERAGE_MONTHS),
             *(first for first in carry_months if first is not None),
         ]
     )
     spending = load_spending(db, start, add_months(month, 1))
 
-    rows = [category_budget(row, budgets.get(row.id, []), spending, month) for row in categories]
+    rows = [
+        category_budget(
+            row,
+            budgets.get(row.id, []),
+            spending,
+            month,
+            recent_average(row, spending, average_end),
+        )
+        for row in categories
+    ]
     unbudgeted = sum((row.net_spending for row in rows if row.budget is None), ZERO)
     uncategorized = spending.get((None, month), ZERO)
     return BudgetMonth(month, rows, unbudgeted + uncategorized)

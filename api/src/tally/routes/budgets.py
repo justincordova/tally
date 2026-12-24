@@ -82,19 +82,24 @@ def month_out(result: BudgetMonth) -> BudgetMonthOut:
 def read_budgets(
     db: DbSession, settings: AppSettings, month: Month | None = None
 ) -> BudgetMonthOut:
-    return month_out(budgets.read_month(db, month or month_start(today(settings))))
+    day = today(settings)
+    return month_out(budgets.read_month(db, month or month_start(day), day))
 
 
 @router.put("/{category_id}")
-def set_budget(category_id: int, body: BudgetEdit, db: DbSession) -> BudgetMonthOut:
+def set_budget(
+    category_id: int, body: BudgetEdit, db: DbSession, settings: AppSettings
+) -> BudgetMonthOut:
     budgets.set_budget(db, category_id, body.month, body.amount)
     db.commit()
-    return month_out(budgets.read_month(db, body.month))
+    return month_out(budgets.read_month(db, body.month, today(settings)))
 
 
 @router.delete("/{category_id}")
-def clear_budget(category_id: int, month: Month, db: DbSession) -> BudgetMonthOut:
+def clear_budget(
+    category_id: int, month: Month, db: DbSession, settings: AppSettings
+) -> BudgetMonthOut:
     """Remove the month's own amount, so the latest earlier one applies again."""
     budgets.clear_budget(db, category_id, month)
     db.commit()
-    return month_out(budgets.read_month(db, month))
+    return month_out(budgets.read_month(db, month, today(settings)))

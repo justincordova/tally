@@ -64,29 +64,41 @@ def find_column(headers: Sequence[str], names: Sequence[str]) -> str | None:
     return next((plain[name] for name in names if name in plain), None)
 
 
-def fitting_date_formats(values: Sequence[str]) -> list[DateFormat]:
-    def fits(date_format: DateFormat) -> bool:
-        try:
-            for value in values:
-                parse_date(value, date_format)
-        except ValueError:
-            return False
-        return True
-
-    return [date_format for date_format in DateFormat if values and fits(date_format)]
-
-
-def parse_all(values: Iterable[str], separator: DecimalSeparator) -> list[Decimal] | None:
+def reads_date(value: str, date_format: DateFormat) -> bool:
     try:
-        return [parse_amount(value, separator) for value in values]
+        parse_date(value, date_format)
     except ValueError:
-        return None
+        return False
+    return True
+
+
+def reads_amount(value: str, separator: DecimalSeparator) -> bool:
+    try:
+        parse_amount(value, separator)
+    except ValueError:
+        return False
+    return True
+
+
+def fitting_date_formats(values: Sequence[str]) -> list[DateFormat]:
+    """The formats that read every date. Cells that aren't dates, such as "Pending", don't count."""
+    dates = [value for value in values if any(reads_date(value, f) for f in DateFormat)]
+    return [f for f in DateFormat if dates and all(reads_date(value, f) for value in dates)]
+
+
+def guess_amounts(values: Iterable[str]) -> tuple[DecimalSeparator, list[Decimal]]:
+    """The decimal separator that reads every amount, and the amounts. Other cells don't count."""
+    amounts = [value for value in values if any(reads_amount(value, s) for s in DecimalSeparator)]
+    for separator in DecimalSeparator:
+        if all(reads_amount(value, separator) for value in amounts):
+            return separator, [parse_amount(value, separator) for value in amounts]
+    return DecimalSeparator.POINT, []
 
 
 def looks_like_data(row: Sequence[str]) -> bool:
     has_date = any(fitting_date_formats([cell]) for cell in row)
     return has_date and any(
-        parse_all([cell], separator) for cell in row if cell for separator in DecimalSeparator
+        reads_amount(cell, separator) for cell in row if cell for separator in DecimalSeparator
     )
 
 
@@ -125,11 +137,9 @@ def suggest_mapping(
     if not (debit and credit):
         debit = credit = None
     values = [v for column in (amount, debit, credit) for v in table.column(column)]
-    separator, amounts = DecimalSeparator.POINT, parse_all(values, DecimalSeparator.POINT)
-    if amounts is None and (parsed := parse_all(values, DecimalSeparator.COMMA)) is not None:
-        separator, amounts = DecimalSeparator.COMMA, parsed
+    separator, amounts = guess_amounts(values)
     # Most purchases on a card are money out, so mostly positive amounts mean positive is out.
-    mostly_positive = sum(1 if a > 0 else -1 for a in amounts or [] if a) > 0
+    mostly_positive = sum(1 if a > 0 else -1 for a in amounts if a) > 0
     inverted = bool(amount) and account_type == AccountType.CREDIT and mostly_positive
     formats = fitting_date_formats(table.column(date_column))
     suggestion = SuggestedMapping(

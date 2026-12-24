@@ -58,6 +58,9 @@ def collect(client: TestClient) -> dict[str, Any]:
         month = f"{add_months(month_start(DEMO_TODAY), -index):%Y-%m}"
         files[f"dashboard-{month}"] = fetch(client, "/dashboard", month=month)
         files[f"budgets-{month}"] = fetch(client, "/budgets", month=month)
+    # The Budgets page can plan one month ahead.
+    ahead = f"{add_months(month_start(DEMO_TODAY), 1):%Y-%m}"
+    files[f"budgets-{ahead}"] = fetch(client, "/budgets", month=ahead)
     return files
 
 

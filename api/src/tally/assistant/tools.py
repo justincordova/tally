@@ -140,7 +140,7 @@ def find_category(db: Session, category_id: int) -> Category:
 
 def read_budgets(context: Context, query: MonthInput) -> Any:
     month = query.month or month_start(context.today)
-    result = budgets.read_month(context.db, month)
+    result = budgets.read_month(context.db, month, context.today)
     # Spending without a budget is transaction data, so it follows that switch.
     sees_all = context.access.transactions
     return {
@@ -317,7 +317,7 @@ def suggest_budget(context: Context, query: SuggestBudgetInput) -> BudgetProposa
         raise TallyError("Suggest a budget for this month or one in the next year.")
     current = next(
         row.budget
-        for row in budgets.read_month(context.db, month).categories
+        for row in budgets.read_month(context.db, month, context.today).categories
         if row.category.id == category.id
     )
     if current == query.amount:

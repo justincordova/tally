@@ -90,7 +90,7 @@ def test_export_writes_every_file(
     monkeypatch.setattr("sys.argv", ["export", str(tmp_path / "demo")])
     export.main()
     names = {path.stem for path in (tmp_path / "demo").iterdir()}
-    assert {"accounts", "sync-runs", "transactions", "budgets-2026-12"} <= names
+    assert {"accounts", "sync-runs", "transactions", "budgets-2026-12", "budgets-2027-01"} <= names
     runs = json.loads((tmp_path / "demo" / "sync-runs.json").read_text())
     assert all(run["can_undo"] is False for run in runs)
     sandbox = get_settings().model_copy(update={"app_mode": AppMode.SANDBOX})

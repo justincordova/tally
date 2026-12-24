@@ -108,6 +108,25 @@ def test_missing_balance_keeps_the_last_known_one(db: Session, plaid: FakePlaid)
     assert db.scalars(select(Account.current_balance)).all() == [Decimal("500.00")]
 
 
+def test_accounts_the_bank_stops_sharing_are_closed_until_they_return(
+    db: Session, plaid: FakePlaid
+) -> None:
+    checking, savings = bank_account(), bank_account(id="savings")
+    make_item(db)
+
+    def closed() -> set[str | None]:
+        run_sync(db, plaid)
+        db.expire_all()
+        return {a.provider_account_id for a in db.scalars(select(Account)) if a.closed_at}
+
+    plaid.accounts[TOKEN] = [checking, savings]
+    assert closed() == set()
+    plaid.accounts[TOKEN] = [checking]
+    assert closed() == {"savings"}
+    plaid.accounts[TOKEN] = [checking, savings]
+    assert closed() == set()
+
+
 def test_mutation_restarts_from_the_original_cursor(db: Session, plaid: FakePlaid) -> None:
     make_item(db, cursor="c0")
     plaid.add_page("c0", "c1", added=[bank_transaction("t1")], has_more=True)

@@ -889,6 +889,12 @@ export interface components {
        * @default {}
        */
       decisions?: string
+      /**
+       * Skip Unreadable
+       * @description Import the other rows when some can't be read.
+       * @default false
+       */
+      skip_unreadable?: boolean
     }
     /** Body_inspect_file_api_imports_inspect_post */
     Body_inspect_file_api_imports_inspect_post: {

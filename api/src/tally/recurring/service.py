@@ -1,5 +1,6 @@
 import logging
 from collections import Counter
+from collections.abc import Collection
 from datetime import date
 from threading import Event
 
@@ -76,8 +77,12 @@ def take_renamed(
     return series
 
 
-def refresh_recurring(db: Session, today: date) -> None:
-    """Recalculate all series from full history. The caller holds the sync lock and commits."""
+def refresh_recurring(db: Session, today: date, orphans: Collection[int] = ()) -> None:
+    """Recalculate all series from full history. The caller holds the sync lock and commits.
+
+    `orphans` are series whose charges were just deleted. They go too if no longer found, unless
+    the user dismissed them.
+    """
     db.flush()
     existing = {
         (series.merchant_key, series.cadence): series
@@ -113,6 +118,10 @@ def refresh_recurring(db: Session, today: date) -> None:
     linked = or_(Transaction.recurring_series_id.is_not(None), Transaction.id.in_(series_of_charge))
     for transaction in db.scalars(select(Transaction).where(linked)):
         transaction.recurring_series_id = series_of_charge.get(transaction.id)
+    db.flush()
+    for vanished in existing.values():
+        if vanished.id in orphans and not vanished.dismissed:
+            db.delete(vanished)
     db.flush()
 
 

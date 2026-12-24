@@ -8,7 +8,6 @@ from pydantic import BaseModel, ConfigDict, Field, Json
 
 from tally.clock import today
 from tally.db import DbSession
-from tally.recurring.service import refresh_recurring
 from tally.routes.deps import AppSettings
 from tally.schemas import Money
 from tally.services import csv_import
@@ -166,9 +165,18 @@ def import_file(
     db: DbSession,
     settings: AppSettings,
     decisions: DecisionsForm = {},  # noqa: B006
+    skip_unreadable: Annotated[
+        bool, Form(description="Import the other rows when some can't be read.")
+    ] = False,
 ) -> ImportOut:
     result = csv_import.import_file(
-        db, account_id, read_upload(file), mapping, decisions, today(settings)
+        db,
+        account_id,
+        read_upload(file),
+        mapping,
+        decisions,
+        today(settings),
+        skip_unreadable=skip_unreadable,
     )
     return ImportOut.model_validate(result)
 
@@ -177,8 +185,7 @@ def import_file(
 def undo_import(run_id: int, db: DbSession, settings: AppSettings) -> UndoOut:
     """Remove everything one import added."""
     with sync_lock(wait=True):
-        deleted = csv_import.undo_import(db, run_id)
-        refresh_recurring(db, today(settings))
+        deleted = csv_import.undo_import(db, run_id, today(settings))
         db.commit()
     logger.info("Import %d undone: %d transactions deleted", run_id, deleted)
     return UndoOut(deleted=deleted)

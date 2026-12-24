@@ -36,8 +36,9 @@ def spend(db: Session, account: Account, category: Category, amount: str, month:
     make_transaction(db, account, amount, day, user_category_id=category.id)
 
 
-def read(db: Session, category: Category, month: date) -> CategoryBudget:
-    return next(row for row in read_month(db, month).categories if row.category.id == category.id)
+def read(db: Session, category: Category, month: date, today: date | None = None) -> CategoryBudget:
+    result = read_month(db, month, today or month)
+    return next(row for row in result.categories if row.category.id == category.id)
 
 
 @pytest.mark.parametrize(("spent", "expected"), [("-350", "450"), ("-450", "350")])
@@ -86,7 +87,7 @@ def test_month_without_a_budget_resets_carry(
     spend(db, account, dining, "-30", NOV)
     stopped = read(db, dining, NOV)
     assert (stopped.budget, stopped.available, stopped.status) == (None, None, None)
-    assert read_month(db, NOV).unbudgeted_spending == Decimal(30)
+    assert read_month(db, NOV, NOV).unbudgeted_spending == Decimal(30)
     assert read(db, dining, DEC).carry == 0
     assert read(db, dining, JAN).carry == Decimal(80)
 
@@ -112,7 +113,7 @@ def test_refunds_and_splits_count_in_their_category(
     ]
     spend(db, account, dining, "20", DEC)
     make_transaction(db, account, "-7")
-    result = read_month(db, DEC)
+    result = read_month(db, DEC, DEC)
     assert read(db, dining, DEC).left == Decimal(60)
     assert (result.net_spending, result.left) == (Decimal(40), Decimal(60))
     # Groceries has no budget, and $7 is uncategorized.
@@ -146,6 +147,9 @@ def test_recent_average_starts_with_the_first_spending(
     spend(db, account, dining, "-900", date(2026, 8, 1))
     spend(db, account, dining, "-777", DEC)
     assert read(db, dining, DEC).recent_average == Decimal("133.33")
+    # December isn't over, so planning January uses the same months.
+    january = read(db, dining, date(2027, 1, 1), today=date(2026, 12, 23))
+    assert january.recent_average == Decimal("133.33")
 
 
 def test_query_count_does_not_grow_with_history(db: Session, account: Account) -> None:

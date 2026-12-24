@@ -2,7 +2,7 @@
 
 import logging
 import time
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Container, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -105,6 +105,12 @@ def save_accounts(
             record_balance(db, account, bank.balance, day)
     db.flush()
     return accounts
+
+
+def close_unshared(accounts: Mapping[str, Account], shared: Container[str], day: date) -> None:
+    """Close accounts the bank no longer lists, so an old balance leaves net worth."""
+    for provider_id, account in accounts.items():
+        account.closed_at = None if provider_id in shared else account.closed_at or day
 
 
 def hide(transaction: Transaction) -> None:
@@ -210,8 +216,12 @@ def save_transactions(db: Session, update: Update, accounts: Mapping[str, Accoun
     return counts
 
 
-def save_update(db: Session, item: PlaidItem, update: Update, day: date) -> Counts:
+def save_update(
+    db: Session, item: PlaidItem, update: Update, shared: Container[str], day: date
+) -> Counts:
+    """Save one update. `shared` holds the IDs of every account the bank lists now."""
     accounts = save_accounts(db, item, update.accounts.values(), day)
+    close_unshared(accounts, shared, day)
     counts = save_transactions(db, update, accounts)
     db.flush()
     refresh_recurring(db, day)
@@ -243,9 +253,9 @@ def sync_item(client: PlaidClient, settings: Settings, item_id: int) -> SyncRun:
             access_token = read_access_token(item, settings)
             update = fetch_update(client, access_token, item.cursor)
             # A sync page lists only accounts with activity, so balances come from here.
-            for account in client.get_accounts(access_token):
-                update.accounts[account.id] = account
-            counts = save_update(db, item, update, today(settings))
+            shared = {account.id: account for account in client.get_accounts(access_token)}
+            update.accounts |= shared
+            counts = save_update(db, item, update, shared, today(settings))
             runs.finish_run(run, counts.added, counts.modified, counts.removed)
             db.commit()
             logger.info(

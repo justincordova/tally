@@ -18,11 +18,12 @@ from tally.config import Settings, get_settings
 from tally.db import get_db, get_engine, is_unavailable
 from tally.models import CategoryRule, SyncRun, Transaction
 from tally.models.enums import RunKind, RunStatus
-from tally.routes import imports, rules
+from tally.routes import rules
+from tally.services import csv_import
 from tally.services.default_categories import seed_categories
 
 
-def crash(*_: object) -> None:
+def crash(*_: object, **__: object) -> None:
     raise RuntimeError("private detail")
 
 
@@ -87,7 +88,7 @@ def test_a_crash_while_undoing_an_import_deletes_nothing(
     db.flush()
     make_transaction(db, make_account(db), "-5", import_run_id=run.id)
     db.commit()
-    monkeypatch.setattr(imports, "refresh_recurring", crash)
+    monkeypatch.setattr(csv_import, "refresh_recurring", crash)
     assert client.delete(f"/api/imports/{run.id}").status_code == 500
     assert db.scalar(select(func.count()).select_from(Transaction)) == 1
 
