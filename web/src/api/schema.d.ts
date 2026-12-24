@@ -1103,6 +1103,10 @@ export interface components {
        * @example -12.50
        */
       amount: string
+      /** Budgeted */
+      budgeted: string | null
+      /** Expected */
+      expected: string | null
     }
     /**
      * DecimalSeparator

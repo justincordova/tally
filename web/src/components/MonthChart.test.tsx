@@ -51,11 +51,25 @@ it('picks a day by touch, then opens it from a full-size link', async () => {
 it('says when more money came back than was spent', async () => {
   const dashboard = makeDashboard()
   const daily = dashboard.daily.map((day) =>
-    day.date === '2026-12-22' ? { ...day, amount: '-20.00' } : day,
+    day.date === '2026-12-22' ? { ...day, amount: '-20.00', budgeted: '-20.00' } : day,
   )
   renderRoute('/', { 'GET /dashboard': { ...dashboard, daily } })
   expect(
     await screen.findByRole('link', { name: 'Tuesday, December 22: $20.00 came back' }),
   ).toBeInTheDocument()
-  expect(screen.getByText(/nothing spent.*\$1,430\.00 so far/)).toBeInTheDocument()
+  expect(screen.getByText(/nothing spent.*\$1,430\.00 used so far/)).toBeInTheDocument()
+})
+
+it('marks the budget limit and pace, and shows all spending without budgets', async () => {
+  const { api, client } = renderRoute('/')
+  expect(await screen.findByText('$3,000.00 budget')).toBeInTheDocument()
+  expect(screen.getByText('Expected pace')).toBeInTheDocument()
+
+  const none = { available: null, left_to_spend: null, budgeted_spending: null }
+  const daily = makeDashboard().daily.map((day) => ({ ...day, budgeted: null, expected: null }))
+  api.answer({ 'GET /dashboard': makeDashboard({ ...none, daily }) })
+  await client.refetchQueries({ queryKey: ['dashboard'] })
+  expect(await screen.findByText(/\$1,462\.50 so far/)).toBeInTheDocument()
+  expect(screen.queryByText('Expected pace')).not.toBeInTheDocument()
+  expect(screen.queryByText('$3,000.00 budget')).not.toBeInTheDocument()
 })

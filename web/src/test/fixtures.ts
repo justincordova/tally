@@ -133,7 +133,8 @@ export const makeBudgetMonth = (fields: Partial<BudgetMonth> = {}): BudgetMonth 
 const daily = (spent: Record<string, string>): Dashboard['daily'] =>
   Array.from({ length: 31 }, (_, index) => {
     const date = `2026-12-${String(index + 1).padStart(2, '0')}`
-    return { date, amount: spent[date] ?? '0.00' }
+    const amount = spent[date] ?? '0.00'
+    return { date, amount, budgeted: amount, expected: String((index + 1) * 78.77) }
   })
 
 export const makeDashboard = (fields: Partial<Dashboard> = {}): Dashboard => ({

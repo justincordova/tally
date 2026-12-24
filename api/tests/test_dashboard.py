@@ -133,8 +133,25 @@ def test_split_bill_counts_only_its_budgeted_part(
 
 
 def test_pace_never_spreads_a_negative_amount() -> None:
-    assert expected_pace(Decimal(100), Decimal(60), Decimal(90), TODAY) == Decimal("60.00")
-    assert expected_pace(Decimal(290), Decimal(0), Decimal(0), date(2028, 2, 29)) == Decimal(290)
+    pace = expected_pace(Decimal(100), {DEC: Decimal(60)}, {TODAY: Decimal(90)}, TODAY)
+    assert pace[TODAY.day - 1] == Decimal("60.00")
+    assert expected_pace(Decimal(290), {}, {}, date(2028, 2, 29))[-1] == Decimal(290)
+
+
+def test_expected_pace_steps_up_for_bills_and_ends_at_the_budget() -> None:
+    paid = {date(2026, 12, 3): Decimal(1000)}
+    due = {date(2026, 12, 28): Decimal(69)}
+    pace = expected_pace(Decimal(1379), paid, due, TODAY)
+    assert len(pace) == 31
+    assert [pace[day - 1] for day in (1, 2, 3, 23, 27, 28, 31)] == [
+        10,
+        20,
+        1030,
+        1230,
+        1270,
+        1349,
+        1379,
+    ]
 
 
 def test_past_month_has_no_pace_or_due_bills(
@@ -173,6 +190,19 @@ def test_daily_spending_nets_refunds_and_adds_up_to_the_month(
     assert len(daily) == 31
     assert {day.date.day: day.amount for day in daily if day.amount} == {2: 30, 3: -20, 31: 5}
     assert sum(day.amount for day in daily) == result.net_spending
+
+
+def test_daily_spending_separates_budgeted_categories(
+    db: Session, account: Account, categories: dict[str, Category]
+) -> None:
+    set_budget(db, categories["Dining"].id, DEC, Decimal(310))
+    make_transaction(db, account, "-50", DEC, user_category_id=categories["Dining"].id)
+    make_transaction(db, account, "-7", DEC, user_category_id=categories["Gas"].id)
+    result = december(db)
+    first = result.daily[0]
+    assert (first.amount, first.budgeted, first.expected) == (57, 50, 10)
+    assert result.daily[TODAY.day - 1].expected == result.expected_pace
+    assert sum(day.budgeted or 0 for day in result.daily) == result.budgeted_spending
 
 
 def test_overdue_and_repeating_bills_appear_on_each_date(db: Session) -> None:

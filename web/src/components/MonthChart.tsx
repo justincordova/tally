@@ -5,7 +5,7 @@ import { cn } from '@/lib/cn'
 import { formatDay, formatLongDay } from '@/lib/dates'
 import { formatMoney, fromCents, isNegative, isZero, toCents } from '@/lib/money'
 
-type ChartData = Pick<Dashboard, 'daily' | 'bills_due' | 'today'>
+type ChartData = Pick<Dashboard, 'daily' | 'bills_due' | 'today' | 'available' | 'left_to_spend'>
 
 interface ChartDay {
   date: string
@@ -14,7 +14,7 @@ interface ChartDay {
   future: boolean
 }
 
-function describe({ date, amount, bills, future }: ChartDay): string {
+function describe({ date, amount, bills, future }: ChartDay, format = formatLongDay): string {
   const parts = []
   if (!future) {
     const money = formatMoney(amount, { absolute: true })
@@ -29,16 +29,17 @@ function describe({ date, amount, bills, future }: ChartDay): string {
     )
   }
   if (parts.length === 0) parts.push('nothing due')
-  return `${formatLongDay(date)}: ${parts.join(', ')}`
+  return `${format(date)}: ${parts.join(', ')}`
 }
 
 let drawn = false
 
 /**
- * The month's spending as one rising line. Each day is a link to its transactions,
+ * The month's spending as one rising line under the budget limit, so the gap between them is
+ * what's left. Without budgets it shows all spending. Each day is a link to its transactions,
  * and a ring on the baseline marks a bill that is still due.
  */
-export function MonthChart({ daily, bills_due, today }: ChartData) {
+export function MonthChart({ daily, bills_due, today, available, left_to_spend }: ChartData) {
   const [firstDraw] = useState(() => !drawn)
   const [selected, setSelected] = useState<string | null>(null)
   // Days are too narrow to tap exactly, so a finger picks a day and a larger link opens it.
@@ -64,13 +65,18 @@ export function MonthChart({ daily, bills_due, today }: ChartData) {
     future: date > today,
   }))
   const totals: number[] = []
-  for (const day of days) {
-    if (!day.future) totals.push((totals.at(-1) ?? 0) + toCents(day.amount))
+  for (const { date, amount, budgeted } of daily) {
+    if (date <= today) totals.push((totals.at(-1) ?? 0) + toCents(budgeted ?? amount))
   }
-  const highest = Math.max(1, ...totals) * 1.06
+  const limit = available !== null && toCents(available) > 0 ? available : null
+  const over = left_to_spend !== null && isNegative(left_to_spend)
+  const expected = daily.flatMap((day) => (day.expected === null ? [] : [toCents(day.expected)]))
+  const highest = Math.max(1, limit ? toCents(limit) : 0, ...totals, ...expected) * 1.12
   const top = (total: number) => 100 - (Math.max(total, 0) / highest) * 100
   const middle = (index: number) => ((index + 0.5) / days.length) * 100
-  const line = totals.map((total, index) => `L${middle(index)} ${top(total)}`).join('')
+  const path = (points: number[]) =>
+    points.map((total, index) => `L${middle(index)} ${top(total)}`).join('')
+  const line = path(totals)
 
   const shown =
     days.find(({ date }) => date === selected) ??
@@ -83,19 +89,61 @@ export function MonthChart({ daily, bills_due, today }: ChartData) {
     <section aria-label="Spending by day">
       <div className="relative">
         <div className="pointer-events-none absolute inset-x-0 top-0 bottom-6" aria-hidden>
+          {limit && (
+            <>
+              <span
+                className="absolute inset-x-0 border-t border-control"
+                style={{ top: `${top(toCents(limit))}%` }}
+              />
+              <span
+                className="figures absolute left-0 -translate-y-full pb-1 text-xs text-muted"
+                style={{ top: `${top(toCents(limit))}%` }}
+              >
+                {formatMoney(limit)} budget
+              </span>
+            </>
+          )}
+          {expected.length > 0 && (
+            <svg
+              viewBox="0 0 100 100"
+              preserveAspectRatio="none"
+              className="absolute inset-0 size-full overflow-visible text-muted"
+            >
+              <path
+                d={path(expected).replace('L', 'M')}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeDasharray="1 5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                vectorEffect="non-scaling-stroke"
+              />
+            </svg>
+          )}
           {totals.length > 0 && (
             <svg
               viewBox="0 0 100 100"
               preserveAspectRatio="none"
-              className={cn('size-full overflow-visible text-accent', firstDraw && 'chart-drawing')}
+              className={cn(
+                'absolute inset-0 size-full overflow-visible',
+                over ? 'text-over' : 'text-accent',
+                firstDraw && 'chart-drawing',
+              )}
               onAnimationEnd={() => (drawn = true)}
             >
-              <path d={`M0 100${line}V100Z`} fill="currentColor" className="opacity-12" />
+              <defs>
+                <linearGradient id="month-fill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stopColor="currentColor" stopOpacity="0.28" />
+                  <stop offset="1" stopColor="currentColor" stopOpacity="0.02" />
+                </linearGradient>
+              </defs>
+              <path d={`M0 100${line}V100Z`} fill="url(#month-fill)" />
               <path
                 d={`M0 100${line}`}
                 fill="none"
                 stroke="currentColor"
-                strokeWidth="2"
+                strokeWidth="2.5"
                 strokeLinejoin="round"
                 vectorEffect="non-scaling-stroke"
               />
@@ -104,7 +152,10 @@ export function MonthChart({ daily, bills_due, today }: ChartData) {
           <span className="absolute inset-x-0 bottom-0 border-t border-control" />
           {shownTotal !== undefined && (
             <span
-              className="absolute size-2.5 -translate-1/2 rounded-full bg-accent ring-3 ring-canvas"
+              className={cn(
+                'absolute size-3 -translate-1/2 rounded-full ring-3 ring-canvas',
+                over ? 'bg-over' : 'bg-accent',
+              )}
               style={{ left: `${middle(shownIndex)}%`, top: `${top(shownTotal)}%` }}
             />
           )}
@@ -123,7 +174,7 @@ export function MonthChart({ daily, bills_due, today }: ChartData) {
           )}
         </div>
         <ol
-          className="relative flex h-36 sm:h-60 touch-pan-y items-stretch"
+          className="relative flex h-52 sm:h-72 touch-pan-y items-stretch"
           onPointerDown={selectUnderFinger}
           onPointerMove={selectUnderFinger}
           onPointerLeave={(event) => event.pointerType !== 'touch' && setSelected(null)}
@@ -166,8 +217,9 @@ export function MonthChart({ daily, bills_due, today }: ChartData) {
       </div>
       <div className="figures mt-3 flex flex-wrap items-center justify-between gap-x-6 text-sm text-muted">
         <p aria-hidden>
-          {shown ? describe(shown) : 'Choose a day to see its transactions'}
-          {shownTotal !== undefined && `, ${formatMoney(fromCents(shownTotal))} so far`}
+          {shown ? describe(shown, formatDay) : 'Choose a day to see its transactions'}
+          {shownTotal !== undefined &&
+            `, ${formatMoney(fromCents(shownTotal))} ${available === null ? 'so far' : 'used so far'}`}
         </p>
         {touching && selected && (
           <Link
@@ -178,12 +230,20 @@ export function MonthChart({ daily, bills_due, today }: ChartData) {
             See transactions on {formatDay(selected)}
           </Link>
         )}
-        {bills_due.length > 0 && (
-          <p className="flex items-center gap-2">
-            <span className="size-2.5 rounded-full border-2 border-accent" aria-hidden />
-            Bill still due
-          </p>
-        )}
+        <div className="flex gap-5">
+          {expected.length > 0 && (
+            <p className="flex items-center gap-2">
+              <span className="w-5 border-t-2 border-dotted border-muted" aria-hidden />
+              Expected pace
+            </p>
+          )}
+          {bills_due.length > 0 && (
+            <p className="flex items-center gap-2">
+              <span className="size-2.5 rounded-full border-2 border-accent" aria-hidden />
+              Bill still due
+            </p>
+          )}
+        </div>
       </div>
     </section>
   )

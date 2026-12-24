@@ -13,7 +13,6 @@ import { MonthChart } from '@/components/MonthChart'
 import { PageHeader } from '@/components/PageHeader'
 import { Empty, QueryState } from '@/components/QueryState'
 import { RollingMoney } from '@/components/RollingMoney'
-import { Meter } from '@/components/Meter'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/cn'
 import {
@@ -95,16 +94,8 @@ function Report({ data }: { data: Dashboard }) {
   const hasAside = hasChanges || data.is_current
   return (
     <div className="grid gap-x-10 gap-y-9 lg:grid-cols-6">
-      <Section index={0} className="slab px-5 py-5 sm:px-7 sm:py-6 lg:col-span-6">
+      <Section index={0} className={hasAside ? 'lg:col-span-4' : 'lg:col-span-6'}>
         <Headline data={data} />
-      </Section>
-      <Section
-        title={
-          data.is_current ? 'Spending this month' : `Spending in ${formatMonthName(data.month)}`
-        }
-        index={1}
-        className={hasAside ? 'lg:col-span-4' : 'lg:col-span-6'}
-      >
         <MonthChart key={data.month} {...data} />
         {data.left_to_spend !== null && <BudgetNote data={data} />}
       </Section>
@@ -185,15 +176,11 @@ function ChangeMark({ type }: { type: keyof typeof CHANGE_MARKS }) {
   return <Icon weight="duotone" className={cn('size-[1.375rem] shrink-0', tone)} aria-hidden />
 }
 
-/** The figure on the left and what it means on the right, stacked on small screens. */
-const HEADLINE =
-  'grid items-center gap-x-12 gap-y-4 md:grid-cols-[auto_minmax(0,24rem)] md:justify-between'
-
 function Headline({ data }: { data: Dashboard }) {
   const { left_to_spend: left, is_current, month } = data
   if (left === null) {
     return (
-      <div className={HEADLINE}>
+      <div className="mb-6 space-y-1">
         <Figure amount={data.net_spending} label={is_current ? 'spent so far' : 'spent'} />
         <p className="text-muted">
           <Link
@@ -217,18 +204,15 @@ function Headline({ data }: { data: Dashboard }) {
       ? `over budget in ${formatMonthName(month)}`
       : `left over in ${formatMonthName(month)}`
   return (
-    <div className={HEADLINE}>
+    <div className="mb-6 space-y-1">
       <Figure amount={left} label={label} over={over} />
-      <div className="space-y-3">
-        <BudgetMeter data={data} over={over} />
-        <p className="text-sm">
-          {is_current ? (
-            <Pace data={data} />
-          ) : (
-            `${formatMoney(data.budgeted_spending ?? '0')} spent from your budgets.`
-          )}
-        </p>
-      </div>
+      <p className="text-muted">
+        {is_current ? (
+          <Pace data={data} />
+        ) : (
+          `${formatMoney(data.budgeted_spending ?? '0')} spent from your budgets.`
+        )}
+      </p>
     </div>
   )
 }
@@ -239,11 +223,11 @@ function BudgetNote({ data }: { data: Dashboard }) {
   if (!is_current && isZero(outside)) return null
   return (
     <p className="mt-2 text-sm text-muted">
-      {is_current && "Left to spend doesn't deduct upcoming bills. "}
+      {is_current && "Upcoming bills aren't deducted yet. "}
       {!isZero(outside) &&
         (isNegative(outside)
           ? `${formatMoney(outside, { absolute: true })} came back outside your budgets.`
-          : `${formatMoney(outside)} was spent outside your budgets.`)}
+          : `${formatMoney(outside)} was spent outside your budgets and isn't shown.`)}
     </p>
   )
 }
@@ -261,21 +245,6 @@ function Figure({ amount, label, over }: { amount: string; label: string; over?:
       />
       <span className="text-lg text-muted">{label}</span>
     </p>
-  )
-}
-
-/** How much of the budgets is used, with a mark where spending is expected to be today. */
-function BudgetMeter({ data, over }: { data: Dashboard; over: boolean }) {
-  const spent = Number(data.budgeted_spending)
-  const total = spent + Number(data.left_to_spend)
-  if (total <= 0) return null
-  const { pace_difference: difference } = data
-  return (
-    <Meter
-      share={spent / total}
-      status={over ? 'over' : 'on_track'}
-      expected={difference === null ? null : (spent + Number(difference)) / total}
-    />
   )
 }
 

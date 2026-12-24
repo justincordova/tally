@@ -39,8 +39,12 @@ class Line:
 
 @dataclass(frozen=True, slots=True)
 class DaySpending:
+    """`budgeted` is the part in budgeted categories. `expected` is the pace by the day's end."""
+
     date: date
     amount: Decimal
+    budgeted: Decimal | None
+    expected: Decimal | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,11 +132,29 @@ def month_end(month: date) -> date:
     return add_months(month, 1) - timedelta(days=1)
 
 
-def expected_pace(available: Decimal, paid: Decimal, due: Decimal, today: date) -> Decimal:
-    """Bills count in full once paid. Money not set aside for bills is spread over the month."""
-    flexible = max(ZERO, available - paid - due)
-    pace = paid + flexible * today.day / month_end(today).day
-    return pace.quantize(CENT, ROUND_HALF_UP)
+def expected_pace(
+    available: Decimal, paid: dict[date, Decimal], due: dict[date, Decimal], today: date
+) -> list[Decimal]:
+    """How much should be spent by the end of each day of the month.
+
+    Bills count in full from the day they are paid, or from their due date if that is still to
+    come. Money not set aside for bills is spread evenly over the month.
+    """
+    all_paid = sum(paid.values(), ZERO)
+    flexible = max(ZERO, available - all_paid - sum(due.values(), ZERO))
+    last = month_end(today).day
+    pace = []
+    for number in range(1, last + 1):
+        day = today.replace(day=number)
+        bills = (
+            sum((amount for on, amount in paid.items() if on <= day), ZERO)
+            if day < today
+            else all_paid
+        )
+        if day > today:
+            bills += sum((amount for on, amount in due.items() if on <= day), ZERO)
+        pace.append((bills + flexible * number / last).quantize(CENT, ROUND_HALF_UP))
+    return pace
 
 
 def load_lines(db: Session, start: date, end: date) -> Sequence[Line]:
@@ -161,14 +183,28 @@ def load_bills(db: Session) -> dict[int, RecurringSeries]:
     return {series.id: series for series in rows}
 
 
-def daily_spending(lines: Sequence[Line], month: date) -> list[DaySpending]:
+def daily_spending(
+    lines: Sequence[Line], month: date, budget: BudgetMonth, pace: Sequence[Decimal]
+) -> list[DaySpending]:
     """Net spending for every day of the month. Negative when more came back than went out."""
+    ids = frozenset(row.category.id for row in budget.budgeted)
     totals: dict[date, Decimal] = defaultdict(Decimal)
+    budgeted: dict[date, Decimal] = defaultdict(Decimal)
     for line in lines:
         if line.kind == CategoryKind.EXPENSE:
             totals[line.date] -= line.amount
+            if line.category_id in ids:
+                budgeted[line.date] -= line.amount
     days = [month + timedelta(days=offset) for offset in range(month_end(month).day)]
-    return [DaySpending(day, totals.get(day, ZERO)) for day in days]
+    return [
+        DaySpending(
+            date=day,
+            amount=totals.get(day, ZERO),
+            budgeted=budgeted.get(day, ZERO) if ids else None,
+            expected=pace[index] if pace else None,
+        )
+        for index, day in enumerate(days)
+    ]
 
 
 def paid_bills(lines: Sequence[Line], bills: dict[int, RecurringSeries]) -> list[PaidBill]:
@@ -236,19 +272,17 @@ def read_pace(
     bills: dict[int, RecurringSeries],
     due: Sequence[DueBill],
     today: date,
-) -> Decimal:
+) -> list[Decimal]:
     """Like the rest of the budget figures, this counts only bills in budgeted categories."""
     budgeted = frozenset(row.category.id for row in budget.budgeted)
-    paid = -sum(
-        (
-            line.amount
-            for line in lines
-            if line.recurring_series_id in bills and line.category_id in budgeted
-        ),
-        ZERO,
-    )
+    paid: dict[date, Decimal] = defaultdict(Decimal)
+    for line in lines:
+        if line.recurring_series_id in bills and line.category_id in budgeted:
+            paid[line.date] -= line.amount
     shares = budgeted_shares(db, [bill.series_id for bill in due], budgeted)
-    still_due = -sum((bill.amount * shares.get(bill.series_id, ZERO) for bill in due), ZERO)
+    still_due: dict[date, Decimal] = defaultdict(Decimal)
+    for bill in due:
+        still_due[bill.date] -= bill.amount * shares.get(bill.series_id, ZERO)
     return expected_pace(budget.available, paid, still_due, today)
 
 
@@ -354,7 +388,8 @@ def read_dashboard(db: Session, month: date, today: date) -> Dashboard:
     lines = load_lines(db, month, month_end(month))
     bills = load_bills(db)
     due = due_bills(bills, today) if is_current else []
-    pace = read_pace(db, budget, lines, bills, due, today) if is_current and has_budgets else None
+    paces = read_pace(db, budget, lines, bills, due, today) if is_current and has_budgets else []
+    pace = paces[today.day - 1] if paces else None
     compare_through = today if is_current else month_end(month)
     worth = net_worth_history(db, today - timedelta(days=NET_WORTH_DAYS - 1), today)
     return Dashboard(
@@ -369,7 +404,7 @@ def read_dashboard(db: Session, month: date, today: date) -> Dashboard:
         left_to_spend=budget.left if has_budgets else None,
         expected_pace=pace,
         pace_difference=pace - budget.net_spending if pace is not None else None,
-        daily=daily_spending(lines, month),
+        daily=daily_spending(lines, month, budget, paces),
         bills_paid=paid_bills(lines, bills),
         bills_due=due,
         changes=what_changed(

@@ -21,6 +21,8 @@ class FromService(BaseModel):
 class DaySpendingOut(FromService):
     date: date
     amount: Money
+    budgeted: Money | None
+    expected: Money | None
 
 
 class PaidBillOut(FromService):
