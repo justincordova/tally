@@ -88,6 +88,7 @@ export const makeBudget = (fields: Partial<CategoryBudget> = {}): CategoryBudget
   rollover: false,
   set_this_month: false,
   net_spending: '358.00',
+  purchases: ['200.00', '158.00'],
   budget: '400.00',
   carry: '0.00',
   available: '400.00',
@@ -126,6 +127,7 @@ export const makeBudgetMonth = (fields: Partial<BudgetMonth> = {}): BudgetMonth 
   net_spending: '476.00',
   left: '24.00',
   unbudgeted_spending: '1450.00',
+  purchases: ['200.00', '158.00', '118.00'],
   categories: [makeBudget(), overBudget, noBudget],
   ...fields,
 })
@@ -145,6 +147,7 @@ export const makeDashboard = (fields: Partial<Dashboard> = {}): Dashboard => ({
   unbudgeted_spending: '35.00',
   available: '3000.00',
   budgeted_spending: '1715.80',
+  budgeted_purchases: ['1450.00', '265.80'],
   left_to_spend: '1284.20',
   expected_pace: '1811.80',
   pace_difference: '96.00',

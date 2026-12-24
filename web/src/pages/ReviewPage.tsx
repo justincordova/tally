@@ -7,7 +7,6 @@ import {
   type KeyboardEvent,
 } from 'react'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
-import { Check } from '@phosphor-icons/react'
 import {
   transactionsQuery,
   useReviewTransactions,
@@ -21,12 +20,13 @@ import { PageHeader } from '@/components/PageHeader'
 import { Empty, QueryState } from '@/components/QueryState'
 import { TransactionDialog } from '@/components/TransactionDialog'
 import { Logo } from '@/components/Logo'
+import { SplitMark } from '@/components/Stick'
 import { TallyCount } from '@/components/Tally'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { cn } from '@/lib/cn'
 import { formatDay } from '@/lib/dates'
-import { measureRows, slideRows } from '@/lib/motion'
+import { leaveApproved, measureRows, slideRows } from '@/lib/motion'
 import { showNotice } from '@/lib/notice'
 import { categoryLabel, nameOf } from '@/lib/transactions'
 
@@ -155,6 +155,7 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
     const last = rows.findIndex(({ id }) => id === ids.at(-1))
     setActiveId((rows[last + 1] ?? rows[last - 1])?.id ?? null)
     before.current = measureRows(list.current)
+    leaveApproved(list.current, ids)
     setCounted((count) => count + ids.length)
     setDone((hidden) => new Set([...hidden, ...ids]))
     // Each call is awaited on its own, because several can be in progress at once.
@@ -334,10 +335,11 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
               variant="ghost"
               size="icon"
               aria-label={`Mark ${nameOf(transaction)} reviewed`}
+              title="Mark reviewed"
               className="justify-self-end text-accent hover:bg-accent-soft hover:text-accent md:order-2"
               onClick={() => void markReviewed([transaction.id])}
             >
-              <Check />
+              <SplitMark className="h-4! w-7!" />
             </Button>
           </li>
         ))}

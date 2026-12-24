@@ -12,7 +12,7 @@ import { MonthNav } from '@/components/MonthNav'
 import { PageHeader } from '@/components/PageHeader'
 import { QueryState } from '@/components/QueryState'
 import { RollingMoney } from '@/components/RollingMoney'
-import { TallyMeter } from '@/components/Tally'
+import { Stick } from '@/components/Stick'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/field'
@@ -70,8 +70,10 @@ function Budgets({ data, isLatest }: { data: BudgetMonth; isLatest: boolean }) {
                 {over ? 'over your budgets' : 'left in your budgets'}
               </span>
             </p>
-            <TallyMeter
-              className="mt-3 max-w-md"
+            <Stick
+              className="mt-4"
+              wide
+              purchases={data.purchases}
               share={over ? 1 : Number(data.net_spending) / (Number(data.available) || 1)}
               status={over ? 'over' : 'on_track'}
             />

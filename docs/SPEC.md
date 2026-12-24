@@ -243,7 +243,7 @@ The displayed category is the first one present: user, rule, Plaid, then uncateg
 
 ### Interface
 
-The look comes from the tally mark: four strokes and one that crosses them. Budgets, daily spending, review progress, the logo, and the menu icons are all drawn with the same round stroke. Everything else is calm: pages without boxes, thin lines, and smooth, short motion. The largest figure on a page answers its main question, and everything around it stays quiet.
+The look comes from the tally stick, the notched wood that once recorded debts. A budget is a stick that every purchase cuts, and approving a transaction slides two halves of a split stick together. The tally mark, four strokes and one that crosses them, is the logo and counts real things, such as reviewed items. Everything else is calm: pages without boxes, thin lines, and smooth, short motion. The largest figure on a page answers its main question, and everything around it stays quiet.
 
 **Dashboard, in reading order**
 
@@ -300,13 +300,13 @@ Example: $3,000 is available, $1,450 rent is due on the 28th, and $1,200 is spen
 | Over | `#B8323F` | `#FF939A` | Over budget or failed |
 
 - Ordinary spending uses ink, not red. Red means something needs attention.
-- One panel on the overview is solid brand green (`#0F3D30`) in both themes, and nothing else competes with it.
-- Category icons have two layers in one of seven soft tones. The tone helps scanning and never carries meaning, because the name is always there.
+- Brand green (`#0F3D30`) fills the sidebar, the phone top bar, and the main overview panel in both themes.
+- Category icons share one muted color, so amber and red only ever mean trouble. The name is always beside the icon.
 - Meaning is never shown by color alone. Money in has a plus sign, and budgets say "$42 left" or "$18 over".
 
 **Type.** Besley, a slab face with the feel of banknote numerals, for page titles and large amounts. Onest for everything else. Both are self-hosted with system fallbacks. Amounts use tabular figures, body text does not, and amount columns are right-aligned. Sentence case throughout.
 
-**Tally meter.** A budget is fifty strokes in ten bundles, so each bundle is a tenth. The last stroke is only drawn when the budget is used up. The amounts beside it say the same thing in words.
+**Tally stick.** The solid part of a budget's bar is what's spent and the pale rest is what's left. A cut marks where each purchase ends, so a large one leaves a long piece. Purchases too small to tell apart share a piece. Refunds shorten the solid part and make no cut. The amounts beside it say the same thing in words.
 
 **Layout.** Headings, space, and thin lines group things instead of boxes. The transaction list is denser than the dashboard. On phones the dashboard becomes one column in the same order, and dialogs become sheets that can be dragged away. On larger screens, transaction details open in a side panel, so the list stays in place.
 
@@ -314,7 +314,7 @@ Example: $3,000 is available, $1,450 rent is due on the 28th, and $1,200 is spen
 
 **Charts.** Each chart answers one question, uses direct labels where possible, and has a text or table equivalent. No pie or donut charts.
 
-**Motion.** Every movement shows where something came from or that an action worked: pages and sections rise in, tally marks are drawn stroke by stroke, popovers grow from their button, amounts roll, and rows slide up when one is reviewed. Menus and page changes stay under 300 ms, while sheets, bars, and rolling amounts take up to 600 ms. It all uses CSS and browser features. The command menu never animates. Reduced-motion settings turn movement off.
+**Motion.** Every movement shows where something came from or that an action worked: pages and sections rise in, sticks fill from the left, tally marks are drawn stroke by stroke, popovers grow from their button, amounts roll, and rows slide up when one is reviewed. Menus and page changes stay under 300 ms, while sheets, bars, and rolling amounts take up to 600 ms. It all uses CSS and browser features. The command menu never animates. Reduced-motion settings turn movement off.
 
 **Behavior**
 

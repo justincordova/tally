@@ -91,6 +91,7 @@ class DashboardOut(BaseModel):
     unbudgeted_spending: Money
     available: Money | None
     budgeted_spending: Money | None
+    budgeted_purchases: list[Money]
     left_to_spend: Money | None
     expected_pace: Money | None
     pace_difference: Money | None

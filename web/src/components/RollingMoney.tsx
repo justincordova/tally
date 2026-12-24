@@ -34,13 +34,13 @@ export function RollingMoney({
           const quiet = character === '$' || index >= cents
           if (!/\d/.test(character)) {
             return (
-              <span key={key} className={cn(quiet && 'text-muted')}>
+              <span key={key} className={cn(quiet && 'opacity-65')}>
                 {character}
               </span>
             )
           }
           return (
-            <span key={key} className={cn('h-[1.15em] overflow-hidden', quiet && 'text-muted')}>
+            <span key={key} className={cn('h-[1.15em] overflow-hidden', quiet && 'opacity-65')}>
               <span
                 className="digit flex flex-col"
                 style={{ '--digit': character } as CSSProperties}
