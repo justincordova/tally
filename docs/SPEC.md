@@ -195,6 +195,9 @@ The displayed category is the first one present: user, rule, Plaid, then uncateg
 - Re-importing the same file adds nothing. Two genuine identical purchases in one file are both kept. The fingerprint is date, amount, original description, and occurrence number among identical rows in the file, and is unique per account. Exact matches are skipped before the check below.
 - Remaining rows with the same amount and account within three days of an existing transaction are flagged as possible duplicates, and the user decides.
 - An import saves completely or not at all. Errors name the row and column.
+- The preview adds up money out and money in, so swapped signs are easy to spot before saving.
+- An import can be undone, which erases the transactions it added. Afterward Tally shows how many still need a category and offers to update the account's balance.
+- The user can change a CSV account's type and currency, and close it or open it again. Banks set these for their own accounts.
 
 ### Plaid
 
@@ -228,10 +231,16 @@ The displayed category is the first one present: user, rule, Plaid, then uncateg
 - Write backups to a host folder that is also copied off the Mac. Keep copies of both encryption keys in a password manager, never beside the backups. Without the token key, a restored database cannot reach its banks.
 - Never use real financial data in tests, fixtures, screenshots, or commits.
 
+### Logging
+
+- Everything goes to the container log with a time, level, module, and request ID. `LOG_LEVEL` sets how much.
+- Each request is one line with its method, route template, status, and duration. The ID is returned in `X-Request-ID`, and in the body of an unexpected error.
+- Log events and counts, never amounts, merchants, notes, searches, emails, tokens, or keys.
+
 ### Recurring detection
 
 - Input is a list of transactions and today's date: visible, non-excluded money out from USD accounts, without transfers. Output is a list of series with merchant, cadence, expected amount, next date, confidence, and price changes.
-- Approach: normalize the merchant, group with fuzzy matching (Python's built-in `difflib`), check date gaps against weekly, monthly, and yearly cadences, then allow an amount tolerance. Merchant and cadence define a series, so a lasting change beyond the tolerance is a price change, not a new series.
+- Approach: normalize the merchant, group with fuzzy matching (Python's built-in `difflib`), check date gaps against weekly, monthly, quarterly, half-yearly, and yearly cadences, then allow an amount tolerance. Merchant and cadence define a series, so a lasting change beyond the tolerance is a price change, not a new series.
 - A series ends when its next charge is overdue beyond a grace period. Refreshing updates existing series and keeps the user's dismissals.
 - It is a pure function with no database access. Labeled fixtures and a script report precision and recall.
 - The agent implements it and explains it in enough depth for the developer to defend the design.
@@ -252,10 +261,10 @@ The look is calm and typographic. The tally mark, four strokes and one that cros
 **Dashboard, in reading order**
 
 1. **Left to spend** this month: one large figure and a sentence comparing spending to the expected pace, sitting directly on top of the month chart with no box around them. A second sentence says what stays once the bills still due in budgeted categories are paid. A note under the chart says how much was spent outside the budgets. With no budgets set, show spending so far and an invitation to set one.
-2. **Month chart**: one line of the running total in budgeted categories, under a line marking the budget limit, so the gap is what's left. It turns red when over budget. A dotted line shows the expected pace for every day: it steps up when bills are paid or due and reaches the budget at month end. With no budgets, the line is all spending. Bills are rings on the baseline on every remaining due date this month, projected from next date and cadence. Overdue bills appear on today. Pointing at a day shows what was spent on it and so far, and selecting it opens its transactions.
+2. **Month chart**: one line of the running total in budgeted categories, under a line marking the budget limit, so the gap is what's left. It turns red when over budget. A dotted line shows the expected pace for every day: it steps up when bills are paid or due and reaches the budget at month end. With no budgets, the line is all spending. Bills are rings on the baseline on every remaining due date this month, projected from next date and cadence. Overdue bills appear on today. Pointing at a day shows what was spent on it and so far, and selecting it opens its transactions. The days are one Tab stop, and the arrow keys move between them.
 3. **What changed**: up to three plain sentences, such as a category ahead of the same days last month, a price increase dated this month, or items to review.
 4. Bills still due with their total, then budgets closest to their limit
-5. Cash flow, then net worth
+5. Cash flow, with the unfinished month dashed and labeled, then net worth
 
 **Dashboard formulas**
 
@@ -282,14 +291,16 @@ Example: $3,000 is available, $1,450 rent is due on the 28th, and $1,200 is spen
 └───────────┴───────────────┴──────────────┴───────────────┘
 ```
 
-**Navigation.** The sidebar folds to icons with a button or `[`, and the browser remembers it. The account button at its foot opens a menu with the profile, settings, theme, and logging out. Phones get a top bar and bottom tabs. Cmd+K or Ctrl+K opens a menu that jumps to a page or searches transactions.
+**Navigation.** The sidebar folds to icons with a button or `[`, and the browser remembers it. The account button at its foot opens a menu with the profile, settings, theme, and logging out. Phones get a top bar and bottom tabs. Cmd+K or Ctrl+K opens a menu that jumps to a page or searches transactions. A bank or backup problem is a plain line at the top of every page.
 
 **Other pages.** Each one answers a question people open it for:
 
-- **Activity** adds up what the filters match, such as what one store has cost this year. Transfers and excluded transactions are listed but add nothing, and a split adds only its matching part.
-- **Review** offers to always use a category for a merchant right after one is changed.
-- **Recurring** opens with what active charges cost in a typical month. Weekly charges count 52 ÷ 12 times and yearly ones 1 ÷ 12.
-- **Budgets** shows the usual spending while setting an amount: the average of up to three earlier months, starting from the first with any spending.
+- **Activity** adds up what the filters match, such as what one store has cost this year. Transfers and excluded transactions are listed but add nothing, and a split adds only its matching part. Searching for a number also finds that amount, in or out.
+- **Review** offers to always use a category for a merchant right after one is changed, by button or with `A`. Without a merchant name, it starts a rule from the steady part of the bank description. When many are waiting, everything before this month can be marked reviewed at once.
+- **Recurring** opens with what active charges cost in a typical month. Weekly charges count 52 ÷ 12 times and yearly ones 1 ÷ 12. The list follows the month: still due, paid, then later.
+- **Budgets** shows the usual spending while setting an amount: the average of up to three earlier months, starting from the first with any spending. Next month can be opened to plan ahead.
+
+**Undo.** Actions that are easy to reverse happen at once and offer Undo, such as reviewing, removing a split, or stopping a budget. Actions that lose something ask first, in the same place.
 
 **Settings.** Five sections: profile (name, email, password, other devices), appearance (theme), assistant (provider, API key, model, what it can see), backups (when the last one was saved), and shortcuts. Changing the email or password needs the current password. Changing the password logs out every other device. The theme follows the device unless the user picks one, and it applies before the first paint.
 
@@ -324,12 +335,15 @@ Example: $3,000 is available, $1,450 rent is due on the 28th, and $1,200 is spen
 
 **Charts.** Each chart answers one question, uses direct labels where possible, and has a text or table equivalent. No pie or donut charts.
 
-**Motion.** Every movement shows where something came from or that an action worked: pages and sections rise in, bars fill from the left, popovers grow from their button, amounts roll, and rows slide up when one is reviewed. Menus and page changes stay under 300 ms, while sheets, bars, and rolling amounts take up to 600 ms. It all uses CSS and browser features. The command menu never animates. Reduced-motion settings turn movement off.
+**Motion.** Every movement shows where something came from or that an action worked: pages rise in, bars fill from the left, popovers grow from their button, amounts roll when they change, and rows slide up when one is reviewed. Menus and page changes stay under 300 ms, while sheets, bars, and rolling amounts take up to 600 ms. It all uses CSS and browser features. Nothing opened by a keyboard shortcut animates, and neither does the command menu. Reduced-motion settings turn movement off.
 
 **Behavior**
 
 - The review inbox works entirely by keyboard.
-- Every page has loading, empty, error, and out-of-date states. A failed sync shows when data was last updated and how to fix it.
+- Every page has loading, empty, error, and out-of-date states. A failed sync shows when data was last updated and how to fix it. Changing the month or a filter keeps the old numbers, dimmed, until the new ones arrive.
+- If one page crashes, the menu keeps working and the page offers a reload.
+- An unexpected server error shows a reference that matches a line in the server's log.
+- Touch targets are at least 44 px on touch screens.
 - Long merchant names, large balances, and zero transactions must not break the layout.
 
 ## Key Decisions

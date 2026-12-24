@@ -166,6 +166,16 @@ docker compose up -d --wait
 
 Check that the backup file is safe before you delete anything.
 
+### When something goes wrong
+
+An unexpected error shows a reference. Find it in the log to see what happened:
+
+```sh
+docker compose logs api | grep <reference>
+```
+
+The log never holds amounts, merchants, emails, or keys. For more detail, set `LOG_LEVEL=DEBUG` in `.env` and start Tally again.
+
 ## Development
 
 You need Docker, [uv](https://docs.astral.sh/uv/), Node 24, and [pnpm](https://pnpm.io). Run `pnpm install` in the root folder once to turn on the commit checks, and `pnpm install` in `web/`.
