@@ -132,10 +132,10 @@
   box-shadow: var(--shadow-card);
 }
 
-/* The brand's own green, with the dark theme's colors on it. Every token used inside is set here:
-   the build turns light-dark() into values that are picked once for the whole page, so
-   color-scheme alone doesn't switch them. */
-@utility on-pine-surface {
+/* The one loud surface: brand green with the dark theme's colors on it */
+/* Every token used inside is set here. The build turns light-dark() into values that are picked
+   once for the whole page, so color-scheme alone doesn't switch them. */
+@utility slab {
   --color-ink: var(--color-on-pine);
   --color-line: #2a5c4b;
   --color-field: #6d9a8a;
@@ -149,13 +149,9 @@
   --color-muted: #b3cbc0;
   --color-accent: #8fe0b8;
   color-scheme: dark;
+  border-radius: var(--radius-xl);
   background-color: var(--color-pine);
   color: var(--color-on-pine);
-}
-
-@utility slab {
-  @apply on-pine-surface;
-  border-radius: var(--radius-xl);
 }
 
 /* A list on the page itself. Rows reach past the text on both sides so a hover has room,
@@ -289,64 +285,11 @@
     animation-delay: calc(var(--index) * 12ms);
   }
 
-  .stick-used {
-    clip-path: inset(0);
-    transition: clip-path 800ms var(--ease-out);
+  .meter-fill {
+    transition: width 600ms var(--ease-out);
 
     @starting-style {
-      clip-path: inset(0 100% 0 0);
-    }
-  }
-
-  .split-mark {
-    overflow: visible;
-  }
-
-  .split-mark path {
-    transition: transform 180ms var(--ease-out);
-
-    &:first-child {
-      transform: translate(-3px, -2px);
-    }
-    &:last-child {
-      transform: translate(3px, 2px);
-    }
-  }
-
-  button:hover > .split-mark path {
-    transform: none;
-  }
-
-  /* The copy of an approved row that stays behind for a moment */
-  .row-approved {
-    animation: fade-out 180ms ease 200ms both;
-
-    & .split-mark path {
-      animation: join 180ms var(--ease-out) both;
-    }
-  }
-
-  /* Strokes are drawn in the order they are counted, and the crossing one comes last */
-  .draw-mark path,
-  .draw-count path {
-    stroke-dasharray: 1 2;
-    animation: draw 260ms var(--ease-out) backwards;
-  }
-
-  .draw-mark path {
-    animation-duration: 420ms;
-
-    &:nth-child(2) {
-      animation-delay: 130ms;
-    }
-    &:nth-child(3) {
-      animation-delay: 250ms;
-    }
-    &:nth-child(4) {
-      animation-delay: 360ms;
-    }
-    &:nth-child(5) {
-      animation-delay: 620ms;
+      width: 0 !important;
     }
   }
 
@@ -448,17 +391,5 @@
 @keyframes grow-up {
   from {
     transform: scaleY(0);
-  }
-}
-
-@keyframes draw {
-  from {
-    stroke-dashoffset: 1.1;
-  }
-}
-
-@keyframes join {
-  to {
-    transform: none;
   }
 }

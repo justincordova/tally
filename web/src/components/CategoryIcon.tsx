@@ -1,6 +1,6 @@
 import { CircleDashed, Tag } from '@phosphor-icons/react'
 import { cn } from '@/lib/cn'
-import { ICONS } from '@/lib/icons'
+import { ICONS, toneOf } from '@/lib/icons'
 
 interface CategoryIconProps {
   icon: string | null
@@ -13,7 +13,8 @@ export function CategoryIcon({ icon, className }: CategoryIconProps) {
   return (
     <Icon
       weight="duotone"
-      className={cn('size-[1.125rem] shrink-0 text-muted', className)}
+      className={cn('size-[1.125rem] shrink-0', className)}
+      style={{ color: toneOf(icon) }}
       aria-hidden
     />
   )

@@ -85,7 +85,7 @@ function SideLink({ page, folded, badge }: { page: Page; folded: boolean; badge?
           <span
             aria-hidden
             className={cn(
-              'absolute top-1.5 left-6 size-2 rounded-full bg-accent ring-2 ring-pine transition-opacity duration-200',
+              'absolute top-1.5 left-6 size-2 rounded-full bg-accent ring-2 ring-canvas transition-opacity duration-200',
               !folded && 'opacity-0',
             )}
           />
@@ -105,7 +105,7 @@ function Sidebar({ onSearch, onAsk }: BarProps) {
   const folded = useSidebarFolded()
   const { name, email } = useSession()
   return (
-    <aside className="on-pine-surface fixed inset-y-0 left-0 z-30 flex w-(--side) flex-col overflow-x-hidden overflow-y-auto px-3 py-4 transition-[width] duration-280 ease-(--ease-out) max-lg:hidden">
+    <aside className="fixed inset-y-0 left-0 z-30 flex w-(--side) flex-col overflow-x-hidden overflow-y-auto border-r border-line px-3 py-4 transition-[width] duration-280 ease-(--ease-out) max-lg:hidden">
       <div
         className={cn(
           'relative mb-4 shrink-0 transition-[height] duration-280 ease-(--ease-out)',
@@ -113,7 +113,7 @@ function Sidebar({ onSearch, onAsk }: BarProps) {
         )}
       >
         <Link to="/" className="flex h-8 items-center gap-2.5 rounded-md pl-1.5" aria-label="Tally">
-          <Logo className="size-7 shrink-0" />
+          <Logo className="size-7 shrink-0 text-accent" />
           <span
             className={cn(
               'font-display text-xl font-semibold tracking-[-0.02em]',
@@ -142,7 +142,7 @@ function Sidebar({ onSearch, onAsk }: BarProps) {
         onClick={onSearch}
         aria-label="Search"
         title={folded ? 'Search' : undefined}
-        className={cn(sideItem, 'mb-3 border border-line px-[9px]')}
+        className={cn(sideItem, 'mb-3 border border-line bg-surface px-[9px]')}
       >
         <MagnifyingGlass className="size-[1.125rem] shrink-0" aria-hidden />
         <span className={cn('flex-1 text-left font-normal', labelFade(folded))}>Search</span>
@@ -184,7 +184,7 @@ function Sidebar({ onSearch, onAsk }: BarProps) {
             aria-label={`${name || email}, your account`}
             className="flex h-11 w-full items-center gap-2.5 overflow-hidden rounded-lg px-[3px] text-left text-sm transition-colors duration-150 hover:bg-raised data-[state=open]:bg-raised"
           >
-            <Avatar name={name} className="bg-on-pine text-pine" />
+            <Avatar name={name} />
             <span className={cn('flex-1 font-medium', labelFade(folded))}>{name || email}</span>
             <CaretUpDown
               className={cn('mr-2 size-4 shrink-0 text-muted', labelFade(folded))}
@@ -244,12 +244,12 @@ function DataNote({ folded }: { folded?: boolean }) {
 function TopBar({ onSearch, onAsk }: BarProps) {
   const { name } = useSession()
   return (
-    <header className="sticky top-0 z-30 flex h-[calc(3.25rem+env(safe-area-inset-top))] items-center gap-2 on-pine-surface pt-[env(safe-area-inset-top)] pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] lg:hidden">
+    <header className="sticky top-0 z-30 flex h-[calc(3.25rem+env(safe-area-inset-top))] items-center gap-2 bg-canvas/85 pt-[env(safe-area-inset-top)] pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] backdrop-blur-xl lg:hidden">
       <Link
         to="/"
         className="mr-auto flex items-center gap-2 font-display text-xl font-semibold tracking-tight"
       >
-        <Logo className="size-6" />
+        <Logo className="size-6 text-accent" />
         Tally
       </Link>
       <DataNote />
@@ -263,7 +263,7 @@ function TopBar({ onSearch, onAsk }: BarProps) {
       )}
       <ProfileMenu align="end">
         <button type="button" aria-label="Your account" className="rounded-full p-1">
-          <Avatar name={name} className="bg-on-pine text-pine" />
+          <Avatar name={name} />
         </button>
       </ProfileMenu>
     </header>

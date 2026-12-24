@@ -13,7 +13,7 @@ import { MonthStrip } from '@/components/MonthStrip'
 import { PageHeader } from '@/components/PageHeader'
 import { Empty, QueryState } from '@/components/QueryState'
 import { RollingMoney } from '@/components/RollingMoney'
-import { Stick } from '@/components/Stick'
+import { Meter } from '@/components/Meter'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/cn'
 import {
@@ -256,10 +256,8 @@ function BudgetMeter({ data, over }: { data: Dashboard; over: boolean }) {
   if (total <= 0) return null
   const { pace_difference: difference } = data
   return (
-    <Stick
-      className="mt-5"
-      wide
-      purchases={data.budgeted_purchases}
+    <Meter
+      className="mt-4 max-w-md"
       share={spent / total}
       status={over ? 'over' : 'on_track'}
       expected={difference === null ? null : (spent + Number(difference)) / total}

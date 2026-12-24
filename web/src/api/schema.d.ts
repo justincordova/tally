@@ -839,11 +839,6 @@ export interface components {
        * @example -12.50
        */
       unbudgeted_spending: string
-      /**
-       * Purchases
-       * @description Every purchase in a budgeted category.
-       */
-      purchases: string[]
       /** Categories */
       categories: components['schemas']['CategoryBudgetOut'][]
     }
@@ -901,11 +896,6 @@ export interface components {
        * @example -12.50
        */
       net_spending: string
-      /**
-       * Purchases
-       * @description Money out, oldest first, without refunds.
-       */
-      purchases: string[]
       /** Budget */
       budget: string | null
       /**
@@ -1056,8 +1046,6 @@ export interface components {
       available: string | null
       /** Budgeted Spending */
       budgeted_spending: string | null
-      /** Budgeted Purchases */
-      budgeted_purchases: string[]
       /** Left To Spend */
       left_to_spend: string | null
       /** Expected Pace */

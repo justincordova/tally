@@ -1,5 +1,5 @@
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from enum import StrEnum
@@ -32,8 +32,6 @@ class CategoryBudget:
 
     category: Category
     net_spending: Decimal
-    # Money out only, oldest first. Refunds lower net_spending but are not listed.
-    purchases: Sequence[Decimal] = field(default=(), kw_only=True)
     budget: Decimal | None = None
     # True if this month has its own saved amount, instead of an earlier month's.
     set_this_month: bool = False
@@ -62,10 +60,6 @@ class BudgetMonth:
     @property
     def net_spending(self) -> Decimal:
         return sum((row.net_spending for row in self.budgeted), ZERO)
-
-    @property
-    def purchases(self) -> list[Decimal]:
-        return [amount for row in self.budgeted for amount in row.purchases]
 
     @property
     def left(self) -> Decimal:
@@ -125,25 +119,6 @@ def load_spending(db: Session, start: date, end: date) -> Spending:
     return {(category_id, spent_in): total for category_id, spent_in, total in rows}
 
 
-def load_purchases(db: Session, month: date) -> dict[int, list[Decimal]]:
-    lines = reporting_lines()
-    rows = db.execute(
-        select(lines.c.category_id, -lines.c.amount)
-        .where(
-            lines.c.kind == CategoryKind.EXPENSE,
-            lines.c.category_id.is_not(None),
-            lines.c.amount < 0,
-            lines.c.date >= month,
-            lines.c.date < add_months(month, 1),
-        )
-        .order_by(lines.c.date, lines.c.transaction_id)
-    )
-    by_category: dict[int, list[Decimal]] = {}
-    for category_id, amount in rows:
-        by_category.setdefault(category_id, []).append(amount)
-    return by_category
-
-
 def load_budgets(db: Session, month: date) -> dict[int, list[Budget]]:
     by_category: dict[int, list[Budget]] = {}
     rows = db.scalars(select(Budget).where(Budget.month <= month).order_by(Budget.month))
@@ -153,25 +128,18 @@ def load_budgets(db: Session, month: date) -> dict[int, list[Budget]]:
 
 
 def category_budget(
-    category: Category,
-    budgets: Sequence[Budget],
-    spending: Spending,
-    purchases: Sequence[Decimal],
-    month: date,
+    category: Category, budgets: Sequence[Budget], spending: Spending, month: date
 ) -> CategoryBudget:
     net_spending = spending.get((category.id, month), ZERO)
     budget = budget_in(budgets, month)
     set_this_month = bool(budgets) and budgets[-1].month == month
     if budget is None:
-        return CategoryBudget(
-            category, net_spending, purchases=purchases, set_this_month=set_this_month
-        )
+        return CategoryBudget(category, net_spending, set_this_month=set_this_month)
     carry = carry_into(category, budgets, spending, month)
     available = budget + carry
     return CategoryBudget(
         category,
         net_spending,
-        purchases=purchases,
         budget=budget,
         set_this_month=set_this_month,
         carry=carry,
@@ -182,7 +150,7 @@ def category_budget(
 
 
 def read_month(db: Session, month: date) -> BudgetMonth:
-    """Build one month from history. Always four queries, however long the history is."""
+    """Build one month from history. Always three queries, however long the history is."""
     categories = db.scalars(
         select(Category)
         .where(Category.kind == CategoryKind.EXPENSE)
@@ -192,12 +160,8 @@ def read_month(db: Session, month: date) -> BudgetMonth:
     carry_months = [first_carry_month(row, budgets.get(row.id, [])) for row in categories]
     start = min([month, *(first for first in carry_months if first is not None)])
     spending = load_spending(db, start, add_months(month, 1))
-    purchases = load_purchases(db, month)
 
-    rows = [
-        category_budget(row, budgets.get(row.id, []), spending, purchases.get(row.id, []), month)
-        for row in categories
-    ]
+    rows = [category_budget(row, budgets.get(row.id, []), spending, month) for row in categories]
     unbudgeted = sum((row.net_spending for row in rows if row.budget is None), ZERO)
     uncategorized = spending.get((None, month), ZERO)
     return BudgetMonth(month, rows, unbudgeted + uncategorized)

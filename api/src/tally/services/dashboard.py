@@ -111,7 +111,6 @@ class Dashboard:
     unbudgeted_spending: Decimal
     available: Decimal | None
     budgeted_spending: Decimal | None
-    budgeted_purchases: list[Decimal]
     left_to_spend: Decimal | None
     expected_pace: Decimal | None
     pace_difference: Decimal | None
@@ -367,7 +366,6 @@ def read_dashboard(db: Session, month: date, today: date) -> Dashboard:
         unbudgeted_spending=budget.unbudgeted_spending,
         available=budget.available if has_budgets else None,
         budgeted_spending=budget.net_spending if has_budgets else None,
-        budgeted_purchases=budget.purchases,
         left_to_spend=budget.left if has_budgets else None,
         expected_pace=pace,
         pace_difference=pace - budget.net_spending if pace is not None else None,

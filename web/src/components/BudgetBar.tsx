@@ -1,5 +1,5 @@
 import type { CategoryBudget } from '@/api/types'
-import { Stick } from '@/components/Stick'
+import { Meter } from '@/components/Meter'
 import { cn } from '@/lib/cn'
 import { formatMoney, isNegative } from '@/lib/money'
 
@@ -8,13 +8,7 @@ const TEXT = { on_track: 'text-muted', close: 'text-warning', over: 'text-over' 
 export function BudgetBar({ row }: { row: CategoryBudget }) {
   const available = Number(row.available)
   const share = available > 0 ? Number(row.net_spending) / available : 0
-  return (
-    <Stick
-      share={row.status === 'over' ? 1 : share}
-      purchases={row.purchases}
-      status={row.status ?? 'on_track'}
-    />
-  )
+  return <Meter share={row.status === 'over' ? 1 : share} status={row.status ?? 'on_track'} />
 }
 
 export function BudgetStatus({ row, className }: { row: CategoryBudget; className?: string }) {

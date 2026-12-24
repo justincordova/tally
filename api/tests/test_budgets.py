@@ -152,7 +152,7 @@ def test_query_count_does_not_grow_with_history(db: Session, account: Account) -
         assert read(db, categories["Dining"], DEC).carry == Decimal(50 * 35)
     finally:
         event.remove(get_engine(), "before_cursor_execute", count)
-    assert len(statements) == 4
+    assert len(statements) == 3
 
 
 def test_empty_database_has_empty_month(client: TestClient) -> None:
@@ -163,7 +163,6 @@ def test_empty_database_has_empty_month(client: TestClient) -> None:
         "net_spending": "0.00",
         "left": "0.00",
         "unbudgeted_spending": "0.00",
-        "purchases": [],
         "categories": [],
     }
 
@@ -213,15 +212,3 @@ def test_clearing_a_month_brings_back_the_earlier_amount(client: TestClient, db:
     assert row("2027-02") == ("360.00", False)
     client.put(path, json={"month": "2026-12", "amount": "420"})
     assert row("2027-02") == ("420.00", False)
-
-
-def test_purchases_are_listed_by_date_without_refunds(
-    db: Session, account: Account, dining: Category
-) -> None:
-    set_budget(db, dining.id, DEC, Decimal(400))
-    for amount, day in (("-20", 9), ("-35", 4), ("5", 10)):
-        make_transaction(db, account, amount, DEC.replace(day=day), user_category_id=dining.id)
-    row = read(db, dining, DEC)
-    assert row.purchases == [Decimal(35), Decimal(20)]
-    assert row.net_spending == Decimal(50)
-    assert read_month(db, DEC).purchases == row.purchases

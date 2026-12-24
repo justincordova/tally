@@ -7,6 +7,7 @@ import {
   type KeyboardEvent,
 } from 'react'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
+import { Check, CheckCircle } from '@phosphor-icons/react'
 import {
   transactionsQuery,
   useReviewTransactions,
@@ -19,14 +20,11 @@ import { CategoryPicker } from '@/components/CategoryPicker'
 import { PageHeader } from '@/components/PageHeader'
 import { Empty, QueryState } from '@/components/QueryState'
 import { TransactionDialog } from '@/components/TransactionDialog'
-import { Logo } from '@/components/Logo'
-import { SplitMark } from '@/components/Stick'
-import { TallyCount } from '@/components/Tally'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { cn } from '@/lib/cn'
 import { formatDay } from '@/lib/dates'
-import { leaveApproved, measureRows, slideRows } from '@/lib/motion'
+import { measureRows, slideRows } from '@/lib/motion'
 import { showNotice } from '@/lib/notice'
 import { categoryLabel, nameOf } from '@/lib/transactions'
 
@@ -64,7 +62,6 @@ interface Review {
 }
 
 /** Beyond this many strokes, the number says it better. */
-const COUNT_SHOWN = 50
 
 interface InboxProps {
   transactions: Transaction[]
@@ -155,7 +152,6 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
     const last = rows.findIndex(({ id }) => id === ids.at(-1))
     setActiveId((rows[last + 1] ?? rows[last - 1])?.id ?? null)
     before.current = measureRows(list.current)
-    leaveApproved(list.current, ids)
     setCounted((count) => count + ids.length)
     setDone((hidden) => new Set([...hidden, ...ids]))
     // Each call is awaited on its own, because several can be in progress at once.
@@ -232,10 +228,7 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
     return (
       <>
         <div ref={emptyInbox} onKeyDown={onEmptyKeyDown}>
-          <Empty
-            mark={<Logo draw className="mb-5 size-16 text-accent" />}
-            title={hasMore ? 'This batch is done' : "You're all caught up"}
-          >
+          <Empty icon={CheckCircle} title={hasMore ? 'This batch is done' : "You're all caught up"}>
             {hasMore ? (
               <Button onClick={loadMore}>Show more</Button>
             ) : (
@@ -274,12 +267,7 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
           Mark all {rows.length} reviewed
         </Button>
       </div>
-      {counted > 0 && (
-        <p className="mb-4 flex items-center gap-3 text-sm text-muted">
-          <TallyCount count={Math.min(counted, COUNT_SHOWN)} className="text-accent" />
-          {counted} reviewed
-        </p>
-      )}
+      {counted > 0 && <p className="figures mb-4 text-sm text-muted">{counted} reviewed</p>}
       <ul ref={list} aria-label="Transactions to review" onKeyDown={onKeyDown} className="rows">
         {rows.map((transaction) => (
           <li
@@ -335,11 +323,10 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
               variant="ghost"
               size="icon"
               aria-label={`Mark ${nameOf(transaction)} reviewed`}
-              title="Mark reviewed"
               className="justify-self-end text-accent hover:bg-accent-soft hover:text-accent md:order-2"
               onClick={() => void markReviewed([transaction.id])}
             >
-              <SplitMark className="h-4! w-7!" />
+              <Check />
             </Button>
           </li>
         ))}

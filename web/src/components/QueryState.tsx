@@ -56,15 +56,12 @@ function Loading() {
 interface EmptyProps {
   title: string
   icon?: PhosphorIcon
-  /** Shown instead of an icon. */
-  mark?: ReactNode
   children?: ReactNode
 }
 
-export function Empty({ title, icon: Icon, mark, children }: EmptyProps) {
+export function Empty({ title, icon: Icon, children }: EmptyProps) {
   return (
     <div className="flex flex-col items-center border-y border-line px-6 py-14 text-center">
-      {mark}
       {Icon && <Icon weight="duotone" className="mb-4 size-9 text-accent" aria-hidden />}
       <h2 className="font-display text-xl font-semibold tracking-tight">{title}</h2>
       <div className="mt-1.5 max-w-prose space-y-4 text-sm text-muted">{children}</div>

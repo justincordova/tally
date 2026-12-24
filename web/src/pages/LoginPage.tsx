@@ -16,7 +16,10 @@ export function LoginPage() {
   return (
     <main className="grid min-h-dvh lg:grid-cols-2">
       <div className="slab grid place-items-center rounded-none py-12 max-lg:hidden">
-        <Logo draw className="w-1/2 max-w-80 text-accent" />
+        <p className="flex items-center gap-4 font-display text-5xl font-semibold tracking-tight">
+          <Logo className="size-12 text-accent" />
+          Tally
+        </p>
       </div>
       <form
         onSubmit={submit}

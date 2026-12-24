@@ -18,7 +18,6 @@ class CategoryBudgetOut(BaseModel):
     icon: str
     rollover: bool
     net_spending: Money
-    purchases: list[Money] = Field(description="Money out, oldest first, without refunds.")
     budget: Money | None
     set_this_month: bool = Field(
         description="True if this month has its own saved amount, not an earlier month's."
@@ -35,7 +34,6 @@ class BudgetMonthOut(BaseModel):
     net_spending: Money
     left: Money
     unbudgeted_spending: Money
-    purchases: list[Money] = Field(description="Every purchase in a budgeted category.")
     categories: list[CategoryBudgetOut]
 
 
@@ -56,7 +54,6 @@ def category_out(row: CategoryBudget) -> CategoryBudgetOut:
         icon=row.category.icon,
         rollover=row.category.rollover_from is not None,
         net_spending=row.net_spending,
-        purchases=list(row.purchases),
         budget=row.budget,
         set_this_month=row.set_this_month,
         carry=row.carry,
@@ -73,7 +70,6 @@ def month_out(result: BudgetMonth) -> BudgetMonthOut:
         net_spending=result.net_spending,
         left=result.left,
         unbudgeted_spending=result.unbudgeted_spending,
-        purchases=result.purchases,
         categories=[category_out(row) for row in result.categories],
     )
 

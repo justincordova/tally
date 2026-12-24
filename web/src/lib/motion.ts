@@ -52,26 +52,3 @@ export function slideRows(list: HTMLElement | null, before: Map<string, number>)
     })
   }
 }
-
-/** Leaves copies of approved rows in place while they fade, above the rows sliding up. */
-export function leaveApproved(list: HTMLElement | null, ids: number[]) {
-  const parent = list?.parentElement
-  if (!list || !parent || !canAnimate()) return
-  const layer = list.cloneNode(false) as HTMLElement
-  layer.removeAttribute('aria-label')
-  layer.setAttribute('aria-hidden', 'true')
-  layer.inert = true
-  layer.style.cssText = `position:absolute;top:${list.offsetTop}px;left:${list.offsetLeft}px;width:${list.offsetWidth}px;margin:0;pointer-events:none;z-index:2`
-  for (const id of ids) {
-    const row = list.querySelector<HTMLElement>(`:scope > [data-row="${id}"]`)
-    if (!row) continue
-    const copy = row.cloneNode(true) as HTMLElement
-    copy.removeAttribute('data-row')
-    copy.removeAttribute('tabindex')
-    copy.classList.add('row-approved')
-    copy.style.cssText = `position:absolute;top:${row.offsetTop - list.offsetTop}px;width:100%`
-    layer.append(copy)
-  }
-  parent.append(layer)
-  setTimeout(() => layer.remove(), 400)
-}
