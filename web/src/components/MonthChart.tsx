@@ -104,7 +104,7 @@ export function MonthChart({ daily, bills_due, today }: ChartData) {
           <span className="absolute inset-x-0 bottom-0 border-t border-control" />
           {shownTotal !== undefined && (
             <span
-              className="absolute size-2.5 -translate-1/2 rounded-full bg-accent ring-3 ring-pine"
+              className="absolute size-2.5 -translate-1/2 rounded-full bg-accent ring-3 ring-canvas"
               style={{ left: `${middle(shownIndex)}%`, top: `${top(shownTotal)}%` }}
             />
           )}
@@ -114,7 +114,7 @@ export function MonthChart({ daily, bills_due, today }: ChartData) {
                 <span
                   key={date}
                   className={cn(
-                    'absolute bottom-0 size-2.5 -translate-x-1/2 translate-y-1/2 rounded-full border-2 border-accent bg-surface',
+                    'absolute bottom-0 size-2.5 -translate-x-1/2 translate-y-1/2 rounded-full border-2 border-accent bg-canvas',
                     bills.some((bill) => bill.overdue) && 'border-warning',
                   )}
                   style={{ left: `${middle(index)}%` }}
@@ -123,7 +123,7 @@ export function MonthChart({ daily, bills_due, today }: ChartData) {
           )}
         </div>
         <ol
-          className="relative flex h-36 touch-pan-y items-stretch"
+          className="relative flex h-36 sm:h-60 touch-pan-y items-stretch"
           onPointerDown={selectUnderFinger}
           onPointerMove={selectUnderFinger}
           onPointerLeave={(event) => event.pointerType !== 'touch' && setSelected(null)}

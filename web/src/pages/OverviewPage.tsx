@@ -95,19 +95,23 @@ function Report({ data }: { data: Dashboard }) {
   const hasAside = hasChanges || data.is_current
   return (
     <div className="grid gap-x-10 gap-y-9 lg:grid-cols-6">
-      <Section
-        index={0}
-        className={cn('slab p-5 sm:p-7', hasAside ? 'lg:col-span-4' : 'lg:col-span-6')}
-      >
+      <Section index={0} className="slab px-5 py-5 sm:px-7 sm:py-6 lg:col-span-6">
         <Headline data={data} />
-        <div className="mt-7">
-          <MonthChart key={data.month} {...data} />
-        </div>
+      </Section>
+      <Section
+        title={
+          data.is_current ? 'Spending this month' : `Spending in ${formatMonthName(data.month)}`
+        }
+        index={1}
+        className={hasAside ? 'lg:col-span-4' : 'lg:col-span-6'}
+      >
+        <MonthChart key={data.month} {...data} />
+        {data.left_to_spend !== null && <BudgetNote data={data} />}
       </Section>
       {hasAside && (
         <div className="flex min-w-0 flex-col gap-8 lg:col-span-2">
           {hasChanges && (
-            <Section title="What changed" index={1}>
+            <Section title="What changed" index={2}>
               <ul className="space-y-4 text-sm">
                 {data.changes.map((change, index) => (
                   <li key={index} className="flex gap-3">
@@ -181,13 +185,17 @@ function ChangeMark({ type }: { type: keyof typeof CHANGE_MARKS }) {
   return <Icon weight="duotone" className={cn('size-[1.375rem] shrink-0', tone)} aria-hidden />
 }
 
+/** The figure on the left and what it means on the right, stacked on small screens. */
+const HEADLINE =
+  'grid items-center gap-x-12 gap-y-4 md:grid-cols-[auto_minmax(0,24rem)] md:justify-between'
+
 function Headline({ data }: { data: Dashboard }) {
   const { left_to_spend: left, is_current, month } = data
   if (left === null) {
     return (
-      <section>
+      <div className={HEADLINE}>
         <Figure amount={data.net_spending} label={is_current ? 'spent so far' : 'spent'} />
-        <p className="mt-2 text-muted">
+        <p className="text-muted">
           <Link
             to="/budgets"
             search={is_current ? {} : { month }}
@@ -197,7 +205,7 @@ function Headline({ data }: { data: Dashboard }) {
           </Link>{' '}
           to see what's left to spend.
         </p>
-      </section>
+      </div>
     )
   }
   const over = isNegative(left)
@@ -209,27 +217,34 @@ function Headline({ data }: { data: Dashboard }) {
       ? `over budget in ${formatMonthName(month)}`
       : `left over in ${formatMonthName(month)}`
   return (
-    <section>
+    <div className={HEADLINE}>
       <Figure amount={left} label={label} over={over} />
-      <BudgetMeter data={data} over={over} />
-      <p className="mt-4">
-        {is_current ? (
-          <Pace data={data} />
-        ) : (
-          `${formatMoney(data.budgeted_spending ?? '0')} spent from your budgets.`
-        )}
-      </p>
-      <p className="mt-1 text-sm text-muted">
-        {is_current && 'Upcoming bills are not deducted. '}
-        {!isZero(data.unbudgeted_spending) && (
-          <>
-            {isNegative(data.unbudgeted_spending)
-              ? `${formatMoney(data.unbudgeted_spending, { absolute: true })} came back outside your budgets.`
-              : `Another ${formatMoney(data.unbudgeted_spending)} was spent outside your budgets.`}
-          </>
-        )}
-      </p>
-    </section>
+      <div className="space-y-3">
+        <BudgetMeter data={data} over={over} />
+        <p className="text-sm">
+          {is_current ? (
+            <Pace data={data} />
+          ) : (
+            `${formatMoney(data.budgeted_spending ?? '0')} spent from your budgets.`
+          )}
+        </p>
+      </div>
+    </div>
+  )
+}
+
+/** What the figure at the top leaves out. */
+function BudgetNote({ data }: { data: Dashboard }) {
+  const { is_current, unbudgeted_spending: outside } = data
+  if (!is_current && isZero(outside)) return null
+  return (
+    <p className="mt-2 text-sm text-muted">
+      {is_current && "Left to spend doesn't deduct upcoming bills. "}
+      {!isZero(outside) &&
+        (isNegative(outside)
+          ? `${formatMoney(outside, { absolute: true })} came back outside your budgets.`
+          : `${formatMoney(outside)} was spent outside your budgets.`)}
+    </p>
   )
 }
 
@@ -257,7 +272,6 @@ function BudgetMeter({ data, over }: { data: Dashboard; over: boolean }) {
   const { pace_difference: difference } = data
   return (
     <Meter
-      className="mt-4 max-w-md"
       share={spent / total}
       status={over ? 'over' : 'on_track'}
       expected={difference === null ? null : (spent + Number(difference)) / total}

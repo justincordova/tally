@@ -93,8 +93,8 @@ it('sums up the month on the overview', async () => {
   renderRoute('/')
   expect(await screen.findByText('left to spend')).toBeVisible()
   expect(main().getByText('$96.00 under the expected pace, with 8 days to go.')).toBeVisible()
-  expect(main().getByText(/Upcoming bills are not deducted\./)).toHaveTextContent(
-    'Another $35.00 was spent outside your budgets.',
+  expect(main().getByText(/Left to spend doesn't deduct upcoming bills\./)).toHaveTextContent(
+    '$35.00 was spent outside your budgets.',
   )
   const items = main()
     .getAllByRole('listitem')

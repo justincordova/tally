@@ -247,7 +247,7 @@ The look is calm and typographic. The tally mark, four strokes and one that cros
 
 **Dashboard, in reading order**
 
-1. **Left to spend** this month: one large figure, a bar of how much is used with the expected pace marked on it, and a sentence comparing spending to the expected pace. The label says upcoming bills are not deducted, and unbudgeted spending is shown separately. With no budgets set, show spending so far and an invitation to set one.
+1. **Left to spend** this month: one large figure, a bar of how much is used with the expected pace marked on it, and a sentence comparing spending to the expected pace. A note under the month chart says upcoming bills are not deducted and how much was spent outside the budgets. With no budgets set, show spending so far and an invitation to set one.
 2. **Month chart**: one line of the month's running total, including unbudgeted and uncategorized spending. Bills are rings on the baseline on every remaining due date this month, projected from next date and cadence. Overdue bills appear on today. Pointing at a day shows what was spent on it and so far, and selecting it opens its transactions.
 3. **What changed**: up to three plain sentences, such as a category ahead of the same days last month, a price increase dated this month, or items to review.
 4. Upcoming bills, then budgets closest to their limit
@@ -266,14 +266,15 @@ These are calculated in Python and cover only categories budgeted this month.
 Example: $3,000 is available, $1,450 rent is due on the 28th, and $1,200 is spent by the 23rd of a 31-day month. Expected pace is $1,550 × 23 ÷ 31 = $1,150, so spending is $50 over pace.
 
 ```text
-┌───────────┬──────────────────────────────┬───────────────┐
-│ Tally   ▯ │ $1,284.20 left to spend      │ What changed  │
-│ Search ⌘K │ ━━━━━━━━━━━━━━┿━━━━──────    │ Dining is $90 │
-│ Overview  │ $96 under expected pace      │ ahead…        │
-│ Review  4 │                              ├───────────────┤
-│ Activity  │ ▇ ▂ ▃ ▁ ▄ ▃ ▂ ▅ ▂ ▃ ▆ ▁ ▁ ▁  │ Still due     │
-│ Budgets   ├───────────────┬──────────────┼───────────────┤
-│ …         │ Budgets       │ Cash flow    │ Net worth     │
+┌───────────┬──────────────────────────────────────────────┐
+│ Tally   ▯ │ $1,284.20       ━━━━━━━━━━━━━━┿━━━━──────    │
+│ Search ⌘K │ left to spend   $96 under expected pace      │
+│ Overview  ├──────────────────────────────┬───────────────┤
+│ Review  4 │ Spending this month          │ What changed  │
+│ Activity  │         ____/‾‾‾‾●           ├───────────────┤
+│ …         │ ___/‾‾‾‾                     │ Still due     │
+│           ├───────────────┬──────────────┼───────────────┤
+│           │ Budgets       │ Cash flow    │ Net worth     │
 │ ◉ Account │               │              │               │
 └───────────┴───────────────┴──────────────┴───────────────┘
 ```
@@ -300,7 +301,7 @@ Example: $3,000 is available, $1,450 rent is due on the 28th, and $1,200 is spen
 | Over | `#B8323F` | `#FF939A` | Over budget or failed |
 
 - Ordinary spending uses ink, not red. Red means something needs attention.
-- One panel on the overview is solid brand green (`#0F3D30`) in both themes, and nothing else competes with it.
+- One short band at the top of the overview, holding only what's left to spend, is solid brand green (`#0F3D30`) in both themes. Nothing else competes with it.
 - Category icons have two layers in one of seven soft tones. The tone helps scanning and never carries meaning, because the name is always there.
 - Meaning is never shown by color alone. Money in has a plus sign, and budgets say "$42 left" or "$18 over".
 
