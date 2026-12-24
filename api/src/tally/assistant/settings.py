@@ -5,9 +5,10 @@ from cryptography.fernet import Fernet, InvalidToken
 from pydantic import SecretStr
 from sqlalchemy.orm import Session
 
+from tally.assistant.providers import DEFAULT_ANTHROPIC_MODEL, Connection
 from tally.config import Settings
-from tally.models import AssistantSettings
-from tally.models.enums import AssistantModel
+from tally.models import AssistantAccount, AssistantSettings
+from tally.models.enums import AssistantProvider
 from tally.plaid.items import token_key
 from tally.security import decrypt, encrypt
 
@@ -34,26 +35,46 @@ def load_settings(db: Session) -> AssistantSettings:
     """The saved settings, or a new row that the caller can commit."""
     saved = db.get(AssistantSettings, 1)
     if saved is None:
-        saved = AssistantSettings(id=1, model=AssistantModel.SONNET)
+        saved = AssistantSettings(id=1, provider=AssistantProvider.ANTHROPIC)
         for area in Access.__slots__:
             setattr(saved, f"can_read_{area}", True)
         db.add(saved)
     return saved
 
 
-def save_api_key(saved: AssistantSettings, api_key: str | None, settings: Settings) -> None:
-    saved.encrypted_api_key = (
+def load_account(db: Session, provider: AssistantProvider) -> AssistantAccount:
+    """The saved account, or a new row that the caller can commit."""
+    account = db.get(AssistantAccount, provider)
+    if account is None:
+        account = AssistantAccount(provider=provider)
+        if provider == AssistantProvider.ANTHROPIC:
+            account.model = DEFAULT_ANTHROPIC_MODEL
+        db.add(account)
+    return account
+
+
+def save_api_key(account: AssistantAccount, api_key: str | None, settings: Settings) -> None:
+    account.encrypted_api_key = (
         None if api_key is None else encrypt(api_key, encryption_key(settings))
     )
 
 
-def read_api_key(saved: AssistantSettings, settings: Settings) -> str | None:
-    if saved.encrypted_api_key is None:
+def read_api_key(account: AssistantAccount, settings: Settings) -> str | None:
+    if account.encrypted_api_key is None:
         return None
     try:
-        return decrypt(saved.encrypted_api_key, encryption_key(settings))
+        return decrypt(account.encrypted_api_key, encryption_key(settings))
     except InvalidToken:
         return None
+
+
+def read_connection(account: AssistantAccount, settings: Settings) -> Connection | None:
+    """How to reach the provider, or None if its key or address is missing."""
+    api_key = read_api_key(account, settings)
+    needed = account.base_url if account.provider == AssistantProvider.CUSTOM else api_key
+    if needed is None:
+        return None
+    return Connection(account.provider, api_key, account.base_url)
 
 
 def access_of(saved: AssistantSettings) -> Access:

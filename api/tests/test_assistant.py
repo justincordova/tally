@@ -13,11 +13,12 @@ from sqlalchemy.orm import Session
 
 from tally.assistant import sdk
 from tally.assistant.client import AssistantError, Reply, ToolCall
+from tally.assistant.providers import Connection
 from tally.assistant.settings import Access
 from tally.assistant.tools import TOOLS, Context, allowed_tools, definitions
 from tally.errors import TallyError
-from tally.models import AssistantSettings, Budget, Category, CategoryRule, Transaction
-from tally.models.enums import AccountType
+from tally.models import AssistantAccount, Budget, Category, CategoryRule, Transaction
+from tally.models.enums import AccountType, AssistantProvider
 from tally.routes.assistant import get_client_factory
 from tally.services.default_categories import seed_categories
 
@@ -32,6 +33,15 @@ class FakeModel:
         self.turns: list[list[str | Reply]] = []
         self.requests: list[dict[str, Any]] = []
         self.rejects_key = False
+        self.models = ["model-a", "model-b"]
+        self.connections: list[Connection] = []
+
+    def connect(self, connection: Connection) -> FakeModel:
+        self.connections.append(connection)
+        return self
+
+    def list_models(self) -> list[str]:
+        return self.models
 
     def says(self, *parts: str, stop_reason: str = "end_turn") -> None:
         self.turns.append([*parts, Reply("said", [], stop_reason)])
@@ -63,13 +73,15 @@ class FakeModel:
 @pytest.fixture
 def model(client: TestClient) -> FakeModel:
     fake = FakeModel()
-    client.app.dependency_overrides[get_client_factory] = lambda: lambda _key: fake  # type: ignore[attr-defined]
+    client.app.dependency_overrides[get_client_factory] = lambda: fake.connect  # type: ignore[attr-defined]
     return fake
 
 
 @pytest.fixture
 def ready(client: TestClient, model: FakeModel) -> FakeModel:
-    assert client.patch("/api/assistant/settings", json={"api_key": KEY}).status_code == 200
+    assert (
+        client.patch("/api/assistant/accounts/anthropic", json={"api_key": KEY}).status_code == 200
+    )
     return model
 
 
@@ -81,6 +93,10 @@ def ask(client: TestClient, message: str = "Hi") -> list[dict[str, Any]]:
     return [json.loads(line) for line in response.text.splitlines()]
 
 
+def account_of(settings: dict[str, Any], provider: str) -> dict[str, Any]:
+    return next(row for row in settings["accounts"] if row["provider"] == provider)
+
+
 def run(db: Session, name: str, **values: Any) -> Any:
     tool = TOOLS[name]
     return tool.run(Context(db, TODAY, Access()), tool.input.model_validate(values))
@@ -88,33 +104,102 @@ def run(db: Session, name: str, **values: Any) -> Any:
 
 def test_settings_never_return_the_key(client: TestClient, ready: FakeModel, db: Session) -> None:
     response = client.get("/api/assistant/settings")
-    assert response.json()["has_key"] is True
+    assert account_of(response.json(), "anthropic")["has_key"] is True
     assert KEY not in response.text
-    saved = db.scalar(select(AssistantSettings))
+    saved = db.scalar(select(AssistantAccount))
     assert saved is not None and saved.encrypted_api_key is not None
     assert KEY not in saved.encrypted_api_key
 
 
 def test_rejected_key_is_not_saved(client: TestClient, model: FakeModel) -> None:
     model.rejects_key = True
-    response = client.patch("/api/assistant/settings", json={"api_key": KEY})
+    response = client.patch("/api/assistant/accounts/anthropic", json={"api_key": KEY})
     assert (response.status_code, response.json()["detail"]) == (
         400,
         "Anthropic didn't accept your API key.",
     )
-    assert client.get("/api/assistant/settings").json()["has_key"] is False
+    assert client.get("/api/assistant/settings").json()["ready"] is False
 
 
 def test_key_can_be_removed_without_losing_other_settings(
     client: TestClient, ready: FakeModel
 ) -> None:
     client.patch("/api/assistant/settings", json={"can_read_bills": False})
-    removed = client.patch("/api/assistant/settings", json={"api_key": None}).json()
-    assert (removed["has_key"], removed["can_read_bills"]) == (False, False)
+    removed = client.patch("/api/assistant/accounts/anthropic", json={"api_key": None}).json()
+    assert (removed["ready"], removed["can_read_bills"]) == (False, False)
     response = client.post(
         "/api/assistant/chat", json={"messages": [{"role": "user", "text": "Hi"}]}
     )
     assert response.status_code == 400
+
+
+def test_each_provider_keeps_its_own_key_and_model(client: TestClient, ready: FakeModel) -> None:
+    openai = "/api/assistant/accounts/openai"
+    client.patch(openai, json={"api_key": "sk-openai-key"})
+    switched = client.patch("/api/assistant/settings", json={"provider": "openai"}).json()
+    assert (switched["ready"], account_of(switched, "openai")["model"]) == (False, None)
+    assert client.get(f"{openai}/models").json() == ["model-a", "model-b"]
+    assert client.patch(openai, json={"model": "model-b"}).json()["ready"] is True
+
+    ready.says("Hi")
+    ask(client)
+    assert (ready.connections[-1].provider, ready.connections[-1].api_key) == (
+        "openai",
+        "sk-openai-key",
+    )
+    assert ready.requests[-1]["model"] == "model-b"
+
+    client.patch("/api/assistant/settings", json={"provider": "anthropic"})
+    ready.says("Hi")
+    ask(client)
+    assert ready.connections[-1].api_key == KEY
+
+
+def test_custom_server_needs_an_address_but_no_key(client: TestClient, model: FakeModel) -> None:
+    custom = "/api/assistant/accounts/custom"
+    model.models = ["llama"]
+    client.patch("/api/assistant/settings", json={"provider": "custom"})
+    saved = client.patch(custom, json={"base_url": " http://localhost:11434/v1/ "}).json()
+    assert saved["ready"] is True
+    assert account_of(saved, "custom") == {
+        "provider": "custom",
+        "connected": True,
+        "has_key": False,
+        "base_url": "http://localhost:11434/v1",
+        "model": "llama",
+    }
+
+
+def test_a_key_is_never_sent_to_a_new_address(client: TestClient, model: FakeModel) -> None:
+    custom = "/api/assistant/accounts/custom"
+    client.patch(custom, json={"base_url": "http://one/v1", "api_key": "secret-key-1"})
+    client.patch(custom, json={"model": "model-a"})
+    moved = client.patch(custom, json={"base_url": "http://two/v1"}).json()
+    assert model.connections[-1] == Connection(AssistantProvider.CUSTOM, None, "http://two/v1")
+    account = account_of(moved, "custom")
+    assert (account["has_key"], account["model"]) == (False, None)
+
+
+@pytest.mark.parametrize(
+    ("provider", "url"),
+    [
+        ("custom", "localhost:11434"),
+        ("custom", "file:///etc/passwd"),
+        ("custom", "http://user:pass@host/v1"),
+        ("custom", "http://host:port/v1"),
+        ("openai", "http://localhost/v1"),
+    ],
+)
+def test_bad_addresses_are_refused(
+    client: TestClient, model: FakeModel, provider: str, url: str
+) -> None:
+    response = client.patch(f"/api/assistant/accounts/{provider}", json={"base_url": url})
+    assert response.status_code == 400
+    assert model.connections == []
+
+
+def test_models_need_a_connected_provider(client: TestClient, model: FakeModel) -> None:
+    assert client.get("/api/assistant/accounts/gemini/models").status_code == 400
 
 
 def test_chat_needs_a_login(anonymous: TestClient) -> None:
@@ -334,7 +419,9 @@ def test_budgets_hide_other_spending_without_transaction_access(db: Session) -> 
 
 
 def test_malformed_key_is_not_repeated(client: TestClient, model: FakeModel) -> None:
-    response = client.patch("/api/assistant/settings", json={"api_key": "sk-ant-secret part2"})
+    response = client.patch(
+        "/api/assistant/accounts/anthropic", json={"api_key": "sk-ant-secret part2"}
+    )
     assert response.status_code == 400
     assert "secret" not in response.text
 

@@ -3,6 +3,7 @@ import { expect, test } from 'vitest'
 import { failWith, type ApiCall } from '@/test/api'
 import { assistantSettings, makeBudgetMonth, makeBudget } from '@/test/fixtures'
 import { renderRoute } from '@/test/render'
+import type { AssistantAccountEdit, AssistantProvider, AssistantSettings } from '@/api/types'
 
 const budget = {
   kind: 'budget',
@@ -20,6 +21,16 @@ const rule = {
   category_id: 2,
   category: 'Coffee',
   matches: 12,
+}
+
+const unconnected: AssistantSettings = {
+  ...assistantSettings,
+  ready: false,
+  accounts: assistantSettings.accounts.map((row) => ({
+    ...row,
+    connected: false,
+    has_key: false,
+  })),
 }
 
 const stream = (...events: object[]) =>
@@ -40,7 +51,7 @@ const sent = (call: ApiCall | undefined) =>
 
 test('without a key it points to the settings', async () => {
   const { panel, user } = await openPanel({
-    'GET /assistant/settings': { ...assistantSettings, has_key: false },
+    'GET /assistant/settings': unconnected,
   })
   await user.click(await panel.findByRole('link', { name: 'Set up the assistant' }))
   expect(await screen.findByLabelText('Your key')).toBeInTheDocument()
@@ -228,23 +239,88 @@ test('an answer can be stopped', async () => {
   expect(panel.queryByRole('alert')).toBeNull()
 })
 
-test('the settings save a key and what the assistant can see', async () => {
-  const { user, api } = renderRoute('/settings?section=assistant', {
-    'GET /assistant/settings': { ...assistantSettings, has_key: false },
-    'PATCH /assistant/settings': ({ body }) => {
-      const { api_key, ...edit } = body as Record<string, unknown>
-      return { ...assistantSettings, ...edit, has_key: api_key !== null }
+/** Settings that remember what was saved, like the real API. */
+function settingsApi() {
+  let saved: AssistantSettings = unconnected
+  const edit =
+    (provider: AssistantProvider) =>
+    ({ body }: ApiCall) => {
+      const { api_key, ...fields } = body as AssistantAccountEdit
+      const accounts = saved.accounts.map((row) => {
+        if (row.provider !== provider) return row
+        const has_key = api_key === undefined ? row.has_key : api_key !== null
+        const next = { ...row, ...fields, model: fields.model ?? row.model, has_key }
+        return { ...next, connected: has_key || Boolean(next.base_url) }
+      })
+      saved = { ...saved, accounts }
+      return withReady()
+    }
+  const withReady = () => {
+    const active = saved.accounts.find((row) => row.provider === saved.provider)
+    return (saved = { ...saved, ready: Boolean(active?.connected && active.model) })
+  }
+  return {
+    'GET /assistant/settings': () => saved,
+    'PATCH /assistant/settings': ({ body }: ApiCall) => {
+      saved = { ...saved, ...(body as Partial<AssistantSettings>) }
+      return withReady()
     },
-  })
+    'PATCH /assistant/accounts/anthropic': edit('anthropic'),
+    'PATCH /assistant/accounts/openai': edit('openai'),
+    'PATCH /assistant/accounts/custom': edit('custom'),
+    'GET /assistant/accounts/openai/models': ['gpt-large', 'gpt-small'],
+  }
+}
+
+test('the settings save a key and what the assistant can see', async () => {
+  const { user, api } = renderRoute('/settings?section=assistant', settingsApi())
   await user.type(await screen.findByLabelText('Your key'), 'sk-ant-test')
   await user.click(screen.getByRole('button', { name: 'Save key' }))
   expect(await screen.findByText('A key is saved')).toBeInTheDocument()
   expect(screen.getByLabelText('Replace the key')).toHaveValue('')
+  expect(api.callsTo('PATCH /assistant/accounts/anthropic')[0]?.body).toEqual({
+    api_key: 'sk-ant-test',
+  })
 
   await user.click(screen.getByRole('switch', { name: 'Accounts' }))
   await waitFor(() => expect(screen.getByRole('switch', { name: 'Accounts' })).not.toBeChecked())
-  expect(api.callsTo('PATCH /assistant/settings').map(({ body }) => body)).toEqual([
-    { api_key: 'sk-ant-test' },
-    { can_read_accounts: false },
+  expect(api.callsTo('PATCH /assistant/settings')[0]?.body).toEqual({ can_read_accounts: false })
+})
+
+test('another provider needs its own key and a model', async () => {
+  const { user, api } = renderRoute('/settings?section=assistant', settingsApi())
+  await user.selectOptions(await screen.findByLabelText('Provider'), 'openai')
+  expect(await screen.findByText('OpenAI API key')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /^Model/ })).toBeNull()
+
+  await user.type(screen.getByLabelText('Your key'), 'sk-test')
+  await user.click(screen.getByRole('button', { name: 'Save key' }))
+  expect(await screen.findByText('Key saved. Now choose a model.')).toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: 'Model: none chosen' }))
+  await user.click(await screen.findByRole('option', { name: 'gpt-small' }))
+  expect(await screen.findByRole('button', { name: 'Model: gpt-small' })).toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: 'Model: gpt-small' }))
+  await user.type(await screen.findByLabelText('Search models'), 'gpt-secret{Enter}')
+  expect(await screen.findByRole('button', { name: 'Model: gpt-secret' })).toBeInTheDocument()
+  expect(api.callsTo('PATCH /assistant/accounts/openai').map(({ body }) => body)).toEqual([
+    { api_key: 'sk-test' },
+    { model: 'gpt-small' },
+    { model: 'gpt-secret' },
+  ])
+})
+
+test('your own server needs an address but no key', async () => {
+  const { user, api } = renderRoute('/settings?section=assistant', settingsApi())
+  await user.selectOptions(await screen.findByLabelText('Provider'), 'custom')
+  await user.type(await screen.findByLabelText(/^Address/), 'http://localhost:1234/v1')
+  await user.click(screen.getByRole('button', { name: 'Save server' }))
+  expect(await screen.findByText('Connected')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Disconnect' }))
+  await waitFor(() => expect(screen.queryByText('Connected')).toBeNull())
+  expect(api.callsTo('PATCH /assistant/accounts/custom').map(({ body }) => body)).toEqual([
+    { base_url: 'http://localhost:1234/v1' },
+    { base_url: null },
   ])
 })

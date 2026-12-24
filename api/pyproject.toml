@@ -10,6 +10,7 @@ dependencies = [
     "argon2-cffi>=25.1.0",
     "cryptography>=51.0.1",
     "fastapi>=0.168.4",
+    "openai>=3.76.1",
     "plaid-python>=48",
     "psycopg[binary]>=3.3.11",
     "pydantic-settings>=2.16.4",

@@ -45,7 +45,7 @@ export default function Assistant({ open, question, onClose }: AssistantProps) {
   const settings = useQuery({ ...assistantSettingsQuery, enabled: open })
   const box = useRef<HTMLTextAreaElement>(null)
   if (!open) return null
-  const ready = settings.data?.has_key ?? false
+  const ready = settings.data?.ready ?? false
   const { turns, busy } = conversation
   // Both buttons disappear when pressed, so the keyboard continues in the question box.
   const focusBox = () => box.current?.focus()
@@ -59,8 +59,8 @@ export default function Assistant({ open, question, onClose }: AssistantProps) {
       footer={ready && <Composer key={question} box={box} start={question} {...conversation} />}
     >
       <QueryState query={settings}>
-        {({ has_key }) =>
-          !has_key ? (
+        {(saved) =>
+          !saved.ready ? (
             <NeedsKey onLeave={onClose} />
           ) : turns.length === 0 ? (
             <Ideas
@@ -97,8 +97,8 @@ function NeedsKey({ onLeave }: { onLeave: () => void }) {
   return (
     <div className="space-y-4 text-sm">
       <p>
-        The assistant runs on Claude with your own Anthropic API key. You choose what it can see,
-        and Anthropic bills you for what you use.
+        The assistant uses your own account with Anthropic, OpenAI, Google, or OpenRouter, or a
+        model on your own computer. You choose what it can see.
       </p>
       <Link
         to="/settings"

@@ -31,6 +31,9 @@ services:
       TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:-}
       ALLOW_PRODUCTION_LINKING: ${ALLOW_PRODUCTION_LINKING:-false}
       BACKUP_ENCRYPTION_KEY: ${BACKUP_ENCRYPTION_KEY:-}
+    # Lets the assistant reach a model server on this computer, such as Ollama.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - ${BACKUP_HOST_DIR:-./backups}:/backups
     healthcheck:

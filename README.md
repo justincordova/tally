@@ -42,7 +42,7 @@ flowchart LR
     web -->|/api| api[api<br>FastAPI and APScheduler]
     api --> db[(Postgres)]
     api -->|daily and on request| plaid[Plaid]
-    api -->|only when you ask| claude[Anthropic]
+    api -->|only when you ask| ai[AI provider you choose]
     api -->|daily, encrypted| backups[/Backup folder/]
 ```
 
@@ -115,7 +115,9 @@ In Plaid's Sandbox, log in to any bank with `user_good` and `pass_good`.
 
 ### Ask Tally
 
-The assistant is off until you add an [Anthropic API key](https://platform.claude.com/settings/keys) in Settings, under Assistant. There you also choose the model and whether it can see your transactions, budgets, accounts, and bills. What a question needs is sent to Anthropic, which bills you for what you use. In demo mode, Tally forgets the key when it restarts.
+The assistant is off until you connect a provider in Settings, under Assistant. It works with your own key for Anthropic, OpenAI, Google Gemini, or OpenRouter. There you also choose the model and whether it can see your transactions, budgets, accounts, and bills. What a question needs is sent to that provider, which bills you for what you use. In demo mode, Tally forgets keys when it restarts.
+
+To keep everything on your computer, choose "Your own server" and enter the address of one that copies OpenAI's API. For [Ollama](https://ollama.com), that is `http://host.docker.internal:11434/v1`. Pick a model that supports tools.
 
 ### Real accounts
 

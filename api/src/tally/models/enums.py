@@ -65,7 +65,9 @@ class RunStatus(StrEnum):
     FAILED = "failed"
 
 
-class AssistantModel(StrEnum):
-    SONNET = "claude-sonnet-5-6"
-    OPUS = "claude-opus-5-6"
-    HAIKU = "claude-haiku-5-5"
+class AssistantProvider(StrEnum):
+    ANTHROPIC = "anthropic"
+    OPENAI = "openai"
+    GEMINI = "gemini"
+    OPENROUTER = "openrouter"
+    CUSTOM = "custom"

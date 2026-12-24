@@ -53,7 +53,7 @@ Do not build these yet, and do not block them:
 Browser ── localhost or Tailscale HTTPS ──> web (nginx: static React app)
                                              │ /api
                                              v
-                                            api (FastAPI + APScheduler) ──> Plaid, and Anthropic when asked
+                                            api (FastAPI + APScheduler) ──> Plaid, and an AI provider when asked
                                              │
                                              v
                                             postgres
@@ -62,7 +62,7 @@ Browser ── localhost or Tailscale HTTPS ──> web (nginx: static React app
 ### Key Components
 
 - **web**: React, TypeScript, Vite, TanStack Query, Tailwind, Radix, Recharts, and react-plaid-link. Based on `~/cs/templates/react-starter`, with CI, Docker, and commit hook conventions borrowed from `nextjs-starter`.
-- **api**: Python 3.14, FastAPI, Pydantic, SQLAlchemy 2, Alembic, APScheduler 3.x, plaid-python 48 or later (its new SDK), cryptography, the Anthropic SDK, and uv. It runs as a single process because the scheduler lives inside it.
+- **api**: Python 3.14, FastAPI, Pydantic, SQLAlchemy 2, Alembic, APScheduler 3.x, plaid-python 48 or later (its new SDK), cryptography, the Anthropic and OpenAI SDKs, and uv. It runs as a single process because the scheduler lives inside it.
 - **postgres**: the only data store. Its major version is pinned, `api` includes the same major version of `pg_dump`, and the volume uses the path documented for that version.
 - **API types**: generated from FastAPI's OpenAPI schema with openapi-typescript. CI fails if they are out of date.
 
@@ -79,7 +79,7 @@ tally/
 │   │   ├── routes/            # HTTP only: validate, call a service, respond
 │   │   ├── services/          # business logic
 │   │   ├── plaid/             # client wrapper, sign conversion, sync
-│   │   ├── assistant/         # Claude client, read-only tools, and the chat loop
+│   │   ├── assistant/         # Provider clients, read-only tools, and the chat loop
 │   │   ├── recurring/         # pure detection logic, no database access
 │   │   ├── demo/              # data generator and Pages export
 │   │   └── cli.py             # create user, backup, restore, evaluate recurring
@@ -128,7 +128,8 @@ All money columns are `NUMERIC(14, 2)`. Timestamps are stored in UTC.
 | `category_rules` | Order, match field, match type, value, target category |
 | `budgets` | Category, starting month, amount. Unique by category and month. An amount applies until a later row replaces it; an empty amount means the budget stopped. |
 | `recurring_series` | Normalized merchant and cadence (unique together), expected amount, next date, confidence, previous amount, price change date, detected status, user-dismissed flag |
-| `assistant_settings` | One row: encrypted Anthropic API key, model, and which data the assistant may read |
+| `assistant_settings` | One row: the chosen provider, and which data the assistant may read |
+| `assistant_accounts` | One row per provider: encrypted API key, model, and the address of a custom server |
 | `sync_runs` | Kind (`plaid`, `csv`, `backup`), `plaid_item_id` when relevant, status, timings, counts, sanitized error |
 
 `transactions` columns are grouped by who owns them:
@@ -142,14 +143,17 @@ The displayed category is the first one present: user, rule, Plaid, then uncateg
 
 ## Assistant
 
-"Ask Tally" is a chat panel on every page. It runs on Claude with the user's own Anthropic API key.
+"Ask Tally" is a chat panel on every page. It runs on the user's own account with Anthropic, OpenAI, Google Gemini, or OpenRouter, or on their own server.
 
-- **Off until set up.** Settings, Assistant holds the key, the model (Haiku, Sonnet, or Opus), and one switch each for transactions, budgets, accounts, and bills. Tools for a switched-off area are never offered to the model.
+- **Off until set up.** Settings, Assistant holds the provider, its key and model, and one switch each for transactions, budgets, accounts, and bills. Tools for a switched-off area are never offered to the model.
+- **Providers.** Each keeps its own key and model, so switching back needs no new key. Claude offers Haiku, Sonnet, and Opus, and starts on Sonnet. The others list the models the key can use, and any other name can be typed. No model is picked for the user, because prices differ, unless there is only one.
+- **Your own server** is any address that speaks OpenAI's Chat Completions API, such as Ollama. Its key is optional. A new address clears the saved key and model, so a key is never sent to a server it wasn't meant for.
+- **One loop, three clients.** OpenAI uses its Responses API with storing turned off, because its newer models only use tools there. Gemini, OpenRouter, and custom servers use Chat Completions. Anthropic uses its own SDK.
 - **SQL and Python do the math.** The model gets every number from read-only tools built on the same services as the pages.
 - **It can't change anything.** It can suggest a budget, a category, or a rule. A suggestion becomes a card, and only the user's Apply button saves it, through the same endpoints as the rest of the app. Every applied card can be undone.
 - **Bank text is untrusted.** Merchant names and descriptions could contain instructions. That can at worst produce a bad suggestion, because no tool writes. Replies are shown as plain text, bold, and lists, never as links, images, or HTML.
-- **The key** is checked with Anthropic, encrypted with `TOKEN_ENCRYPTION_KEY`, and never sent back to the browser. Without that setting, as in demo mode, it is forgotten when the api restarts.
-- **Privacy.** The data a question needs is sent to Anthropic. The settings page says so. Chats are not saved in Tally, and a reload clears them.
+- **Keys** are checked with their provider, encrypted with `TOKEN_ENCRYPTION_KEY`, and never sent back to the browser. Without that setting, as in demo mode, they are forgotten when the api restarts.
+- **Privacy.** The data a question needs is sent to the chosen provider. The settings page names it. Chats are not saved in Tally, and a reload clears them.
 - The GitHub Pages demo leaves it out.
 
 ## Rules
@@ -280,7 +284,7 @@ Example: $3,000 is available, $1,450 rent is due on the 28th, and $1,200 is spen
 
 **Navigation.** The sidebar folds to icons with a button or `[`, and the browser remembers it. The account button at its foot opens a menu with the profile, settings, theme, and logging out. Phones get a top bar and bottom tabs. Cmd+K or Ctrl+K opens a menu that jumps to a page or searches transactions.
 
-**Settings.** Five sections: profile (name, email, password, other devices), appearance (theme, sidebar), assistant (API key, model, what it can see), data (accounts, categories, backups), and shortcuts. Changing the email or password needs the current password. Changing the password logs out every other device. The theme follows the device unless the user picks one, and it applies before the first paint.
+**Settings.** Five sections: profile (name, email, password, other devices), appearance (theme, sidebar), assistant (provider, API key, model, what it can see), data (accounts, categories, backups), and shortcuts. Changing the email or password needs the current password. Changing the password logs out every other device. The theme follows the device unless the user picks one, and it applies before the first paint.
 
 **Color.** Measured contrast is at least 4.5:1 for all text colors and 3:1 for form field outlines, on both canvas and surface.
 
@@ -350,6 +354,7 @@ The developer left these to the agent. Anything not listed here or in the handov
 | `clsx`, `tailwind-merge`, `class-variance-authority`, Radix packages | Used by the interface components |
 | `@phosphor-icons/react`, `@fontsource-variable/besley`, `@fontsource-variable/onest` | Icons and typefaces |
 | `anthropic` | Claude, for the assistant |
+| `openai` | OpenAI, Gemini, OpenRouter, and custom servers, for the assistant |
 | `husky`, `lint-staged`, `commitlint` | Commit checks, as in `nextjs-starter` |
 
 ## Milestones

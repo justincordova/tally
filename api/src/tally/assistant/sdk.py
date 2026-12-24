@@ -1,4 +1,4 @@
-"""The real client. This is the only module that touches Anthropic's SDK."""
+"""The client for Anthropic. This is the only module that touches Anthropic's SDK."""
 
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
@@ -49,6 +49,11 @@ class AnthropicClient:
     def check_key(self) -> None:
         with readable_errors():
             self._client.with_options(timeout=KEY_CHECK_SECONDS, max_retries=0).models.list(limit=1)
+
+    def list_models(self) -> list[str]:
+        with readable_errors():
+            client = self._client.with_options(timeout=KEY_CHECK_SECONDS, max_retries=0)
+            return [model.id for model in client.models.list(limit=100)]
 
     def stream(
         self,

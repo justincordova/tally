@@ -1,4 +1,5 @@
 import type {
+  AssistantAccount,
   AssistantSettings,
   Account,
   BudgetMonth,
@@ -250,10 +251,29 @@ export const makeRun = (fields: Partial<SyncRun> = {}): SyncRun => ({
   ...fields,
 })
 
-export const assistantSettings: AssistantSettings = {
-  has_key: true,
-  key_is_temporary: false,
+export const makeAssistantAccount = (
+  provider: AssistantAccount['provider'],
+  fields: Partial<AssistantAccount> = {},
+): AssistantAccount => ({
+  provider,
+  connected: false,
+  has_key: false,
+  base_url: null,
   model: 'claude-sonnet-5-6',
+  ...fields,
+})
+
+export const assistantSettings: AssistantSettings = {
+  provider: 'anthropic',
+  ready: true,
+  key_is_temporary: false,
+  accounts: [
+    makeAssistantAccount('anthropic', { connected: true, has_key: true }),
+    makeAssistantAccount('openai', { model: null }),
+    makeAssistantAccount('gemini', { model: null }),
+    makeAssistantAccount('openrouter', { model: null }),
+    makeAssistantAccount('custom', { model: null }),
+  ],
   can_read_transactions: true,
   can_read_budgets: true,
   can_read_accounts: true,

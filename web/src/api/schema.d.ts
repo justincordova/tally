@@ -141,11 +141,48 @@ export interface paths {
     delete?: never
     options?: never
     head?: never
-    /**
-     * Edit Settings
-     * @description Save the changes. A new key is tried first, so a typo is caught here.
-     */
+    /** Edit Settings */
     patch: operations['edit_settings_api_assistant_settings_patch']
+    trace?: never
+  }
+  '/api/assistant/accounts/{provider}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    /**
+     * Edit Account
+     * @description Save the changes. A new key or address is tried first, so a typo is caught here.
+     */
+    patch: operations['edit_account_api_assistant_accounts__provider__patch']
+    trace?: never
+  }
+  '/api/assistant/accounts/{provider}/models': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List Models
+     * @description The models the saved key can use, straight from the provider.
+     */
+    get: operations['list_models_api_assistant_accounts__provider__models_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
     trace?: never
   }
   '/api/assistant/chat': {
@@ -706,19 +743,47 @@ export interface components {
      * @enum {string}
      */
     AppMode: 'demo' | 'sandbox' | 'production'
-    /**
-     * AssistantModel
-     * @enum {string}
-     */
-    AssistantModel: 'claude-sonnet-5-6' | 'claude-opus-5-6' | 'claude-haiku-5-5'
-    /** AssistantSettingsEdit */
-    AssistantSettingsEdit: {
+    /** AssistantAccountEdit */
+    AssistantAccountEdit: {
       /**
        * Api Key
        * @description Null removes the saved key.
        */
       api_key?: string | null
-      model?: components['schemas']['AssistantModel'] | null
+      /**
+       * Base Url
+       * @description Only for a custom server. Null removes it.
+       */
+      base_url?: string | null
+      /** Model */
+      model?: string | null
+    }
+    /**
+     * AssistantAccountOut
+     * @description The key itself is never sent to the browser.
+     */
+    AssistantAccountOut: {
+      provider: components['schemas']['AssistantProvider']
+      /**
+       * Connected
+       * @description True once its key, or a custom server's address, is set.
+       */
+      connected: boolean
+      /** Has Key */
+      has_key: boolean
+      /** Base Url */
+      base_url: string | null
+      /** Model */
+      model: string | null
+    }
+    /**
+     * AssistantProvider
+     * @enum {string}
+     */
+    AssistantProvider: 'anthropic' | 'openai' | 'gemini' | 'openrouter' | 'custom'
+    /** AssistantSettingsEdit */
+    AssistantSettingsEdit: {
+      provider?: components['schemas']['AssistantProvider'] | null
       /** Can Read Transactions */
       can_read_transactions?: boolean | null
       /** Can Read Budgets */
@@ -728,19 +793,21 @@ export interface components {
       /** Can Read Bills */
       can_read_bills?: boolean | null
     }
-    /**
-     * AssistantSettingsOut
-     * @description The key itself is never sent to the browser.
-     */
+    /** AssistantSettingsOut */
     AssistantSettingsOut: {
-      /** Has Key */
-      has_key: boolean
+      provider: components['schemas']['AssistantProvider']
+      /**
+       * Ready
+       * @description True if the chosen provider is connected and has a model.
+       */
+      ready: boolean
       /**
        * Key Is Temporary
-       * @description True if a restart forgets the key.
+       * @description True if a restart forgets the keys.
        */
       key_is_temporary: boolean
-      model: components['schemas']['AssistantModel']
+      /** Accounts */
+      accounts: components['schemas']['AssistantAccountOut'][]
       /** Can Read Transactions */
       can_read_transactions: boolean
       /** Can Read Budgets */
@@ -2069,6 +2136,76 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['AssistantSettingsOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  edit_account_api_assistant_accounts__provider__patch: {
+    parameters: {
+      query?: never
+      header?: {
+        'x-csrf-token'?: string | null
+      }
+      path: {
+        provider: components['schemas']['AssistantProvider']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AssistantAccountEdit']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AssistantSettingsOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  list_models_api_assistant_accounts__provider__models_get: {
+    parameters: {
+      query?: never
+      header?: {
+        'x-csrf-token'?: string | null
+      }
+      path: {
+        provider: components['schemas']['AssistantProvider']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': string[]
         }
       }
       /** @description Validation Error */
