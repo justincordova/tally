@@ -1,6 +1,6 @@
 import { ApiError, type Query } from '@/api/client'
 import type { Category, Transaction, TransactionPage, TransactionSummary } from '@/api/types'
-import { fromCents, toCents } from '@/lib/money'
+import { fromCents, parseAmount, toCents } from '@/lib/money'
 
 /** Answers API requests from JSON that CI exported from the real API. See demo/export.py. */
 
@@ -60,6 +60,8 @@ const partsOf = (row: Transaction) => (row.splits.length > 0 ? row.splits : [row
 /** Mirrors services/transactions.py for the filters the Activity and Review pages use. */
 function matching(rows: Transaction[], query: Query): Transaction[] {
   const search = String(query.search ?? '').toLowerCase()
+  const typed = parseAmount(search)
+  const searchCents = typed === null ? null : Math.abs(toCents(typed))
   const min = query.amount_min ? toCents(String(query.amount_min)) : -Infinity
   const max = query.amount_max ? toCents(String(query.amount_max)) : Infinity
   return rows.filter((row) => {
@@ -67,7 +69,7 @@ function matching(rows: Transaction[], query: Query): Transaction[] {
     const cents = toCents(row.amount)
     const text = [row.merchant, row.description, row.notes].join('\n').toLowerCase()
     return (
-      text.includes(search) &&
+      (text.includes(search) || Math.abs(cents) === searchCents) &&
       (!query.account_id || row.account_id === query.account_id) &&
       (!query.category_id || parts.some(({ category }) => category?.id === query.category_id)) &&
       (!query.recurring_series_id || row.recurring_series_id === query.recurring_series_id) &&

@@ -317,6 +317,9 @@ test('your own server needs an address but no key', async () => {
   await user.type(await screen.findByLabelText(/^Address/), 'http://localhost:1234/v1')
   await user.click(screen.getByRole('button', { name: 'Save server' }))
   expect(await screen.findByText('Connected')).toBeInTheDocument()
+  // The first click only asks.
+  await user.click(screen.getByRole('button', { name: 'Disconnect' }))
+  expect(screen.getByText('Connected')).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Disconnect' }))
   await waitFor(() => expect(screen.queryByText('Connected')).toBeNull())
   expect(api.callsTo('PATCH /assistant/accounts/custom').map(({ body }) => body)).toEqual([

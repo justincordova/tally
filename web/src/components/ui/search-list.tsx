@@ -57,7 +57,7 @@ export function SearchList<T>(props: SearchListProps<T>) {
           setActive(0)
         }}
         onKeyDown={onKeyDown}
-        className="h-11 w-full border-b border-line bg-transparent px-3 text-base outline-none placeholder:text-muted sm:text-sm"
+        className="h-11 w-full border-b border-line bg-transparent px-3 text-base outline-none placeholder:text-muted pointer-fine:text-sm"
       />
       <ul ref={list} id={listId} role="listbox" className="max-h-72 overflow-y-auto p-1.5">
         {options.map((option, index) => (

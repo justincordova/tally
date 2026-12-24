@@ -3,7 +3,12 @@
 try {
   const { dataset } = document.documentElement
   const theme = localStorage.getItem('tally-theme')
-  if (theme === 'light' || theme === 'dark') dataset.theme = theme
+  if (theme === 'light' || theme === 'dark') {
+    dataset.theme = theme
+    for (const tag of document.querySelectorAll('meta[name="theme-color"]')) {
+      tag.content = tag.dataset[theme]
+    }
+  }
   if (localStorage.getItem('tally-sidebar') === 'mini') dataset.sidebar = 'mini'
 } catch {
   // Storage is blocked, so the defaults apply.

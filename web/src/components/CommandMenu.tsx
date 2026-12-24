@@ -1,12 +1,11 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { MagnifyingGlass, Moon, Sun } from '@phosphor-icons/react'
+import { MagnifyingGlass } from '@phosphor-icons/react'
 import { AssistantIcon, type PageIcon } from '@/components/PageIcons'
 import { Dialog as Radix } from 'radix-ui'
 import { cn } from '@/lib/cn'
 import { IS_STATIC_DEMO } from '@/lib/demo'
 import { MAIN_PAGES, MORE_PAGES } from '@/lib/pages'
-import { setTheme } from '@/lib/preferences'
 
 interface Command {
   label: string
@@ -70,8 +69,6 @@ function Commands({ onClose, onLeave, onAsk }: CommandsProps) {
       leaves: true,
       run: () => void navigate({ to }),
     })),
-    { label: 'Use the light theme', icon: Sun, run: () => setTheme('light') },
-    { label: 'Use the dark theme', icon: Moon, run: () => setTheme('dark') },
   ]
   const commands = all.filter(({ label }) => label.toLowerCase().includes(term.toLowerCase()))
   if (term) {
@@ -129,7 +126,12 @@ function Commands({ onClose, onLeave, onAsk }: CommandsProps) {
           className="h-13 w-full bg-transparent text-base outline-none placeholder:text-muted"
         />
       </div>
-      <ul ref={list} id={listId} role="listbox" className="max-h-80 overflow-y-auto p-1.5">
+      <ul
+        ref={list}
+        id={listId}
+        role="listbox"
+        className="max-h-[min(20rem,50dvh)] overflow-y-auto p-1.5"
+      >
         {commands.map((command, index) => (
           <li
             key={command.label}
@@ -139,7 +141,7 @@ function Commands({ onClose, onLeave, onAsk }: CommandsProps) {
             onPointerMove={() => setActive(index)}
             onClick={() => run(command)}
             className={cn(
-              'flex h-10 cursor-pointer items-center gap-3 rounded-lg px-3 text-sm',
+              'flex h-10 pointer-coarse:h-11 cursor-pointer items-center gap-3 rounded-lg px-3 text-sm',
               index === active && 'bg-raised',
             )}
           >

@@ -1,15 +1,20 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { Link } from '@tanstack/react-router'
 import { useMerchantRule } from '@/api/merchant-rule'
-import { useUpdateTransaction } from '@/api/queries'
+import { useSaveSplits, useUpdateTransaction } from '@/api/queries'
 import type { Transaction } from '@/api/types'
 import { Amount } from '@/components/Amount'
+import { EditRule } from '@/components/categories/Rules'
 import { CategoryPicker } from '@/components/CategoryPicker'
 import { SplitEditor } from '@/components/SplitEditor'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { Field, FormError } from '@/components/ui/field'
+import { Textarea } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { formatFullDay } from '@/lib/dates'
+import { showNotice } from '@/lib/notice'
+import type { RuleDraft } from '@/lib/rules'
 import { nameOf } from '@/lib/transactions'
 
 interface TransactionDialogProps {
@@ -29,7 +34,12 @@ export function TransactionDialog({ transaction, onClose, onChange }: Transactio
       title={nameOf(transaction)}
       description={`${formatFullDay(transaction.effective_date)}, ${transaction.account_name}`}
     >
-      <Details key={transaction.id} transaction={transaction} onChange={onChange} />
+      <Details
+        key={transaction.id}
+        transaction={transaction}
+        onChange={onChange}
+        onClose={onClose}
+      />
     </Dialog>
   )
 }
@@ -37,13 +47,16 @@ export function TransactionDialog({ transaction, onClose, onChange }: Transactio
 function Details({
   transaction,
   onChange,
+  onClose,
 }: {
   transaction: Transaction
   onChange: (transaction: Transaction) => void
+  onClose: () => void
 }) {
   const update = useUpdateTransaction()
   // Separate, because another edit would drop what this one does when it fails.
   const updateNotes = useUpdateTransaction()
+  const restoreSplits = useSaveSplits({ showsOwnError: false })
   const [splitting, setSplitting] = useState(false)
   const { id, category, splits } = transaction
   const draftNotes = useRef(transaction.notes)
@@ -64,6 +77,25 @@ function Details({
     )
   }
 
+  function finishSplit(saved: Transaction) {
+    onChange(saved)
+    setSplitting(false)
+    if (saved.splits.length > 0) return
+    const previous = splits.map(({ category, amount, note }) => ({
+      category_id: category?.id ?? null,
+      amount,
+      note,
+    }))
+    showNotice({
+      message: 'Split removed.',
+      tone: 'info',
+      action: {
+        label: 'Undo',
+        run: () => restoreSplits.mutate({ id, splits: previous }, { onSuccess: onChange }),
+      },
+    })
+  }
+
   // Closing with Escape removes the text box before it can report losing focus.
   const saveOnClose = useEffectEvent(saveNotes)
   useEffect(() => () => saveOnClose(), [])
@@ -72,10 +104,7 @@ function Details({
     return (
       <SplitEditor
         transaction={transaction}
-        onSaved={(saved) => {
-          onChange(saved)
-          setSplitting(false)
-        }}
+        onSaved={finishSplit}
         onCancel={() => setSplitting(false)}
       />
     )
@@ -92,6 +121,14 @@ function Details({
         <p className="mt-1 text-sm break-words text-muted">
           Bank description: {transaction.description}
         </p>
+        <Link
+          to="/activity"
+          search={{ q: nameOf(transaction) }}
+          onClick={onClose}
+          className="mt-1 inline-block text-sm text-link"
+        >
+          See all from {nameOf(transaction)}
+        </Link>
         {transaction.pending && (
           <p className="mt-1 text-sm text-muted">
             Pending. Your edits carry over if the bank links it to the final charge.
@@ -139,36 +176,63 @@ function Details({
       )}
 
       <Field label="Notes">
-        <textarea
+        <Textarea
           defaultValue={transaction.notes}
           maxLength={2000}
           rows={2}
-          onChange={(event) => (draftNotes.current = event.target.value)}
+          onChange={(event) => {
+            draftNotes.current = event.target.value
+            if (updateNotes.isSuccess) updateNotes.reset()
+          }}
           onBlur={saveNotes}
-          className="block w-full rounded-md border border-field bg-surface px-3 py-2 text-base sm:text-sm"
         />
       </Field>
+      <p role="status" className="-mt-4 h-4 text-sm text-muted">
+        {updateNotes.isSuccess && 'Saved'}
+      </p>
 
       <div className="space-y-4">
-        <label className="flex items-center justify-between gap-4 text-sm">
-          <span>
-            <span className="block font-medium">Exclude from totals</span>
-            <span className="text-muted">Leaves it out of budgets, cash flow, and bills.</span>
-          </span>
-          <Switch
-            checked={transaction.excluded}
-            onCheckedChange={(excluded) => save({ excluded })}
-          />
-        </label>
-        <label className="flex items-center justify-between gap-4 text-sm font-medium">
-          Reviewed
-          <Switch
-            checked={transaction.reviewed}
-            onCheckedChange={(reviewed) => save({ reviewed })}
-          />
-        </label>
+        <EditSwitch
+          field="excluded"
+          label="Exclude from totals"
+          hint="Leaves it out of budgets, cash flow, and bills."
+          transaction={transaction}
+          onChange={onChange}
+        />
+        <EditSwitch
+          field="reviewed"
+          label="Reviewed"
+          transaction={transaction}
+          onChange={onChange}
+        />
       </div>
     </div>
+  )
+}
+
+interface EditSwitchProps {
+  field: 'excluded' | 'reviewed'
+  label: string
+  hint?: string
+  transaction: Transaction
+  onChange: (transaction: Transaction) => void
+}
+
+/** Moves as soon as it's pressed, and back if saving fails. */
+function EditSwitch({ field, label, hint, transaction, onChange }: EditSwitchProps) {
+  const update = useUpdateTransaction()
+  const { id } = transaction
+  return (
+    <label className="flex items-center justify-between gap-4 text-sm">
+      <span>
+        <span className="block font-medium">{label}</span>
+        {hint && <span className="text-muted">{hint}</span>}
+      </span>
+      <Switch
+        checked={(update.isPending ? update.variables[field] : null) ?? transaction[field]}
+        onCheckedChange={(value) => update.mutate({ id, [field]: value }, { onSuccess: onChange })}
+      />
+    </label>
   )
 }
 
@@ -181,6 +245,7 @@ function CategoryActions({
   save: (edit: { category_id: null }) => void
 }) {
   const rule = useMerchantRule()
+  const [drafting, setDrafting] = useState<RuleDraft | null>(null)
   const { category, category_source } = transaction
   if (category_source !== 'manual' || !category) {
     return category_source === 'rule' ? (
@@ -191,23 +256,29 @@ function CategoryActions({
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         {rule.isSaved(transaction, category) ? (
-          <p className="text-muted">A rule always uses {category.name} for this merchant.</p>
+          <p className="text-muted">A rule already uses {category.name} here.</p>
         ) : (
           <Button
             variant="outline"
             size="sm"
             className="h-auto min-h-8 py-1 text-left whitespace-normal"
             disabled={!rule.ready}
-            onClick={() => rule.save(transaction, category)}
+            onClick={() => {
+              const draft = rule.draft(transaction, category)
+              if (draft) setDrafting(draft)
+              else rule.save(transaction, category)
+            }}
           >
-            Always use {category.name} for this merchant
+            Always use {category.name} for{' '}
+            {transaction.merchant ? 'this merchant' : 'charges like this'}
           </Button>
         )}
-        <Button variant="ghost" size="sm" onClick={() => save({ category_id: null })}>
+        <Button variant="outline" size="sm" onClick={() => save({ category_id: null })}>
           Reset category
         </Button>
       </div>
       <FormError error={rule.error} />
+      {drafting && <EditRule rule={null} draft={drafting} onClose={() => setDrafting(null)} />}
     </div>
   )
 }

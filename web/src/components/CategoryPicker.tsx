@@ -18,6 +18,8 @@ interface CategoryPickerProps {
   onChange: (id: number | null) => void
   /** Adds a first choice that clears the category, using this text. */
   clearLabel?: string
+  /** A category that can't be chosen. */
+  without?: number
   quiet?: boolean
   open?: boolean
   onOpenChange?: (open: boolean) => void
@@ -34,7 +36,7 @@ interface Option {
 
 /** Pick a category by typing part of its name. */
 export function CategoryPicker(props: CategoryPickerProps) {
-  const { label, value, onChange, current, clearLabel, quiet, onCloseFocus } = props
+  const { label, value, onChange, current, clearLabel, without, quiet, onCloseFocus } = props
   const { data: categories = [], isPending, error } = useQuery(categoriesQuery)
   const [ownOpen, setOwnOpen] = useState(false)
   const open = props.open ?? ownOpen
@@ -44,7 +46,7 @@ export function CategoryPicker(props: CategoryPickerProps) {
     (current?.id === value ? current : undefined)
   const options: Option[] = [
     ...(clearLabel ? [{ id: null, name: clearLabel, group: '', icon: null }] : []),
-    ...categories,
+    ...categories.filter(({ id }) => id !== without),
   ]
 
   function find(term: string) {
@@ -67,7 +69,10 @@ export function CategoryPicker(props: CategoryPickerProps) {
       <Popover.Trigger
         type="button"
         aria-label={`${label}: ${selected?.name ?? clearLabel ?? 'none chosen'}`}
-        className={cn(dropdownTrigger, quiet ? 'enabled:hover:bg-raised' : dropdownBorder)}
+        className={cn(
+          dropdownTrigger,
+          quiet ? 'enabled:hover:bg-raised active:bg-raised' : dropdownBorder,
+        )}
       >
         <CategoryIcon icon={selected?.icon ?? null} />
         <span className={cn('flex-1 truncate', !selected && 'text-muted')}>

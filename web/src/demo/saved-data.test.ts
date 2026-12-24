@@ -70,6 +70,7 @@ describe('filterTransactions', () => {
     ['a merchant in any case', { search: 'green' }, [2]],
     ['a bank description', { search: 'grn mkt' }, [2]],
     ['notes', { search: 'with sam' }, [3]],
+    ['an amount in either direction', { search: '$60' }, [2]],
     ['nothing across two fields', { search: 'cafe lunch' }, []],
     ['both ends of a date range', { date_from: '2026-12-05', date_to: '2026-12-15' }, [2, 3, 4]],
     ['a category inside a split', { category_id: groceries.id }, [2]],

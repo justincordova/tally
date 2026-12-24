@@ -35,21 +35,21 @@ const TYPE_ICONS: Record<AccountType, PhosphorIcon> = {
 export function AccountsPage() {
   const { plaid_configured } = useSession()
   const accounts = useQuery(accountsQuery)
-  const { data: dashboard } = useQuery(dashboardQuery())
+  const { data: dashboard, isPending } = useQuery(dashboardQuery())
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<Account | null>(null)
 
   return (
     <>
       <PageHeader title="Accounts">
-        <Button variant="outline" onClick={() => setAdding(true)}>
-          Add a CSV account
-        </Button>
         {plaid_configured && (
           <Suspense>
             <PlaidConnect />
           </Suspense>
         )}
+        <Button variant="outline" onClick={() => setAdding(true)}>
+          Add a CSV account
+        </Button>
       </PageHeader>
       <QueryState query={accounts}>
         {(rows) =>
@@ -63,9 +63,11 @@ export function AccountsPage() {
             </Empty>
           ) : (
             <div className="space-y-8">
-              {dashboard?.net_worth != null && (
-                <Section index={0}>
-                  <Figure amount={dashboard.net_worth} label="net worth" />
+              {(isPending || dashboard?.net_worth != null) && (
+                <Section className="min-h-16">
+                  {dashboard?.net_worth != null && (
+                    <Figure amount={dashboard.net_worth} label="net worth" />
+                  )}
                 </Section>
               )}
               <AccountGroups accounts={rows} onEdit={setEditing} />
@@ -149,7 +151,7 @@ function AccountRow({ account, onEdit }: { account: Account; onEdit: () => void 
           <Link
             to="/accounts/$accountId/import"
             params={{ accountId: String(account.id) }}
-            className="inline-flex h-8 items-center rounded-md px-3 text-sm font-medium text-accent transition-colors duration-150 hover:bg-accent-soft"
+            className="inline-flex h-8 items-center pointer-coarse:h-11 rounded-md px-3 text-sm font-medium text-accent transition-colors duration-150 hover:bg-accent-soft"
             aria-label={`Import a CSV file into ${account.name}`}
           >
             Import CSV

@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { ACCOUNT_TYPES } from '@/lib/account-types'
+import { currencyOptions } from '@/lib/currencies'
 import { parseAmount } from '@/lib/money'
 
 function BalanceField({
@@ -30,17 +31,54 @@ function BalanceField({
   )
 }
 
+interface KindFieldsProps {
+  type: AccountType
+  currency: string
+  onType: (type: AccountType) => void
+  onCurrency: (currency: string) => void
+}
+
+function KindFields({ type, currency, onType, onCurrency }: KindFieldsProps) {
+  return (
+    <>
+      <Field label="Type">
+        <Select
+          value={type}
+          onChange={onType}
+          options={Object.entries(ACCOUNT_TYPES).map(([value, label]) => ({
+            value: value as AccountType,
+            label,
+          }))}
+        />
+      </Field>
+      <Field
+        label="Currency"
+        hint={
+          currency === 'USD'
+            ? undefined
+            : 'Totals only count US dollars, so this account is listed but left out of them.'
+        }
+      >
+        <Select value={currency} onChange={onCurrency} options={currencyOptions(currency)} />
+      </Field>
+    </>
+  )
+}
+
+const isOwed = (type: AccountType) => type === 'credit' || type === 'loan'
+
 export function AddAccount({ onClose }: { onClose: () => void }) {
   const create = useCreateAccount()
   const [name, setName] = useState('')
   const [type, setType] = useState<AccountType>('depository')
+  const [currency, setCurrency] = useState('USD')
   const [balance, setBalance] = useState('')
   const current_balance = parseAmount(balance)
 
   function submit(event: FormEvent) {
     event.preventDefault()
     if (current_balance !== null) {
-      create.mutate({ name, type, current_balance }, { onSuccess: onClose })
+      create.mutate({ name, type, currency, current_balance }, { onSuccess: onClose })
     }
   }
 
@@ -55,29 +93,17 @@ export function AddAccount({ onClose }: { onClose: () => void }) {
         <Field label="Name">
           <Input
             required
+            autoFocus
             maxLength={100}
             placeholder="Everyday Checking"
             value={name}
             onChange={(event) => setName(event.target.value)}
           />
         </Field>
-        <Field label="Type">
-          <Select
-            value={type}
-            onChange={setType}
-            options={Object.entries(ACCOUNT_TYPES).map(([value, label]) => ({
-              value: value as AccountType,
-              label,
-            }))}
-          />
-        </Field>
-        <BalanceField
-          owed={type === 'credit' || type === 'loan'}
-          value={balance}
-          onChange={setBalance}
-        />
+        <KindFields type={type} currency={currency} onType={setType} onCurrency={setCurrency} />
+        <BalanceField owed={isOwed(type)} value={balance} onChange={setBalance} />
         <FormError error={create.error} />
-        <Button type="submit" disabled={current_balance === null || create.isPending}>
+        <Button type="submit" disabled={current_balance === null} pending={create.isPending}>
           Add account
         </Button>
       </form>
@@ -91,12 +117,15 @@ export function EditAccount({ account, onClose }: { account: Account; onClose: (
   const [name, setName] = useState(account.name)
   const [balance, setBalance] = useState(account.current_balance ?? '')
   const [hidden, setHidden] = useState(account.hidden)
+  const [type, setType] = useState(account.type)
+  const [currency, setCurrency] = useState(account.currency)
+  const [closed, setClosed] = useState(account.closed_at !== null)
   const current_balance = parseAmount(balance)
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    const edit = { id: account.id, name, hidden }
-    const balanceChanged = isCsv && balance !== (account.current_balance ?? '')
+    const edit = { id: account.id, name, hidden, ...(isCsv && { type, currency, closed }) }
+    const balanceChanged = isCsv && !closed && balance !== (account.current_balance ?? '')
     if (balanceChanged && current_balance === null) return
     update.mutate(
       balanceChanged && current_balance !== null ? { ...edit, current_balance } : edit,
@@ -115,8 +144,11 @@ export function EditAccount({ account, onClose }: { account: Account; onClose: (
             onChange={(event) => setName(event.target.value)}
           />
         </Field>
-        {isCsv && !account.closed_at && (
-          <BalanceField owed={account.is_liability} value={balance} onChange={setBalance} />
+        {isCsv && (
+          <KindFields type={type} currency={currency} onType={setType} onCurrency={setCurrency} />
+        )}
+        {isCsv && !closed && (
+          <BalanceField owed={isOwed(type)} value={balance} onChange={setBalance} />
         )}
         <label className="flex items-center justify-between gap-4 text-sm">
           <span>
@@ -127,8 +159,19 @@ export function EditAccount({ account, onClose }: { account: Account; onClose: (
           </span>
           <Switch checked={hidden} onCheckedChange={setHidden} />
         </label>
+        {isCsv && (
+          <label className="flex items-center justify-between gap-4 text-sm">
+            <span>
+              <span className="block font-medium">Account is closed</span>
+              <span className="text-muted">
+                Leaves net worth from today. Its transactions stay in your history.
+              </span>
+            </span>
+            <Switch checked={closed} onCheckedChange={setClosed} />
+          </label>
+        )}
         <FormError error={update.error} />
-        <Button type="submit" disabled={update.isPending}>
+        <Button type="submit" pending={update.isPending}>
           Save account
         </Button>
       </form>

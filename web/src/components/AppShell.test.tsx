@@ -59,9 +59,9 @@ it('changes the theme in the account menu from the keyboard', async () => {
   screen.getAllByRole('button', { name: /your account/i })[0]?.focus()
   await user.keyboard('{Enter}')
   await screen.findByRole('menuitem', { name: 'Profile' })
-  await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{Enter}')
+  await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{Enter}')
   expect(document.documentElement.dataset.theme).toBe('dark')
-  expect(screen.getByRole('menuitemradio', { name: 'Dark theme' })).toBeChecked()
+  expect(screen.getByRole('menuitemradio', { name: 'Dark' })).toBeChecked()
 })
 
 it('keeps focus on the link when leaving the review inbox', async () => {

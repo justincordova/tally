@@ -18,7 +18,7 @@ export function TransactionRow({
     <button
       type="button"
       onClick={onOpen}
-      className="grid w-full grid-cols-[1.375rem_minmax(0,1fr)_auto] items-center gap-x-3 rounded-md px-3 py-2.5 text-left text-sm -outline-offset-2 transition-colors duration-100 hover:bg-raised/60 md:grid-cols-[1.375rem_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_7.5rem]"
+      className="grid w-full grid-cols-[1.375rem_minmax(0,1fr)_auto] items-center gap-x-3 rounded-md px-3 py-2.5 text-left text-sm -outline-offset-2 transition-colors duration-100 hover:bg-raised/60 active:bg-raised md:grid-cols-[1.375rem_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_7.5rem]"
     >
       {transaction.splits.length > 0 ? (
         <ArrowsSplit weight="duotone" className="size-[1.375rem] text-muted" aria-hidden />

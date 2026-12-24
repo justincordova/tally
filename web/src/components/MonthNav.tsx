@@ -4,10 +4,11 @@ import { Popover } from 'radix-ui'
 import { MonthGrid } from '@/components/Calendar'
 import { Button } from '@/components/ui/button'
 import { PopoverContent } from '@/components/ui/popover'
-import { addMonths, formatMonth } from '@/lib/dates'
+import { addMonths, formatMonth, formatShortMonth } from '@/lib/dates'
 
 interface MonthNavProps {
   month: string
+  /** The last month that can be opened. */
   latest: string
   onChange: (month: string) => void
 }
@@ -15,7 +16,7 @@ interface MonthNavProps {
 export function MonthNav({ month, latest, onChange }: MonthNavProps) {
   const [open, setOpen] = useState(false)
   return (
-    <div className="flex h-9.5 items-center rounded-md border border-control bg-surface">
+    <div className="flex h-9.5 items-center rounded-md pointer-coarse:h-11 border border-control bg-surface">
       <Button
         variant="ghost"
         size="icon"
@@ -25,8 +26,13 @@ export function MonthNav({ month, latest, onChange }: MonthNavProps) {
         <CaretLeft />
       </Button>
       <Popover.Root open={open} onOpenChange={setOpen}>
-        <Popover.Trigger className="h-full min-w-32 rounded-md px-2 text-sm font-medium transition-colors duration-150 hover:bg-raised">
-          <span aria-live="polite">{formatMonth(month)}</span>
+        <Popover.Trigger className="h-full rounded-md sm:min-w-32 px-2 text-sm font-medium transition-colors duration-150 hover:bg-raised active:bg-raised">
+          <span aria-live="polite" className="max-sm:sr-only">
+            {formatMonth(month)}
+          </span>
+          <span className="sm:hidden" aria-hidden>
+            {formatShortMonth(month)} {month.slice(0, 4)}
+          </span>
           <span className="sr-only">, choose another month</span>
         </Popover.Trigger>
         <PopoverContent aria-label="Choose a month" className="p-3">
@@ -44,8 +50,9 @@ export function MonthNav({ month, latest, onChange }: MonthNavProps) {
         variant="ghost"
         size="icon"
         aria-label="Next month"
-        disabled={month >= latest}
-        onClick={() => onChange(addMonths(month, 1))}
+        // Not disabled, which would drop keyboard focus on reaching the last month.
+        aria-disabled={month >= latest}
+        onClick={() => month < latest && onChange(addMonths(month, 1))}
       >
         <CaretRight />
       </Button>

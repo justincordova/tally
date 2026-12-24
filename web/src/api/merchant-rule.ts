@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { rulesQuery, useSaveRule } from '@/api/queries'
 import type { CategoryRef, RulePattern, Transaction } from '@/api/types'
 import { showNotice } from '@/lib/notice'
+import { matchesPattern, steadyPart, type RuleDraft } from '@/lib/rules'
 import { nameOf } from '@/lib/transactions'
 
 const LONGEST_RULE = 100
@@ -35,7 +36,22 @@ export function useMerchantRule() {
     ready: rules !== undefined && !save.isPending,
     error: save.error,
     isSaved: (transaction: Transaction, category: CategoryRef) =>
-      find(transaction)?.category_id === category.id,
+      transaction.merchant
+        ? find(transaction)?.category_id === category.id
+        : rules?.find((rule) => matchesPattern(rule, transaction))?.category_id === category.id,
+    /**
+     * CSV rows often have no merchant, only a description that differs every time. The person
+     * checks which part of it to match before saving, so this returns a start for that.
+     */
+    draft: ({ merchant, description }: Transaction, category: CategoryRef): RuleDraft | null =>
+      merchant
+        ? null
+        : {
+            field: 'description',
+            match: 'contains',
+            value: steadyPart(description),
+            category_id: category.id,
+          },
     save(transaction: Transaction, category: CategoryRef, onError?: (error: Error) => void) {
       save.mutate(
         {

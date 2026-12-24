@@ -84,12 +84,12 @@ export function MappingForm({
       <section>
         <StepHeading className="mb-1">Match the columns</StepHeading>
         <p className="mb-4 text-sm text-muted">
-          {inspection.row_count} rows found.{' '}
+          {inspection.row_count === 1 ? '1 row' : `${inspection.row_count} rows`} found.{' '}
           {saved_mapping
             ? 'These are the choices you used last time.'
             : 'Tally filled in what it could. Check it against the first rows below.'}
         </p>
-        <Table headers={headers}>
+        <Table label="First rows of the file" headers={headers}>
           {sample_rows.map((row, index) => (
             <tr key={index} className="border-t border-line">
               {headers.map((header, cell) => (
@@ -158,7 +158,7 @@ export function MappingForm({
       </div>
       <FormError error={error} />
       <div className="flex gap-2">
-        <Button type="submit" disabled={busy}>
+        <Button type="submit" pending={busy}>
           {busy ? 'Checking' : 'Preview'}
         </Button>
         <Button variant="outline" onClick={onBack}>

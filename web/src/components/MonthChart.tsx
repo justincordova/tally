@@ -1,4 +1,4 @@
-import { useState, type PointerEvent } from 'react'
+import { useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { Link } from '@tanstack/react-router'
 import type { Dashboard } from '@/api/types'
 import { cn } from '@/lib/cn'
@@ -10,17 +10,25 @@ type ChartData = Pick<Dashboard, 'daily' | 'bills_due' | 'today' | 'available' |
 interface ChartDay {
   date: string
   amount: string
+  /** The part in budgeted categories, which is what the line shows. */
+  budgeted: string | null
   bills: Dashboard['bills_due']
   future: boolean
 }
 
-function describe({ date, amount, bills, future }: ChartDay, format = formatLongDay): string {
+function describe(
+  { date, amount, budgeted, bills, future }: ChartDay,
+  format = formatLongDay,
+): string {
   const parts = []
   if (!future) {
     const money = formatMoney(amount, { absolute: true })
     parts.push(
       isZero(amount) ? 'nothing spent' : `${money} ${isNegative(amount) ? 'came back' : 'spent'}`,
     )
+    if (budgeted !== null && budgeted !== amount) {
+      parts.push(`${formatMoney(budgeted, { absolute: true })} of it from budgets`)
+    }
   }
   for (const bill of bills) {
     const money = formatMoney(bill.amount, { absolute: true })
@@ -32,18 +40,25 @@ function describe({ date, amount, bills, future }: ChartDay, format = formatLong
   return `${format(date)}: ${parts.join(', ')}`
 }
 
-let drawn = false
-
 /**
  * The month's spending as one rising line under the budget limit, so the gap between them is
  * what's left. Without budgets it shows all spending. Each day is a link to its transactions,
  * and a ring on the baseline marks a bill that is still due.
  */
 export function MonthChart({ daily, bills_due, today, available, left_to_spend }: ChartData) {
-  const [firstDraw] = useState(() => !drawn)
   const [selected, setSelected] = useState<string | null>(null)
   // Days are too narrow to tap exactly, so a finger picks a day and a larger link opens it.
   const [touching, setTouching] = useState(false)
+
+  /** All the days are one Tab stop, and the arrow keys move between them. */
+  function moveFocus(event: KeyboardEvent<HTMLElement>) {
+    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
+    const day = (event.target as Element).closest('[data-day]')
+    const next = step === 1 ? day?.nextElementSibling : day?.previousElementSibling
+    if (step === 0 || !next) return
+    event.preventDefault()
+    next.querySelector('a')?.focus()
+  }
 
   function selectUnderFinger(event: PointerEvent<HTMLElement>) {
     const isTouch = event.pointerType === 'touch'
@@ -58,9 +73,10 @@ export function MonthChart({ daily, bills_due, today, available, left_to_spend }
     if (day) setSelected(day.dataset.day ?? null)
   }
 
-  const days: ChartDay[] = daily.map(({ date, amount }) => ({
+  const days: ChartDay[] = daily.map(({ date, amount, budgeted }) => ({
     date,
     amount,
+    budgeted,
     bills: bills_due.filter((bill) => bill.date === date),
     future: date > today,
   }))
@@ -128,9 +144,7 @@ export function MonthChart({ daily, bills_due, today, available, left_to_spend }
               className={cn(
                 'absolute inset-0 size-full overflow-visible',
                 over ? 'text-over' : 'text-accent',
-                firstDraw && 'chart-drawing',
               )}
-              onAnimationEnd={() => (drawn = true)}
             >
               <defs>
                 <linearGradient id="month-fill" x1="0" y1="0" x2="0" y2="1">
@@ -175,6 +189,7 @@ export function MonthChart({ daily, bills_due, today, available, left_to_spend }
         </div>
         <ol
           className="relative flex h-52 sm:h-72 touch-pan-y items-stretch"
+          onKeyDown={moveFocus}
           onPointerDown={selectUnderFinger}
           onPointerMove={selectUnderFinger}
           onPointerLeave={(event) => event.pointerType !== 'touch' && setSelected(null)}
@@ -190,6 +205,7 @@ export function MonthChart({ daily, bills_due, today, available, left_to_spend }
                 <Link
                   to="/activity"
                   draggable={false}
+                  tabIndex={index === Math.max(shownIndex, 0) ? 0 : -1}
                   search={{ from: day.date, to: day.date }}
                   aria-label={describe(day)}
                   aria-current={isToday ? 'date' : undefined}
@@ -221,13 +237,13 @@ export function MonthChart({ daily, bills_due, today, available, left_to_spend }
           {shownTotal !== undefined &&
             `, ${formatMoney(fromCents(shownTotal))} ${available === null ? 'so far' : 'used so far'}`}
         </p>
-        {touching && selected && (
+        {shown && (
           <Link
             to="/activity"
-            search={{ from: selected, to: selected }}
-            className="flex h-11 items-center text-link"
+            search={{ from: shown.date, to: shown.date }}
+            className="hidden h-11 items-center text-link pointer-coarse:flex"
           >
-            See transactions on {formatDay(selected)}
+            See transactions on {formatDay(shown.date)}
           </Link>
         )}
         <div className="flex gap-5">

@@ -21,6 +21,14 @@ const names = () =>
     .map(({ merchant }) => merchant ?? '')
     .filter((name) => screen.queryByRole('button', { name: `Mark ${name} reviewed` }))
 
+/** The ids of every review that was taken back on the server. */
+const undos = (api: ReturnType<typeof renderRoute>['api']) =>
+  api
+    .callsTo('POST /transactions/review')
+    .map(({ body }) => body as { ids: number[]; reviewed?: boolean })
+    .filter(({ reviewed }) => reviewed === false)
+    .map(({ ids }) => ids)
+
 /** Opens the inbox. The first row takes focus by itself. */
 async function openInbox(
   transactions: Transaction[] = [coffee, market, books],
@@ -90,7 +98,7 @@ it('brings a row back with U', async () => {
   await waitFor(() =>
     expect(names()).toEqual(['Blue Door Coffee', 'Green Market', 'Page Turner Books']),
   )
-  expect(api.callsTo('PATCH /transactions/1')[0]?.body).toEqual({ reviewed: false })
+  await waitFor(() => expect(undos(api)).toEqual([[1]]))
   expect(row('Green Market')).toHaveFocus()
 })
 
@@ -246,9 +254,9 @@ it('waits for a review to be saved before undoing it', async () => {
   await waitFor(() => expect(api.callsTo('POST /transactions/review')).toHaveLength(1))
   await user.keyboard('u')
   expect(names()).toHaveLength(3)
-  expect(api.callsTo('PATCH /transactions/1')).toEqual([])
+  expect(undos(api)).toEqual([])
   finish()
-  await waitFor(() => expect(api.callsTo('PATCH /transactions/1')).toHaveLength(1))
+  await waitFor(() => expect(undos(api)).toHaveLength(1))
 })
 
 it('undoes the last review by keyboard once the inbox is empty', async () => {
@@ -270,7 +278,7 @@ it('says nothing about a review that was undone before it was saved', async () =
   })
   await user.keyboard('{Enter}u')
   answer()
-  await waitFor(() => expect(api.callsTo('PATCH /transactions/1')).toHaveLength(1))
+  await waitFor(() => expect(undos(api)).toHaveLength(1))
   expect(screen.queryByText('Marked as reviewed.')).not.toBeInTheDocument()
 })
 
@@ -308,7 +316,7 @@ it('undoes a review only once', async () => {
   await waitFor(() => expect(names()).toHaveLength(3))
   expect(screen.queryByText('Marked as reviewed.')).not.toBeInTheDocument()
   await user.keyboard('u')
-  expect(api.callsTo('PATCH /transactions/1')).toHaveLength(1)
+  expect(undos(api)).toHaveLength(1)
 })
 
 it('offers to use a new category every time, ahead of other rules', async () => {
@@ -325,4 +333,56 @@ it('offers to use a new category every time, ahead of other rules', async () => 
     category_id: groceries.id,
     first: true,
   })
+})
+
+it('repeats the last category for its merchant with A', async () => {
+  const { api, user } = await openInbox(undefined, { 'POST /rules': makeRule() })
+  await user.keyboard('a')
+  expect(api.callsTo('POST /rules')).toEqual([])
+  await user.keyboard('jc')
+  await screen.findByRole('combobox', { name: 'Search categories' })
+  await user.keyboard('groc{Enter}')
+  await screen.findByText('Green Market is now Groceries.')
+  await waitFor(() => expect(row('Green Market')).toHaveFocus())
+  await user.keyboard('a')
+  expect(await screen.findByText('Green Market will always be Groceries.')).toBeVisible()
+  expect(api.callsTo('POST /rules')).toHaveLength(1)
+})
+
+it('starts a rule from the steady part of a bank description', async () => {
+  const imported = makeTransaction({ id: 1, merchant: null, description: 'GRN MKT 0088 12/04' })
+  const { api, user } = await openInbox([imported], {
+    'GET /rules': [],
+    'POST /rules': makeRule(),
+    'POST /rules/preview': { matches: 3 },
+  })
+  await user.keyboard('c')
+  await screen.findByRole('combobox', { name: 'Search categories' })
+  await user.keyboard('groc{Enter}')
+  await user.click(await screen.findByRole('button', { name: 'Always do this' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Add a rule' }))
+  expect(dialog.getByLabelText('Text')).toHaveValue('GRN MKT')
+  await user.click(dialog.getByRole('button', { name: 'Save rule' }))
+  await waitFor(() => expect(api.callsTo('POST /rules')).toHaveLength(1))
+  expect(api.callsTo('POST /rules')[0]?.body).toEqual({
+    field: 'description',
+    match: 'contains',
+    value: 'GRN MKT',
+    category_id: groceries.id,
+    first: true,
+  })
+})
+
+it('clears old months at once, after asking', async () => {
+  const { api, user } = await openInbox(undefined, {
+    'GET /transactions': { items: [coffee, market], next_cursor: 'more' },
+    'POST /transactions/review': { reviewed: 212, remaining: 2 },
+  })
+  expect(screen.getByRole('button', { name: 'Mark these 2 reviewed' })).toBeVisible()
+  const name = 'Mark everything before December reviewed'
+  await user.click(screen.getByRole('button', { name }))
+  expect(api.callsTo('POST /transactions/review')).toEqual([])
+  await user.click(screen.getByRole('button', { name }))
+  expect(await screen.findByText('Marked 212 earlier transactions as reviewed.')).toBeVisible()
+  expect(api.callsTo('POST /transactions/review')[0]?.body).toEqual({ before: '2026-12-01' })
 })

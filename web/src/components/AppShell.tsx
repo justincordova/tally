@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, Outlet, useLocation, useRouterState } from '@tanstack/react-router'
 import {
@@ -8,7 +8,7 @@ import {
   MagnifyingGlass,
   SidebarSimple,
 } from '@phosphor-icons/react'
-import { plaidItemsQuery, reviewCountQuery } from '@/api/queries'
+import { lastBackupQuery, plaidItemsQuery, reviewCountQuery } from '@/api/queries'
 import { useSession } from '@/api/session'
 import { Avatar } from '@/components/Avatar'
 import { CommandMenu } from '@/components/CommandMenu'
@@ -19,9 +19,11 @@ import { ProfileMenu } from '@/components/ProfileMenu'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { Kbd } from '@/components/ui/kbd'
+import { backupProblem } from '@/lib/backups'
 import { cn } from '@/lib/cn'
 import { formatTime } from '@/lib/dates'
 import { IS_STATIC_DEMO, REPO_URL } from '@/lib/demo'
+import { skipMotion } from '@/lib/motion'
 import { MAIN_PAGES, MORE_PAGES, type Page } from '@/lib/pages'
 import { toggleSidebar, useSidebarFolded } from '@/lib/preferences'
 
@@ -35,24 +37,32 @@ function useReviewCount(): number {
   return useQuery(reviewCountQuery).data?.count ?? 0
 }
 
-function useShortcuts(openCommands: () => void) {
+const isMac = /Mac|iP/.test(navigator.userAgent)
+
+function useShortcuts(searching: boolean, setSearching: (open: boolean) => void) {
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.repeat || event.altKey) return
       const command = event.metaKey || event.ctrlKey
       if (command && event.key.toLowerCase() === 'k') {
+        // On a Mac, Ctrl+K deletes to the end of the line, so leave that alone.
+        if (event.shiftKey || (isMac && !event.metaKey)) return
         event.preventDefault()
-        openCommands()
+        // Leaving an open dialog this way would lose what was typed in it.
+        if (searching || !document.querySelector('[role="dialog"]')) setSearching(!searching)
         return
       }
       const busy =
         event.target instanceof Element &&
         event.target.closest('input, textarea, select, [role="dialog"], [role="menu"]')
-      if (event.key === '[' && !command && !busy) toggleSidebar()
+      if (event.key === '[' && !command && !busy) {
+        skipMotion()
+        toggleSidebar()
+      }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [openCommands])
+  }, [searching, setSearching])
 }
 
 /** Labels stay where they are and fade as the sidebar's edge passes over them. */
@@ -63,7 +73,7 @@ const labelFade = (folded: boolean) =>
   )
 
 const sideItem =
-  'flex h-9 w-full shrink-0 items-center gap-2.5 overflow-hidden rounded-md px-2.5 text-sm font-medium text-muted transition-colors duration-150 hover:bg-raised hover:text-ink pointer-coarse:h-11 data-[status=active]:bg-raised data-[status=active]:font-semibold data-[status=active]:text-ink! data-[status=active]:[&_svg]:stroke-[2.3] data-[status=active]:[&_svg]:text-accent'
+  'flex h-9 w-full shrink-0 items-center gap-2.5 overflow-hidden rounded-md px-2.5 text-sm font-medium text-muted transition-colors duration-150 hover:bg-raised active:bg-raised hover:text-ink pointer-coarse:h-11 data-[status=active]:bg-raised data-[status=active]:font-semibold data-[status=active]:text-ink! data-[status=active]:[&_svg]:stroke-[2.3] data-[status=active]:[&_svg]:text-accent'
 
 function SideLink({ page, folded, badge }: { page: Page; folded: boolean; badge?: number }) {
   const { to, label, icon: Icon } = page
@@ -130,7 +140,7 @@ function Sidebar({ onSearch, onAsk }: BarProps) {
           aria-label={folded ? 'Unfold the sidebar' : 'Fold the sidebar'}
           title={`${folded ? 'Unfold' : 'Fold'} the sidebar ( [ )`}
           className={cn(
-            'absolute top-0 right-[3px] grid size-8 place-items-center rounded-md text-muted transition-[translate,background-color,color] duration-280 ease-(--ease-out) hover:bg-raised hover:text-ink',
+            'absolute top-0 right-[3px] grid size-8 place-items-center rounded-md text-muted transition-[translate,background-color,color] duration-280 ease-(--ease-out) hover:bg-raised active:bg-raised hover:text-ink',
             folded && 'translate-y-9',
           )}
         >
@@ -147,7 +157,7 @@ function Sidebar({ onSearch, onAsk }: BarProps) {
         <MagnifyingGlass className="size-[1.125rem] shrink-0" aria-hidden />
         <span className={cn('flex-1 text-left font-normal', labelFade(folded))}>Search</span>
         <span className={labelFade(folded)} aria-hidden>
-          <Kbd>{/Mac|iP/.test(navigator.userAgent) ? '⌘K' : 'Ctrl K'}</Kbd>
+          <Kbd>{isMac ? '⌘K' : 'Ctrl K'}</Kbd>
         </span>
       </button>
       <nav aria-label="Main" className="flex flex-col gap-0.5">
@@ -182,7 +192,7 @@ function Sidebar({ onSearch, onAsk }: BarProps) {
           <button
             type="button"
             aria-label={`${name || email}, your account`}
-            className="flex h-11 w-full items-center gap-2.5 overflow-hidden rounded-lg px-[3px] text-left text-sm transition-colors duration-150 hover:bg-raised data-[state=open]:bg-raised"
+            className="flex h-11 w-full items-center gap-2.5 overflow-hidden rounded-lg px-[3px] text-left text-sm transition-colors duration-150 hover:bg-raised active:bg-raised data-[state=open]:bg-raised"
           >
             <Avatar name={name} />
             <span className={cn('flex-1 font-medium', labelFade(folded))}>{name || email}</span>
@@ -262,7 +272,7 @@ function TopBar({ onSearch, onAsk }: BarProps) {
         </Button>
       )}
       <ProfileMenu align="end">
-        <button type="button" aria-label="Your account" className="rounded-full p-1">
+        <button type="button" aria-label="Your account" className="rounded-lg p-1 active:bg-raised">
           <Avatar name={name} />
         </button>
       </ProfileMenu>
@@ -271,7 +281,7 @@ function TopBar({ onSearch, onAsk }: BarProps) {
 }
 
 const tab =
-  'relative flex flex-1 flex-col items-center justify-center gap-1 text-[0.6875rem] leading-none font-medium text-muted transition-colors duration-150 data-[status=active]:text-accent!'
+  'relative flex flex-1 flex-col items-center justify-center gap-1 text-[0.6875rem] leading-none font-medium text-muted transition-colors duration-150 active:text-ink data-[status=active]:text-accent!'
 
 function BottomNav() {
   const reviewCount = useReviewCount()
@@ -333,9 +343,7 @@ function BottomNav() {
 }
 
 function Alert({ children }: { children: ReactNode }) {
-  return (
-    <div className="mb-3 rounded-lg bg-warning/10 px-4 py-2.5 text-sm text-warning">{children}</div>
-  )
+  return <p className="mb-4 text-sm text-warning">{children}</p>
 }
 
 /** Tells the user when a bank has stopped updating, and where to fix it. */
@@ -358,6 +366,24 @@ function BankProblems() {
   ))
 }
 
+function BackupProblem() {
+  const { data } = useQuery({ ...lastBackupQuery, refetchInterval: 60 * 60_000 })
+  const problem = backupProblem(data ?? null)
+  if (!problem) return null
+  return (
+    <Alert>
+      {problem}{' '}
+      <Link
+        to="/settings"
+        search={{ section: 'data' }}
+        className="font-medium underline underline-offset-2"
+      >
+        See Backups
+      </Link>
+    </Alert>
+  )
+}
+
 export function AppShell() {
   const { mode } = useSession()
   // The page on screen, which changes later than the address while a new page loads.
@@ -366,7 +392,18 @@ export function AppShell() {
   // Stays mounted after its first use, so closing the panel keeps the conversation.
   const [assistant, setAssistant] = useState<{ open: boolean; question: string } | null>(null)
   const ask = (question = '') => setAssistant({ open: true, question })
-  useShortcuts(() => setSearching(true))
+  useShortcuts(searching, setSearching)
+
+  // A link inside a page is gone once the next page shows, and focus would be lost with it.
+  const shownPage = useRef(page)
+  useEffect(() => {
+    if (shownPage.current === page) return
+    shownPage.current = page
+    if (document.activeElement === document.body) {
+      document.getElementById('content')?.focus({ preventScroll: true })
+    }
+  }, [page])
+
   return (
     <div className="min-h-dvh pb-[calc(var(--dock)+1.5rem)] pl-(--side) transition-[padding-left] duration-280 ease-(--ease-out)">
       <a
@@ -387,7 +424,12 @@ export function AppShell() {
         tabIndex={-1}
         className="mx-auto max-w-[76rem] pt-4 pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] outline-none lg:px-8 lg:pt-8"
       >
-        {mode !== 'demo' && <BankProblems />}
+        {mode !== 'demo' && (
+          <>
+            <BankProblems />
+            <BackupProblem />
+          </>
+        )}
         <div key={page} className="animate-page">
           <Outlet />
         </div>

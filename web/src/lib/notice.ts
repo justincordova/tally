@@ -3,11 +3,19 @@ import { useSyncExternalStore } from 'react'
 export interface Notice {
   message: string
   tone: 'info' | 'error'
-  action?: { label: string; run: () => void }
+  action?: {
+    label: string
+    /** The key that does the same, where the page has one. */
+    shortcut?: string
+    run: () => void
+  }
 }
 
 let current: Notice | null = null
 let timer: ReturnType<typeof setTimeout> | undefined
+
+const SHOWN_FOR = 8000
+const SHOWN_AFTER_READING = 3000
 const listeners = new Set<() => void>()
 
 function set(notice: Notice | null) {
@@ -17,10 +25,18 @@ function set(notice: Notice | null) {
 
 /** Shows one message at a time. Errors stay until dismissed. */
 export function showNotice(notice: Notice) {
-  clearTimeout(timer)
   set(notice)
-  if (notice.tone === 'info') timer = setTimeout(() => set(null), 8000)
+  startTimer(SHOWN_FOR)
 }
+
+function startTimer(duration: number) {
+  clearTimeout(timer)
+  if (current?.tone === 'info') timer = setTimeout(() => set(null), duration)
+}
+
+/** Keeps the notice up while it's being read or its button has focus. */
+export const holdNotice = () => clearTimeout(timer)
+export const releaseNotice = () => startTimer(SHOWN_AFTER_READING)
 
 /** Closes the notice on screen. Pass one to close it only if it's still showing. */
 export function dismissNotice(notice = current) {

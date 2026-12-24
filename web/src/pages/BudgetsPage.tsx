@@ -1,5 +1,5 @@
-import { useState, type CSSProperties, type FormEvent } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useState, type FormEvent } from 'react'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
 import { budgetsQuery, useSetBudget, useSetRollover } from '@/api/queries'
 import { useSession } from '@/api/session'
@@ -15,10 +15,11 @@ import { QueryState } from '@/components/QueryState'
 import { Section } from '@/components/Section'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
-import { Field } from '@/components/ui/field'
+import { Field, FormError } from '@/components/ui/field'
 import { Switch } from '@/components/ui/switch'
 import { addMonths, formatMonth, formatMonthName, monthOf, monthRange } from '@/lib/dates'
 import { formatMoney, isNegative, isZero, parseAmount, toCents } from '@/lib/money'
+import { showNotice } from '@/lib/notice'
 
 const route = getRouteApi('/budgets')
 
@@ -26,18 +27,19 @@ export function BudgetsPage() {
   const latest = monthOf(useSession().today)
   const { month = latest } = route.useSearch()
   const navigate = route.useNavigate()
-  const query = useQuery(budgetsQuery(month))
+  const query = useQuery({ ...budgetsQuery(month), placeholderData: keepPreviousData })
   return (
     <>
       <PageHeader title="Budgets">
         <MonthNav
           month={month}
-          latest={latest}
+          // Next month can be planned ahead.
+          latest={addMonths(latest, 1)}
           onChange={(next) => void navigate({ search: next === latest ? {} : { month: next } })}
         />
       </PageHeader>
       <QueryState query={query}>
-        {(data) => <Budgets data={data} isLatest={month === latest} />}
+        {(data) => <Budgets data={data} isLatest={data.month === latest} />}
       </QueryState>
     </>
   )
@@ -45,6 +47,7 @@ export function BudgetsPage() {
 
 function Budgets({ data, isLatest }: { data: BudgetMonth; isLatest: boolean }) {
   const [editingId, setEditingId] = useState<number | null>(null)
+  const restore = useSetBudget()
   const budgeted = data.categories.filter(({ budget }) => budget !== null)
   const others = data.categories.filter(({ budget }) => budget === null)
   const groups = [...new Set(others.map(({ group }) => group))]
@@ -52,11 +55,22 @@ function Budgets({ data, isLatest }: { data: BudgetMonth; isLatest: boolean }) {
   const over = isNegative(data.left)
   const used = Number(data.net_spending) / (Number(data.available) || 1)
 
+  function offerRestore({ category_id, name, budget }: CategoryBudget) {
+    showNotice({
+      message: `${name} has no budget from ${formatMonth(data.month)}.`,
+      tone: 'info',
+      action: {
+        label: 'Undo',
+        run: () => restore.mutate({ category_id, month: data.month, amount: budget }),
+      },
+    })
+  }
+
   return (
     <div className="space-y-8">
       {budgeted.length > 0 ? (
         <>
-          <Section index={0}>
+          <Section>
             <Figure
               amount={data.left}
               absolute
@@ -72,7 +86,7 @@ function Budgets({ data, isLatest }: { data: BudgetMonth; isLatest: boolean }) {
               {formatMoney(data.net_spending)} spent of {formatMoney(data.available)}
             </p>
           </Section>
-          <ul className="rows stagger" style={{ '--index': 1 } as CSSProperties}>
+          <ul className="rows">
             {budgeted.map((row) => (
               <li key={row.category_id}>
                 <BudgetRow
@@ -92,7 +106,7 @@ function Budgets({ data, isLatest }: { data: BudgetMonth; isLatest: boolean }) {
       )}
 
       {others.length > 0 && (
-        <Section title="Without a budget" index={2}>
+        <Section title="Without a budget">
           <p className="mb-3 text-sm text-muted">
             {formatMoney(data.unbudgeted_spending)} spent, including anything uncategorized.
           </p>
@@ -139,6 +153,7 @@ function Budgets({ data, isLatest }: { data: BudgetMonth; isLatest: boolean }) {
           month={data.month}
           isLatest={isLatest}
           onClose={() => setEditingId(null)}
+          onStopped={() => offerRestore(editing)}
         />
       )}
     </div>
@@ -157,7 +172,7 @@ function BudgetRow({ row, month, onEdit }: BudgetRowProps) {
     <button
       type="button"
       onClick={onEdit}
-      className="grid w-full grid-cols-[1.375rem_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2.5 rounded-md px-3 py-4 text-left -outline-offset-2 transition-colors duration-100 hover:bg-raised md:grid-cols-[1.375rem_minmax(0,1fr)_18rem_8rem]"
+      className="grid w-full grid-cols-[1.375rem_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2.5 rounded-md px-3 py-4 text-left -outline-offset-2 transition-colors duration-100 hover:bg-raised active:bg-raised md:grid-cols-[1.375rem_minmax(0,1fr)_18rem_8rem]"
     >
       <CategoryIcon icon={row.icon} className="size-[1.375rem]" />
       <span className="min-w-0">
@@ -181,11 +196,11 @@ interface EditBudgetProps {
   month: string
   isLatest: boolean
   onClose: () => void
+  onStopped: () => void
 }
 
-function EditBudget({ row, month, isLatest, onClose }: EditBudgetProps) {
-  const save = useSetBudget()
-  const setRollover = useSetRollover()
+function EditBudget({ row, month, isLatest, onClose, onStopped }: EditBudgetProps) {
+  const save = useSetBudget({ showsOwnError: true })
   const [amount, setAmount] = useState(row.budget ?? '')
   const parsed = parseAmount(amount)
   const valid = parsed !== null && !isNegative(parsed)
@@ -217,22 +232,7 @@ function EditBudget({ row, month, isLatest, onClose }: EditBudgetProps) {
             )}
           </p>
         )}
-        {row.budget !== null && isLatest && (
-          <label className="flex items-center justify-between gap-4 text-sm">
-            <span>
-              <span className="block font-medium">Carry over to the next month</span>
-              <span className="text-muted">
-                Money left adds to next month's budget, and overspending reduces it.
-              </span>
-            </span>
-            <Switch
-              checked={row.rollover}
-              onCheckedChange={(rollover) =>
-                !setRollover.isPending && setRollover.mutate({ id: category_id, rollover })
-              }
-            />
-          </label>
-        )}
+        {isLatest && <CarryOver row={row} />}
         <Link
           to="/activity"
           search={{ category: category_id, ...monthRange(month) }}
@@ -240,16 +240,25 @@ function EditBudget({ row, month, isLatest, onClose }: EditBudgetProps) {
         >
           See {row.name} transactions
         </Link>
+        <FormError error={save.error} />
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" disabled={!valid || save.isPending}>
+          <Button type="submit" disabled={!valid} pending={save.isPending}>
             Save budget
           </Button>
           {row.budget !== null && (
             <Button
               variant="ghost"
-              disabled={save.isPending}
+              pending={save.isPending}
               onClick={() =>
-                save.mutate({ category_id, month, amount: null }, { onSuccess: onClose })
+                save.mutate(
+                  { category_id, month, amount: null },
+                  {
+                    onSuccess: () => {
+                      onClose()
+                      onStopped()
+                    },
+                  },
+                )
               }
             >
               Stop budgeting
@@ -258,5 +267,52 @@ function EditBudget({ row, month, isLatest, onClose }: EditBudgetProps) {
         </div>
       </form>
     </Dialog>
+  )
+}
+
+function CarryOver({ row }: { row: CategoryBudget }) {
+  const save = useSetRollover()
+  const [asking, setAsking] = useState(false)
+  const carry = row.carry !== null && !isZero(row.carry) ? row.carry : null
+  const set = (rollover: boolean) => save.mutate({ id: row.category_id, rollover })
+  return (
+    <div className="space-y-3 text-sm">
+      <label className="flex items-center justify-between gap-4">
+        <span>
+          <span className="block font-medium">Carry over to the next month</span>
+          <span className="text-muted">
+            Money left adds to next month's budget, and overspending reduces it.
+          </span>
+        </span>
+        <Switch
+          checked={save.isPending ? save.variables.rollover : row.rollover}
+          onCheckedChange={(rollover) => (!rollover && carry ? setAsking(true) : set(rollover))}
+        />
+      </label>
+      {asking && carry && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2">
+          <p>
+            This drops the {formatMoney(carry, { absolute: true })}{' '}
+            {isNegative(carry) ? 'overspending' : 'left over'} from earlier months.
+          </p>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" onClick={() => setAsking(false)}>
+              Keep it
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={() => {
+                setAsking(false)
+                set(false)
+              }}
+            >
+              Turn off
+            </Button>
+          </div>
+        </div>
+      )}
+      <FormError error={save.error} />
+    </div>
   )
 }

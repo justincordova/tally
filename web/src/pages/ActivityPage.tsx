@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useId, useRef, useState, type ComponentProps } from 'react'
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { getRouteApi } from '@tanstack/react-router'
+import { getRouteApi, Link } from '@tanstack/react-router'
 import { MagnifyingGlass, Receipt, SlidersHorizontal } from '@phosphor-icons/react'
 import {
   accountsQuery,
@@ -41,7 +41,10 @@ export function ActivityPage() {
   const search = route.useSearch()
   const navigate = route.useNavigate()
   const filters = toApiFilters(search)
-  const query = useInfiniteQuery(transactionsQuery(filters))
+  const query = useInfiniteQuery({
+    ...transactionsQuery(filters),
+    placeholderData: keepPreviousData,
+  })
   const [open, setOpen] = useState<Transaction | null>(null)
   const filtered = Object.keys(search).length > 0
 
@@ -65,7 +68,10 @@ export function ActivityPage() {
               </Empty>
             ) : (
               <Empty icon={Receipt} title="No transactions yet">
-                <p>Connect a bank or import a CSV file from the Accounts page to get started.</p>
+                <p>Connect a bank or import a CSV file to get started.</p>
+                <Link to="/accounts" className="text-link">
+                  Go to Accounts
+                </Link>
               </Empty>
             )
           }
@@ -93,7 +99,7 @@ export function ActivityPage() {
               {query.hasNextPage && (
                 <Button
                   variant="outline"
-                  disabled={query.isFetchingNextPage}
+                  pending={query.isFetchingNextPage || query.isPlaceholderData}
                   onClick={() => void query.fetchNextPage()}
                 >
                   {query.isFetchingNextPage ? 'Loading' : 'Show more'}
@@ -324,7 +330,8 @@ function DelayedInput({
 
   const text = draft.trim()
   const ready = text === '' || isReady(text)
-  const showsProblem = !ready && problem !== undefined
+  // Half an amount, such as "1,", isn't a mistake while it's being typed.
+  const showsProblem = !ready && !focused && problem !== undefined
 
   const commit = useEffectEvent(() => {
     if (!ready) return

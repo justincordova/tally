@@ -9,6 +9,8 @@ export class ApiError extends Error {
   }
 }
 
+const READ_TIMEOUT = 30_000
+
 let csrfToken = ''
 
 export function setCsrfToken(token: string) {
@@ -27,17 +29,25 @@ function buildUrl(path: string, query: Query = {}): string {
 }
 
 async function readError(response: Response): Promise<ApiError> {
-  const fallback = "Tally couldn't finish that. Try again in a moment."
+  // The web server answers with these while the api behind it is starting or stopped.
+  const fallback = [502, 503, 504].includes(response.status)
+    ? 'Tally is starting up or has stopped. Try again in a moment.'
+    : "Tally couldn't finish that. Try again in a moment."
   const body: unknown = await response.json().catch(() => null)
   const detail = body && typeof body === 'object' && 'detail' in body ? body.detail : null
+  // Matches the line in the server's log that says what really happened.
+  const reference =
+    body && typeof body === 'object' && 'request_id' in body
+      ? ` (Reference ${String(body.request_id)})`
+      : ''
   if (typeof detail === 'string') {
     const code = body && typeof body === 'object' && 'code' in body ? String(body.code) : undefined
-    return new ApiError(response.status, detail, code)
+    return new ApiError(response.status, detail + reference, code)
   }
   if (Array.isArray(detail) && detail[0] && typeof detail[0].msg === 'string') {
     return new ApiError(response.status, detail[0].msg)
   }
-  return new ApiError(response.status, fallback)
+  return new ApiError(response.status, fallback + reference)
 }
 
 interface RequestOptions {
@@ -64,6 +74,8 @@ export async function request<T>(
     method,
     headers,
     body: isForm ? body : body === undefined ? undefined : JSON.stringify(body),
+    // Only reads, because a sync or import may take longer and would carry on regardless.
+    signal: method === 'GET' ? AbortSignal.timeout(READ_TIMEOUT) : undefined,
   })
   return (response.status === 204 ? undefined : await response.json()) as T
 }
@@ -73,6 +85,9 @@ async function send(url: string, init: RequestInit): Promise<Response> {
   try {
     response = await fetch(url, { ...init, credentials: 'same-origin' })
   } catch (error) {
+    if (error instanceof DOMException && error.name === 'TimeoutError') {
+      throw new ApiError(0, 'Tally is taking too long to answer. Try again in a moment.')
+    }
     if (init.signal?.aborted) throw error
     throw new ApiError(0, "Can't reach Tally. Check that it's running, then try again.")
   }

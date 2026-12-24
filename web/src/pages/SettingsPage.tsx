@@ -5,10 +5,7 @@ import {
   ChatCircleText,
   Database,
   Keyboard,
-  Monitor,
-  Moon,
   Palette,
-  Sun,
   User,
   type Icon as PhosphorIcon,
 } from '@phosphor-icons/react'
@@ -17,6 +14,7 @@ import { useEditProfile, useLogoutOthers, useSession } from '@/api/session'
 import { AssistantSettings } from '@/components/assistant/AssistantSettings'
 import { Avatar } from '@/components/Avatar'
 import { PageHeader } from '@/components/PageHeader'
+import { QueryState } from '@/components/QueryState'
 import { Section } from '@/components/Section'
 import { SettingRow as Row } from '@/components/SettingRow'
 import { Button } from '@/components/ui/button'
@@ -24,11 +22,14 @@ import { Field, FormError } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Kbd } from '@/components/ui/kbd'
 import { Segmented } from '@/components/ui/segmented'
+import { backupProblem } from '@/lib/backups'
 import { cn } from '@/lib/cn'
 import { formatTime } from '@/lib/dates'
 import { showNotice } from '@/lib/notice'
-import { setTheme, useTheme, type Theme } from '@/lib/preferences'
+import { setTheme, useTheme } from '@/lib/preferences'
+import { REVIEW_SHORTCUTS } from '@/lib/shortcuts'
 import { SETTINGS_SECTIONS, type SettingsSection } from '@/lib/settings'
+import { THEMES } from '@/lib/themes'
 
 const route = getRouteApi('/settings')
 
@@ -78,7 +79,7 @@ export function SettingsPage() {
                   'flex h-9 shrink-0 items-center gap-2.5 rounded-md px-3 text-sm font-medium transition-colors duration-150 pointer-coarse:h-11',
                   name === section
                     ? 'bg-raised font-semibold text-ink [&_svg]:text-accent'
-                    : 'text-muted hover:bg-raised hover:text-ink',
+                    : 'text-muted hover:bg-raised active:bg-raised hover:text-ink',
                 )}
               >
                 <Icon className="size-4" aria-hidden />
@@ -139,7 +140,7 @@ function Profile() {
         >
           <Button
             variant="outline"
-            disabled={logoutOthers.isPending}
+            pending={logoutOthers.isPending}
             onClick={() =>
               logoutOthers.mutate(undefined, {
                 onSuccess: () => confirm('Other devices are logged out.'),
@@ -199,7 +200,7 @@ function EmailForm() {
           </Field>
         )}
         <FormError error={edit.error} />
-        <Button type="submit" disabled={!changed || edit.isPending}>
+        <Button type="submit" disabled={!changed} pending={edit.isPending}>
           Save email
         </Button>
       </form>
@@ -243,7 +244,7 @@ function PasswordForm() {
           </Field>
         </div>
         <FormError error={edit.error} />
-        <Button type="submit" disabled={edit.isPending}>
+        <Button type="submit" pending={edit.isPending}>
           Change password
         </Button>
       </form>
@@ -251,27 +252,22 @@ function PasswordForm() {
   )
 }
 
-const themeOption = (value: Theme, Icon: PhosphorIcon, text: string) => ({
+const THEME_OPTIONS = THEMES.map(({ value, label, icon: Icon }) => ({
   value,
   label: (
     <>
       <Icon aria-hidden />
-      {text}
+      {label}
     </>
   ),
-})
-const THEMES = [
-  themeOption('system', Monitor, 'Device'),
-  themeOption('light', Sun, 'Light'),
-  themeOption('dark', Moon, 'Dark'),
-]
+}))
 
 function Appearance() {
   const theme = useTheme()
   return (
     <Section title="Appearance">
       <Row label="Theme" hint="Device follows your computer or phone. Saved in this browser.">
-        <Segmented label="Theme" value={theme} options={THEMES} onChange={setTheme} />
+        <Segmented label="Theme" value={theme} options={THEME_OPTIONS} onChange={setTheme} />
       </Row>
     </Section>
   )
@@ -287,19 +283,27 @@ function Backups() {
 
 function BackupStatus() {
   const { mode } = useSession()
-  const { data: backup, error } = useQuery({ ...lastBackupQuery, enabled: mode !== 'demo' })
-  const failed = backup?.status === 'failed'
-
-  function describe(): string {
-    if (mode === 'demo') return 'Off in demo mode, because this data is generated.'
-    if (error) return error.message
-    if (backup === undefined) return 'Checking'
-    if (!backup) return 'No backup yet. Tally makes one a day once .env has a backup key.'
-    if (failed) return `The last one failed. ${backup.error ?? ''}`
-    if (backup.status === 'running') return 'Saving one now.'
-    return `Last saved ${formatTime(backup.started_at)}.`
+  const query = useQuery({ ...lastBackupQuery, enabled: mode !== 'demo' })
+  if (mode === 'demo') {
+    return <p className="text-sm text-muted">Off in demo mode, because this data is generated.</p>
   }
-  return <p className={cn('text-sm', failed ? 'text-over' : 'text-muted')}>{describe()}</p>
+  return (
+    <QueryState query={query}>
+      {(backup) => {
+        const problem = backupProblem(backup)
+        return (
+          <p className={cn('text-sm', problem ? 'text-over' : 'text-muted')}>
+            {problem ??
+              (!backup
+                ? 'No backup yet. Tally makes one a day once .env has a backup key.'
+                : backup.status === 'running'
+                  ? 'Saving one now.'
+                  : `Last saved ${formatTime(backup.started_at)}.`)}
+          </p>
+        )
+      }}
+    </QueryState>
+  )
 }
 
 const SHORTCUTS: { title: string; keys: [string[], string][] }[] = [
@@ -312,15 +316,7 @@ const SHORTCUTS: { title: string; keys: [string[], string][] }[] = [
   },
   {
     title: 'In Review',
-    keys: [
-      [['↓'], 'Next transaction (or J)'],
-      [['↑'], 'Previous transaction (or K)'],
-      [['Enter'], 'Mark reviewed'],
-      [['C'], 'Change category'],
-      [['X'], 'Exclude from totals'],
-      [['O'], 'Open details'],
-      [['U'], 'Undo the last review'],
-    ],
+    keys: REVIEW_SHORTCUTS.map(({ key, action }) => [[key], action]),
   },
 ]
 

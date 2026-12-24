@@ -8,8 +8,8 @@ const buttonStyles = cva(
     variants: {
       variant: {
         primary: 'bg-accent text-on-accent hover:bg-accent/90',
-        outline: 'border border-control bg-surface hover:bg-raised',
-        ghost: 'text-muted hover:bg-raised hover:text-ink',
+        outline: 'border border-control bg-surface hover:bg-raised active:bg-raised',
+        ghost: 'text-muted hover:bg-raised active:bg-raised hover:text-ink',
         danger: 'border border-over/40 bg-surface text-over hover:bg-over/10',
       },
       size: {
@@ -22,10 +22,31 @@ const buttonStyles = cva(
   },
 )
 
-type ButtonProps = ComponentProps<'button'> & VariantProps<typeof buttonStyles>
+interface ButtonProps extends ComponentProps<'button'>, VariantProps<typeof buttonStyles> {
+  /** Ignores presses while something is being saved. Unlike `disabled`, it keeps keyboard focus. */
+  pending?: boolean
+}
 
-export function Button({ variant, size, className, type = 'button', ...props }: ButtonProps) {
+export function Button({
+  variant,
+  size,
+  className,
+  type = 'button',
+  pending = false,
+  onClick,
+  ...props
+}: ButtonProps) {
   return (
-    <button type={type} className={cn(buttonStyles({ variant, size }), className)} {...props} />
+    <button
+      type={type}
+      aria-disabled={pending || undefined}
+      className={cn(buttonStyles({ variant, size }), className)}
+      onClick={(event) => {
+        // This also stops a submit button from sending its form again.
+        if (pending) event.preventDefault()
+        else onClick?.(event)
+      }}
+      {...props}
+    />
   )
 }

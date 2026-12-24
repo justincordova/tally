@@ -49,17 +49,43 @@ export function SplitEditor({ transaction, onSaved, onCancel }: SplitEditorProps
         ],
   )
 
+  /** The first part takes whatever the others leave, until its own amount is typed. */
+  const [follows, setFollows] = useState(transaction.splits.length === 0)
+  /** The part whose amount is being typed, so it isn't called wrong halfway through. */
+  const [typing, setTyping] = useState<number | null>(null)
+
   const cents = parts.map(({ amount }) => {
     const parsed = parseAmount(amount)
     return parsed === null ? 0 : toCents(parsed)
   })
-  const unreadable = parts.findIndex(({ amount }) => !isValid(amount))
+  const unreadable = parts.findIndex(({ key, amount }) => key !== typing && !isValid(amount))
   const remaining = total - cents.reduce((sum, value) => sum + value, 0)
   const ready = remaining === 0 && cents.every((value) => value > 0)
   const money = (value: number) => formatMoney(fromCents(value), {}, transaction.currency)
 
+  function update(next: Part[], following = follows) {
+    const [first, ...others] = next
+    if (!following || !first) return setParts(next)
+    const taken = others.reduce((sum, { amount }) => sum + toCents(parseAmount(amount) ?? '0'), 0)
+    setParts([{ ...first, amount: fromCents(Math.max(0, total - taken)) }, ...others])
+  }
+
   function change(key: number, edit: Partial<Part>) {
-    setParts(parts.map((part) => (part.key === key ? { ...part, ...edit } : part)))
+    const typedFirst = edit.amount !== undefined && key === parts[0]?.key
+    if (typedFirst) setFollows(false)
+    update(
+      parts.map((part) => (part.key === key ? { ...part, ...edit } : part)),
+      follows && !typedFirst,
+    )
+  }
+
+  function remove(key: number) {
+    const removedFirst = key === parts[0]?.key
+    if (removedFirst) setFollows(false)
+    update(
+      parts.filter((part) => part.key !== key),
+      follows && !removedFirst,
+    )
   }
 
   function submit(event: FormEvent) {
@@ -91,16 +117,20 @@ export function SplitEditor({ transaction, onSaved, onCancel }: SplitEditorProps
               inputMode="decimal"
               className="figures text-right"
               value={part.amount}
-              aria-invalid={!isValid(part.amount)}
+              aria-invalid={part.key !== typing && !isValid(part.amount)}
               aria-describedby={statusId}
-              onChange={(event) => change(part.key, { amount: event.target.value })}
+              onChange={(event) => {
+                setTyping(part.key)
+                change(part.key, { amount: event.target.value })
+              }}
+              onBlur={() => setTyping(null)}
             />
             <Button
               variant="ghost"
               size="icon"
               aria-label={`Remove part ${index + 1}`}
               disabled={parts.length <= 2}
-              onClick={() => setParts(parts.filter(({ key }) => key !== part.key))}
+              onClick={() => remove(part.key)}
             >
               <X />
             </Button>
@@ -148,7 +178,7 @@ export function SplitEditor({ transaction, onSaved, onCancel }: SplitEditorProps
       </div>
       <FormError error={save.error} />
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={!ready || save.isPending}>
+        <Button type="submit" disabled={!ready} pending={save.isPending}>
           Save split
         </Button>
         <Button variant="outline" onClick={onCancel}>
@@ -157,7 +187,7 @@ export function SplitEditor({ transaction, onSaved, onCancel }: SplitEditorProps
         {transaction.splits.length > 0 && (
           <Button
             variant="ghost"
-            disabled={save.isPending}
+            pending={save.isPending}
             onClick={() => save.mutate({ id: transaction.id, splits: [] }, { onSuccess: onSaved })}
           >
             Remove split

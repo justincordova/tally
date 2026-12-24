@@ -30,6 +30,11 @@ function readTheme(): Theme {
 export function setTheme(theme: Theme) {
   if (theme === 'system') delete document.documentElement.dataset.theme
   else document.documentElement.dataset.theme = theme
+  // Colors a phone's status bar to match. Each tag holds the color of one theme.
+  for (const tag of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
+    const { light, dark, own } = tag.dataset
+    tag.content = (theme === 'light' ? light : theme === 'dark' ? dark : own) ?? tag.content
+  }
   save(THEME_KEY, theme === 'system' ? null : theme)
 }
 

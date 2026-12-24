@@ -1,8 +1,10 @@
+import { useLayoutEffect, useRef } from 'react'
 import { CheckCircle, WarningCircle, X } from '@phosphor-icons/react'
 import { Button } from '@/components/ui/button'
+import { Kbd } from '@/components/ui/kbd'
 import { cn } from '@/lib/cn'
-
-import { dismissNotice, useNotice, type Notice } from '@/lib/notice'
+import { playExit } from '@/lib/motion'
+import { dismissNotice, holdNotice, releaseNotice, useNotice, type Notice } from '@/lib/notice'
 
 export function NoticeBar() {
   const notice = useNotice()
@@ -17,15 +19,37 @@ export function NoticeBar() {
 }
 
 function Toast({ notice }: { notice: Notice }) {
+  const box = useRef<HTMLDivElement>(null)
+  /** What had focus before the notice did. */
+  const before = useRef<EventTarget | null>(null)
   const isError = notice.tone === 'error'
   const Icon = isError ? WarningCircle : CheckCircle
+
+  useLayoutEffect(
+    () => () => {
+      const hadFocus = box.current?.contains(document.activeElement)
+      playExit([box.current], { inPlace: true })
+      const target = before.current
+      if (hadFocus && target instanceof HTMLElement && target.isConnected) target.focus()
+    },
+    [],
+  )
+
   return (
     <div
+      ref={box}
       data-notice
-      className="toast pointer-events-auto flex max-w-lg items-center gap-2.5 rounded-xl border border-control bg-surface py-1.5 pr-1.5 pl-3.5 text-sm shadow-pop"
+      onPointerEnter={holdNotice}
+      onPointerLeave={releaseNotice}
+      onFocus={(event) => {
+        holdNotice()
+        if (!event.currentTarget.contains(event.relatedTarget)) before.current = event.relatedTarget
+      }}
+      onBlur={releaseNotice}
+      className="toast pointer-events-auto flex max-w-lg min-w-0 items-center gap-2.5 rounded-xl border border-control bg-surface py-1.5 pr-1.5 pl-3.5 text-sm shadow-pop data-[state=closed]:animate-fade-out data-[state=closed]:transition-none"
     >
       <Icon className={cn('size-4 shrink-0', isError ? 'text-over' : 'text-accent')} aria-hidden />
-      <p className="py-1.5">{notice.message}</p>
+      <p className="min-w-0 py-1.5 break-words">{notice.message}</p>
       {notice.action && (
         <Button
           variant="ghost"
@@ -33,10 +57,16 @@ function Toast({ notice }: { notice: Notice }) {
           className="text-accent hover:text-accent"
           onClick={() => {
             notice.action?.run()
-            dismissNotice()
+            // The action may have shown a notice of its own.
+            dismissNotice(notice)
           }}
         >
           {notice.action.label}
+          {notice.action.shortcut && (
+            <span className="max-md:hidden" aria-hidden>
+              <Kbd>{notice.action.shortcut}</Kbd>
+            </span>
+          )}
         </Button>
       )}
       <Button
@@ -44,7 +74,7 @@ function Toast({ notice }: { notice: Notice }) {
         size="icon"
         className="size-8"
         aria-label="Dismiss"
-        onClick={() => dismissNotice()}
+        onClick={() => dismissNotice(notice)}
       >
         <X />
       </Button>

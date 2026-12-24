@@ -43,7 +43,7 @@ function Heading({ label, unit, onStep, nextDisabled, onOpen }: HeadingProps) {
         <button
           type="button"
           onClick={onOpen}
-          className="flex h-8 items-center gap-1 rounded-md px-2 text-sm font-semibold hover:bg-raised"
+          className="flex h-8 items-center gap-1 pointer-coarse:h-11 rounded-md px-2 text-sm font-semibold hover:bg-raised active:bg-raised"
         >
           <span aria-live="polite">{label}</span>
           <CaretDown className="size-3.5 text-muted" aria-hidden />
@@ -77,7 +77,7 @@ export function MonthGrid({ value, latest, onPick, takeFocus = false }: MonthGri
   const [year, setYear] = useState(Number(value.slice(0, 4)))
   const lastYear = latest ? Number(latest.slice(0, 4)) : 2099
   return (
-    <div className="w-60">
+    <div className="w-60 pointer-coarse:w-[19rem]">
       <Heading
         label={String(year)}
         unit="year"
@@ -98,8 +98,10 @@ export function MonthGrid({ value, latest, onPick, takeFocus = false }: MonthGri
               aria-pressed={chosen}
               onClick={() => onPick(month)}
               className={cn(
-                'h-10 rounded-md text-sm transition-colors duration-100 disabled:opacity-35',
-                chosen ? 'bg-accent font-medium text-on-accent' : 'enabled:hover:bg-raised',
+                'h-10 rounded-md pointer-coarse:h-11 text-sm transition-colors duration-100 disabled:opacity-35',
+                chosen
+                  ? 'bg-accent font-medium text-on-accent'
+                  : 'enabled:hover:bg-raised active:bg-raised',
               )}
             >
               {formatShortMonth(month)}
@@ -185,7 +187,7 @@ export function Calendar({ from, to, today, onPick }: CalendarProps) {
   }
 
   return (
-    <div className="w-60">
+    <div className="w-60 pointer-coarse:w-[19rem]">
       <Heading
         label={formatMonth(month)}
         unit="month"
@@ -230,8 +232,10 @@ export function Calendar({ from, to, today, onPick }: CalendarProps) {
                 onClick={() => choose(day)}
                 onPointerEnter={() => start && setCursor(day)}
                 className={cn(
-                  'relative grid h-9 w-full place-items-center rounded-md text-sm transition-colors duration-100',
-                  isFirst || isLast ? 'bg-accent font-medium text-on-accent' : 'hover:bg-raised',
+                  'relative grid h-9 w-full pointer-coarse:h-11 place-items-center rounded-md text-sm transition-colors duration-100',
+                  isFirst || isLast
+                    ? 'bg-accent font-medium text-on-accent'
+                    : 'hover:bg-raised active:bg-raised',
                   day > today && !inside && 'text-muted',
                 )}
               >
@@ -244,6 +248,9 @@ export function Calendar({ from, to, today, onPick }: CalendarProps) {
           )
         })}
       </div>
+      <p role="status" className="mt-2 text-center text-xs text-muted">
+        {start ? 'Now choose the last day' : 'Choose the first day'}
+      </p>
     </div>
   )
 }

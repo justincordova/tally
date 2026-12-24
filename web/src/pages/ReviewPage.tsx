@@ -12,32 +12,29 @@ import { useMerchantRule } from '@/api/merchant-rule'
 import {
   markInLists,
   transactionsQuery,
+  useReviewBefore,
   useReviewTransactions,
   useUndoReview,
   useUpdateTransaction,
 } from '@/api/queries'
-import type { Transaction } from '@/api/types'
+import { useSession } from '@/api/session'
+import type { ReviewResult, Transaction } from '@/api/types'
 import { Amount } from '@/components/Amount'
+import { EditRule } from '@/components/categories/Rules'
 import { CategoryPicker } from '@/components/CategoryPicker'
 import { PageHeader } from '@/components/PageHeader'
 import { Empty, QueryState } from '@/components/QueryState'
 import { TransactionDialog } from '@/components/TransactionDialog'
 import { Button } from '@/components/ui/button'
+import { ConfirmButton } from '@/components/ui/confirm-button'
 import { Kbd } from '@/components/ui/kbd'
 import { cn } from '@/lib/cn'
-import { formatDay } from '@/lib/dates'
-import { measureRows, slideRows } from '@/lib/motion'
-import { dismissNotice, showNotice, type Notice } from '@/lib/notice'
+import { formatDay, formatMonthName, monthOf } from '@/lib/dates'
+import { measureRows, skipMotion, slideRows } from '@/lib/motion'
+import { dismissNotice, showNotice, useNotice, type Notice } from '@/lib/notice'
+import type { RuleDraft } from '@/lib/rules'
+import { REVIEW_SHORTCUTS } from '@/lib/shortcuts'
 import { categoryLabel, nameOf } from '@/lib/transactions'
-
-const SHORTCUTS = [
-  ['↑ ↓', 'Move'],
-  ['Enter', 'Mark reviewed'],
-  ['C', 'Change category'],
-  ['X', 'Exclude'],
-  ['O', 'Open details'],
-  ['U', 'Undo'],
-]
 
 /** How far each key moves through the list. */
 const STEPS: Record<string, number> = { j: 1, arrowdown: 1, k: -1, arrowup: -1 }
@@ -75,9 +72,12 @@ interface InboxProps {
 
 function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
   const client = useQueryClient()
+  const month = monthOf(useSession().today)
   const update = useUpdateTransaction()
   const rule = useMerchantRule()
   const review = useReviewTransactions()
+  const reviewBefore = useReviewBefore()
+  const notice = useNotice()
   const undoReview = useUndoReview()
   // Rows leave as soon as they are reviewed, without waiting for the list to reload.
   const [done, setDone] = useState<ReadonlySet<number>>(new Set())
@@ -87,6 +87,9 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
   /** How many were reviewed since the page opened. */
   const [counted, setCounted] = useState(0)
   const [open, setOpen] = useState<Transaction | null>(null)
+  const [draft, setDraft] = useState<RuleDraft | null>(null)
+  /** The notice offering to always use the category just chosen. */
+  const [offer, setOffer] = useState<Notice | null>(null)
   const list = useRef<HTMLUListElement>(null)
   const emptyInbox = useRef<HTMLDivElement>(null)
   const before = useRef(new Map<string, number>())
@@ -184,7 +187,7 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
     latest.notice = {
       message: ids.length === 1 ? 'Marked as reviewed.' : `Marked ${ids.length} as reviewed.`,
       tone: 'info',
-      action: { label: 'Undo', run: () => void undo(latest) },
+      action: { label: 'Undo', shortcut: 'U', run: () => void undo(latest) },
     }
     showNotice(latest.notice)
   }
@@ -196,14 +199,27 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
   function offerRule(changed: Transaction) {
     const { category } = changed
     if (!category || !rule.ready || rule.isSaved(changed, category)) return
-    showNotice({
+    const start = rule.draft(changed, category)
+    const next: Notice = {
       message: `${nameOf(changed)} is now ${category.name}.`,
       tone: 'info',
       action: {
         label: 'Always do this',
+        shortcut: 'A',
         run: () =>
-          rule.save(changed, category, ({ message }) => showNotice({ message, tone: 'error' })),
+          start
+            ? setDraft(start)
+            : rule.save(changed, category, ({ message }) => showNotice({ message, tone: 'error' })),
       },
+    }
+    setOffer(next)
+    showNotice(next)
+  }
+
+  function confirmBefore({ reviewed }: ReviewResult) {
+    showNotice({
+      message: `Marked ${reviewed} earlier ${reviewed === 1 ? 'transaction' : 'transactions'} as reviewed.`,
+      tone: 'info',
     })
   }
 
@@ -249,8 +265,14 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
         if (!event.repeat) void markReviewed([active.id])
         break
       case 'c':
+        skipMotion()
         if (canCategorize(active)) setPicking(active.id)
         else setOpen(active)
+        break
+      case 'a':
+        if (!offer || notice !== offer) return
+        dismissNotice(offer)
+        offer.action?.run()
         break
       case 'x':
         if (!event.repeat && !update.isPending) {
@@ -258,6 +280,7 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
         }
         break
       case 'o':
+        skipMotion()
         setOpen(active)
         break
       case 'u':
@@ -270,7 +293,10 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
   }
 
   const details = (
-    <TransactionDialog transaction={open} onClose={() => setOpen(null)} onChange={setOpen} />
+    <>
+      <TransactionDialog transaction={open} onClose={() => setOpen(null)} onChange={setOpen} />
+      {draft && <EditRule rule={null} draft={draft} onClose={() => setDraft(null)} />}
+    </>
   )
 
   if (rows.length === 0) {
@@ -299,22 +325,35 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <dl className="hidden flex-wrap gap-x-4 gap-y-1 text-sm text-muted md:flex">
-          {SHORTCUTS.map(([key, action]) => (
+          {REVIEW_SHORTCUTS.filter(({ hint }) => hint).map(({ key, hint }) => (
             <div key={key} className="flex items-center gap-1.5">
               <dt>
                 <Kbd>{key}</Kbd>
               </dt>
-              <dd>{action}</dd>
+              <dd>{hint}</dd>
             </div>
           ))}
         </dl>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => void markReviewed(rows.map(({ id }) => id))}
-        >
-          Mark all {rows.length} reviewed
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {hasMore && (
+            <ConfirmButton
+              size="sm"
+              label={`Mark everything before ${formatMonthName(month)} reviewed`}
+              keepLabel="Not now"
+              pending={reviewBefore.isPending}
+              onConfirm={() => reviewBefore.mutate(`${month}-01`, { onSuccess: confirmBefore })}
+            />
+          )}
+          {rows.length > 1 && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void markReviewed(rows.map(({ id }) => id))}
+            >
+              Mark {hasMore ? 'these' : 'all'} {rows.length} reviewed
+            </Button>
+          )}
+        </div>
       </div>
       {counted > 0 && <p className="figures mb-4 text-sm text-muted">{counted} reviewed</p>}
       <ul ref={list} aria-label="Transactions to review" onKeyDown={onKeyDown} className="rows">

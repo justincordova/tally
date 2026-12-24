@@ -2,19 +2,25 @@ import type { ReactNode } from 'react'
 import type { UseQueryResult } from '@tanstack/react-query'
 import type { Icon as PhosphorIcon } from '@phosphor-icons/react'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/cn'
 
-type QueryLike<T> = Pick<UseQueryResult<T>, 'data' | 'error' | 'refetch' | 'isFetching'>
+type QueryLike<T> = Pick<UseQueryResult<T>, 'data' | 'error' | 'refetch' | 'isFetching'> & {
+  isPlaceholderData?: boolean
+}
 
 interface QueryStateProps<T> {
   query: QueryLike<T>
   children: (data: T) => ReactNode
 }
 
-/** Shows a page's loading and error states. Old data stays visible when a refresh fails. */
+/**
+ * Shows a page's loading and error states. Old data stays visible when a refresh fails, and
+ * dims while a different month or filter loads in its place.
+ */
 export function QueryState<T>({ query, children }: QueryStateProps<T>) {
-  const { data, error, refetch, isFetching } = query
+  const { data, error, refetch, isFetching, isPlaceholderData = false } = query
   const retry = (
-    <Button variant="outline" size="sm" disabled={isFetching} onClick={() => void refetch()}>
+    <Button variant="outline" size="sm" pending={isFetching} onClick={() => void refetch()}>
       Try again
     </Button>
   )
@@ -35,21 +41,25 @@ export function QueryState<T>({ query, children }: QueryStateProps<T>) {
           {retry}
         </div>
       )}
-      {children(data)}
+      <div
+        aria-busy={isPlaceholderData}
+        className={cn(
+          'transition-opacity duration-150',
+          isPlaceholderData && 'opacity-60 delay-150',
+        )}
+      >
+        {children(data)}
+      </div>
     </>
   )
 }
 
+/** Most pages load too fast to need this, so it waits a moment before showing. */
 function Loading() {
   return (
-    <div role="status" className="space-y-4">
-      <span className="sr-only">Loading</span>
-      <div className="h-48 animate-pulse rounded-xl bg-raised" />
-      <div className="grid gap-4 md:grid-cols-2">
-        <div className="h-36 animate-pulse rounded-xl bg-raised" />
-        <div className="h-36 animate-pulse rounded-xl bg-raised" />
-      </div>
-    </div>
+    <p role="status" className="min-h-60 animate-fade-in py-8 text-muted [animation-delay:300ms]">
+      Loading
+    </p>
   )
 }
 

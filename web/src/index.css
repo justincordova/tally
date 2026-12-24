@@ -281,6 +281,16 @@
     user-select: none;
   }
 
+  /* Set for a moment after a shortcut, because motion only gets in the way of repeated keys */
+  html[data-instant],
+  html[data-instant] *,
+  html[data-instant] ::before,
+  html[data-instant] ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     *,
     ::before,
@@ -295,12 +305,8 @@
 }
 
 @layer components {
-  .chart-drawing {
-    animation: draw-across 700ms var(--ease-out) backwards;
-  }
-
   .meter-fill {
-    transition: width 600ms var(--ease-out);
+    transition: width 400ms var(--ease-out);
 
     @starting-style {
       width: 0 !important;
@@ -311,10 +317,6 @@
   .digit {
     transform: translateY(calc(var(--digit) * -10%));
     transition: transform 600ms var(--ease-out);
-
-    @starting-style {
-      transform: none;
-    }
   }
 
   .toast {

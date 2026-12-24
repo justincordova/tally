@@ -9,8 +9,8 @@ import {
   type RouterHistory,
 } from '@tanstack/react-router'
 import { AppShell } from '@/components/AppShell'
+import { PageError } from '@/components/PageError'
 import { PageHeader } from '@/components/PageHeader'
-import { Button } from '@/components/ui/button'
 import { isMonth } from '@/lib/dates'
 import { IS_STATIC_DEMO } from '@/lib/demo'
 import { readActivitySearch } from '@/lib/filters'
@@ -26,12 +26,7 @@ const root = createRootRoute({
       </Link>
     </>
   ),
-  errorComponent: ({ reset }) => (
-    <main role="alert" className="grid min-h-dvh place-content-center justify-items-center gap-4">
-      <p>Something went wrong on this page.</p>
-      <Button onClick={reset}>Try again</Button>
-    </main>
-  ),
+  errorComponent: PageError,
 })
 
 const readMonth = (search: Record<string, unknown>): { month?: string } =>
@@ -106,7 +101,14 @@ const routeTree = root.addChildren([
 export function createAppRouter(
   history: RouterHistory = IS_STATIC_DEMO ? createHashHistory() : createBrowserHistory(),
 ) {
-  return createRouter({ routeTree, history, scrollRestoration: true })
+  return createRouter({
+    routeTree,
+    history,
+    scrollRestoration: true,
+    // Loads a page's code on hover, so clicking feels instant.
+    defaultPreload: 'intent',
+    defaultErrorComponent: PageError,
+  })
 }
 
 declare module '@tanstack/react-router' {

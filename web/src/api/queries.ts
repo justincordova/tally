@@ -1,14 +1,17 @@
 import {
   infiniteQueryOptions,
   queryOptions,
+  useIsMutating,
   useMutation,
   useQueryClient,
   type InfiniteData,
+  type MutationKey,
   type QueryClient,
 } from '@tanstack/react-query'
 import { request } from '@/api/client'
 import type {
   Account,
+  AccountEdit,
   AccountType,
   BudgetMonth,
   Category,
@@ -16,6 +19,7 @@ import type {
   Dashboard,
   ImportResult,
   PlaidItems,
+  ReviewResult,
   Rule,
   RulePattern,
   Series,
@@ -172,10 +176,10 @@ export function useUpdateTransaction() {
   })
 }
 
-export function useSaveSplits() {
+export function useSaveSplits({ showsOwnError = true } = {}) {
   const client = useQueryClient()
   return useMutation({
-    meta: { showsOwnError: true },
+    meta: { showsOwnError },
     mutationFn: ({ id, splits }: { id: number; splits: SplitInput[] }) =>
       request<Transaction>('PUT', `/transactions/${id}/splits`, { body: { splits } }),
     onSuccess: (changed) => replaceTransaction(client, changed),
@@ -187,22 +191,22 @@ export function useReviewTransactions() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (ids: number[]) =>
-      request<{ reviewed: number; remaining: number }>('POST', '/transactions/review', {
-        body: { ids },
-      }),
+      request<ReviewResult>('POST', '/transactions/review', { body: { ids } }),
     onSuccess: () => refreshTotals(client),
   })
 }
+
+/** Clears everything dated earlier than a day, including rows that aren't loaded. */
+export const useReviewBefore = () =>
+  useChange((before: string) =>
+    request<ReviewResult>('POST', '/transactions/review', { body: { before } }),
+  )
 
 export function useUndoReview() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (ids: number[]) =>
-      Promise.all(
-        ids.map((id) =>
-          request<Transaction>('PATCH', `/transactions/${id}`, { body: { reviewed: false } }),
-        ),
-      ),
+      request<ReviewResult>('POST', '/transactions/review', { body: { ids, reviewed: false } }),
     onSettled: () => {
       refreshTotals(client)
       void client.invalidateQueries({ queryKey: ['transactions'] })
@@ -213,10 +217,14 @@ export function useUndoReview() {
 /** For changes that can touch any number on screen, such as rules, imports, and syncs. */
 function useChange<Input, Output>(
   mutationFn: (input: Input) => Promise<Output>,
-  { showsOwnError = false } = {},
+  {
+    showsOwnError = false,
+    mutationKey,
+  }: { showsOwnError?: boolean; mutationKey?: MutationKey } = {},
 ) {
   const client = useQueryClient()
   return useMutation({
+    mutationKey,
     mutationFn,
     meta: { showsOwnError },
     onSuccess: () =>
@@ -224,10 +232,11 @@ function useChange<Input, Output>(
   })
 }
 
-export const useSetBudget = () =>
+export const useSetBudget = (options?: { showsOwnError: boolean }) =>
   useChange(
     ({ category_id, ...body }: { category_id: number; month: string; amount: string | null }) =>
       request<BudgetMonth>('PUT', `/budgets/${category_id}`, { body }),
+    options,
   )
 
 export const useDismissSeries = () =>
@@ -239,6 +248,7 @@ interface NewAccount {
   name: string
   type: AccountType
   current_balance: string
+  currency: string
 }
 
 export const useCreateAccount = () =>
@@ -248,7 +258,7 @@ export const useCreateAccount = () =>
 
 export const useUpdateAccount = () =>
   useChange(
-    ({ id, ...body }: { id: number; name?: string; hidden?: boolean; current_balance?: string }) =>
+    ({ id, ...body }: AccountEdit & { id: number }) =>
       request<Account>('PATCH', `/accounts/${id}`, { body }),
     { showsOwnError: true },
   )
@@ -270,8 +280,10 @@ export const useSaveCategory = () =>
   )
 
 export const useSetRollover = () =>
-  useChange(({ id, rollover }: { id: number; rollover: boolean }) =>
-    request<Category>('PATCH', `/categories/${id}`, { body: { rollover } }),
+  useChange(
+    ({ id, rollover }: { id: number; rollover: boolean }) =>
+      request<Category>('PATCH', `/categories/${id}`, { body: { rollover } }),
+    { showsOwnError: true },
   )
 
 export const useDeleteCategory = () =>
@@ -291,29 +303,37 @@ export const useSaveRule = () =>
   )
 
 export const useDeleteRule = () =>
-  useChange((id: number) => request<void>('DELETE', `/rules/${id}`))
+  useChange((id: number) => request<void>('DELETE', `/rules/${id}`), { showsOwnError: true })
 
 export const useOrderRules = () =>
   useChange((ids: number[]) => request<Rule[]>('PUT', '/rules/order', { body: { ids } }))
 
+const SYNC_KEY = ['sync']
+
+/** Whether a sync is running, wherever in the app it was started. */
+export const useIsSyncing = () => useIsMutating({ mutationKey: SYNC_KEY }) > 0
+
 /** Pass a message to show it instead of the usual one when the sync works. */
 export const useSync = () =>
-  useChange(async (doneMessage: string | void) => {
-    const runs = await request<SyncRun[]>('POST', '/sync')
-    const failed = runs.find(({ status }) => status === 'failed')
-    const added = runs.reduce((sum, run) => sum + run.added, 0)
-    showNotice(
-      failed
-        ? { message: failed.error ?? "A bank couldn't sync.", tone: 'error' }
-        : {
-            message:
-              doneMessage ??
-              `Up to date. ${added} new ${added === 1 ? 'transaction' : 'transactions'}.`,
-            tone: 'info',
-          },
-    )
-    return runs
-  })
+  useChange(
+    async (doneMessage: string | void) => {
+      const runs = await request<SyncRun[]>('POST', '/sync')
+      const failed = runs.find(({ status }) => status === 'failed')
+      const added = runs.reduce((sum, run) => sum + run.added, 0)
+      showNotice(
+        failed
+          ? { message: failed.error ?? "A bank couldn't sync.", tone: 'error' }
+          : {
+              message:
+                doneMessage ??
+                `Up to date. ${added} new ${added === 1 ? 'transaction' : 'transactions'}.`,
+              tone: 'info',
+            },
+      )
+      return runs
+    },
+    { mutationKey: SYNC_KEY },
+  )
 
 export const useRemoveBank = () =>
   useChange(
@@ -325,4 +345,13 @@ export const useRemoveBank = () =>
 export const useImport = () =>
   useChange((body: FormData) => request<ImportResult>('POST', '/imports', { body }), {
     showsOwnError: true,
+  })
+
+export const useUndoImport = () =>
+  useChange(async (runId: number) => {
+    const { deleted } = await request<{ deleted: number }>('DELETE', `/imports/${runId}`)
+    showNotice({
+      message: `Import undone. ${deleted === 1 ? '1 transaction' : `${deleted} transactions`} removed.`,
+      tone: 'info',
+    })
   })

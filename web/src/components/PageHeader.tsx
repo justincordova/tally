@@ -11,7 +11,7 @@ export function PageHeader({ title, description, children }: PageHeaderProps) {
     document.title = `${title} - Tally`
   }, [title])
   return (
-    <header className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+    <header className="mb-6 flex min-h-9 flex-wrap items-end justify-between gap-x-6 gap-y-3">
       <div className="min-w-0">
         <h1 className="font-display text-[1.75rem] leading-tight font-semibold tracking-[-0.02em]">
           {title}

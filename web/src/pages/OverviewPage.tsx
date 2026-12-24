@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
 import { Bank, CaretRight, Repeat, Tray, TrendUp } from '@phosphor-icons/react'
 import { dashboardQuery, plaidItemsQuery } from '@/api/queries'
@@ -25,7 +25,7 @@ import {
   monthOf,
   monthRange,
 } from '@/lib/dates'
-import { formatMoney, isNegative, isZero, sumMoney } from '@/lib/money'
+import { formatMoney, fromCents, isNegative, isZero, sumMoney, toCents } from '@/lib/money'
 
 const CashFlowChart = lazy(() =>
   import('@/components/Charts').then((charts) => ({ default: charts.CashFlowChart })),
@@ -42,17 +42,20 @@ export function OverviewPage() {
   const navigate = route.useNavigate()
   const latest = monthOf(today)
   const { data: banks } = useQuery(plaidItemsQuery)
-  const query = useQuery(dashboardQuery(month === latest ? undefined : month))
+  const query = useQuery({
+    ...dashboardQuery(month === latest ? undefined : month),
+    placeholderData: keepPreviousData,
+  })
 
   return (
     <>
       <PageHeader title="Overview">
+        {banks && banks.items.length > 0 && <SyncButton />}
         <MonthNav
           month={month}
           latest={latest}
           onChange={(next) => void navigate({ search: next === latest ? {} : { month: next } })}
         />
-        {banks && banks.items.length > 0 && <SyncButton />}
       </PageHeader>
       <QueryState query={query}>
         {(data) =>
@@ -84,7 +87,7 @@ function Report({ data }: { data: Dashboard }) {
   const hasAside = hasChanges || data.is_current
   return (
     <div className="grid gap-x-10 gap-y-9 lg:grid-cols-6">
-      <Section index={0} className={hasAside ? 'lg:col-span-4' : 'lg:col-span-6'}>
+      <Section className={hasAside ? 'lg:col-span-4' : 'lg:col-span-6'}>
         <Headline data={data} />
         <MonthChart key={data.month} {...data} />
         {data.left_to_spend !== null && <BudgetNote data={data} />}
@@ -92,7 +95,7 @@ function Report({ data }: { data: Dashboard }) {
       {hasAside && (
         <div className="flex min-w-0 flex-col gap-8 lg:col-span-2">
           {hasChanges && (
-            <Section title="What changed" index={2}>
+            <Section title="What changed">
               <ul className="space-y-4 text-sm">
                 {data.changes.map((change, index) => (
                   <li key={index} className="flex gap-3">
@@ -109,16 +112,15 @@ function Report({ data }: { data: Dashboard }) {
         </div>
       )}
       <ClosestBudgets data={data} />
-      <Section title="Cash flow" index={4} className="lg:col-span-3 xl:col-span-2">
+      <Section title="Cash flow" className="lg:col-span-3 xl:col-span-2">
         <Suspense fallback={<div className="h-48" />}>
-          <CashFlowChart months={data.cash_flow} />
+          <CashFlowChart months={data.cash_flow} today={data.today} />
         </Suspense>
       </Section>
       {data.net_worth !== null && (
         <Section
           title="Net worth today"
           action={<MoreLink to="/accounts">Accounts</MoreLink>}
-          index={5}
           className="lg:col-span-6 xl:col-span-2"
         >
           <RollingMoney
@@ -144,7 +146,7 @@ function MoreLink({
   return (
     <Link
       to={to}
-      className="group -mr-2 flex h-8 items-center gap-0.5 rounded-md pr-1 pl-2 text-sm text-muted transition-colors duration-150 hover:bg-raised hover:text-ink"
+      className="group -mr-2 flex h-8 items-center gap-0.5 pointer-coarse:h-11 rounded-md pr-1 pl-2 text-sm text-muted transition-colors duration-150 hover:bg-raised active:bg-raised hover:text-ink"
     >
       {children}
       <CaretRight
@@ -239,11 +241,12 @@ function Pace({ data }: { data: Dashboard }) {
 function AfterBills({ data }: { data: Dashboard }) {
   const { left_to_spend: left, left_after_bills: after } = data
   if (after === null || left === null || isNegative(left) || after === left) return null
+  const bills = formatMoney(fromCents(toCents(left) - toCents(after)))
   return (
     <span className="block">
       {isNegative(after)
-        ? `Bills still due will put you ${formatMoney(after, { absolute: true })} over.`
-        : `${formatMoney(after)} left once the bills still due are paid.`}
+        ? `${bills} of bills still due in your budgets will put you ${formatMoney(after, { absolute: true })} over.`
+        : `${formatMoney(after)} left once ${bills} of bills in your budgets are paid.`}
     </span>
   )
 }
@@ -297,11 +300,7 @@ function Change({ change, month, isCurrent }: ChangeProps) {
 function UpcomingBills({ bills }: { bills: Dashboard['bills_due'] }) {
   const total = sumMoney(bills.map(({ amount }) => amount))
   return (
-    <Section
-      title="Still due this month"
-      action={<MoreLink to="/recurring">Recurring</MoreLink>}
-      index={2}
-    >
+    <Section title="Still due this month" action={<MoreLink to="/recurring">Recurring</MoreLink>}>
       {bills.length === 0 ? (
         <p className="text-sm text-muted">No more bills expected this month.</p>
       ) : (
@@ -341,23 +340,32 @@ function ClosestBudgets({ data }: { data: Dashboard }) {
     <Section
       title="Budgets closest to their limit"
       action={<MoreLink to="/budgets">Budgets</MoreLink>}
-      index={3}
       className="lg:col-span-3 xl:col-span-2"
     >
       {data.closest_budgets.length === 0 ? (
-        <p className="text-sm text-muted">No budgets for {formatMonth(data.month)}.</p>
+        <p className="text-sm text-muted">
+          {data.available === null
+            ? `No budgets for ${formatMonth(data.month)}.`
+            : 'Nothing spent from your budgets yet.'}
+        </p>
       ) : (
-        <ul className="space-y-4 pt-1">
+        <ul className="-my-1">
           {data.closest_budgets.map((row) => (
-            <li key={row.category_id} className="flex gap-3">
-              <CategoryIcon icon={row.icon} className="size-[1.375rem]" />
-              <div className="min-w-0 flex-1 space-y-2">
-                <p className="flex justify-between gap-4 text-sm">
-                  <span className="truncate font-medium">{row.name}</span>
-                  <BudgetStatus row={row} />
-                </p>
-                <BudgetBar row={row} />
-              </div>
+            <li key={row.category_id}>
+              <Link
+                to="/activity"
+                search={{ category: row.category_id, ...monthRange(data.month) }}
+                className="-mx-2 flex gap-3 rounded-md px-2 py-2 transition-colors duration-100 hover:bg-raised active:bg-raised"
+              >
+                <CategoryIcon icon={row.icon} className="size-[1.375rem]" />
+                <span className="min-w-0 flex-1 space-y-2">
+                  <span className="flex justify-between gap-4 text-sm">
+                    <span className="truncate font-medium">{row.name}</span>
+                    <BudgetStatus row={row} />
+                  </span>
+                  <BudgetBar row={row} />
+                </span>
+              </Link>
             </li>
           ))}
         </ul>

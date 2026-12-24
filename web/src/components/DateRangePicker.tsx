@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { CalendarBlank, CaretDown } from '@phosphor-icons/react'
+import { CalendarBlank } from '@phosphor-icons/react'
 import { Popover } from 'radix-ui'
 import { Calendar } from '@/components/Calendar'
+import { DropdownCaret } from '@/components/ui/dropdown'
 import { PopoverContent } from '@/components/ui/popover'
 import { cn } from '@/lib/cn'
 import {
@@ -65,19 +66,19 @@ export function DateRangePicker({ from, to, today, onChange, className }: DateRa
       <Popover.Trigger
         aria-label={`Dates: ${text}`}
         className={cn(
-          'flex h-9.5 items-center gap-2 rounded-md border bg-surface px-3 text-sm font-medium whitespace-nowrap transition-[background-color,border-color,scale] duration-150 hover:bg-raised active:scale-[0.98]',
+          'group/dropdown flex h-9.5 items-center gap-2 rounded-md border bg-surface px-3 text-sm font-medium whitespace-nowrap transition-[background-color,border-color,scale] duration-150 hover:bg-raised active:bg-raised active:scale-[0.98] data-[state=open]:border-accent data-[state=open]:ring-3 data-[state=open]:ring-accent/20 pointer-coarse:h-11',
           active ? 'border-accent text-accent' : 'border-control',
           className,
         )}
       >
         <CalendarBlank className="size-4" aria-hidden />
         <span className="flex-1 truncate text-left">{text}</span>
-        <CaretDown className="size-4 opacity-60" aria-hidden />
+        <DropdownCaret />
       </Popover.Trigger>
       <PopoverContent
         align="end"
         aria-label="Choose dates"
-        className="flex max-sm:w-[min(21rem,calc(100vw-1.5rem))] max-sm:flex-col"
+        className="flex max-sm:w-[min(22rem,calc(100vw-1.5rem))] max-sm:flex-col"
       >
         <div className="flex gap-0.5 border-line p-2 max-sm:grid max-sm:grid-cols-3 max-sm:border-b sm:w-36 sm:flex-col sm:border-r">
           {presets(today).map(({ label, range }) => {
@@ -89,8 +90,10 @@ export function DateRangePicker({ from, to, today, onChange, className }: DateRa
                 aria-pressed={chosen}
                 onClick={() => pick(range)}
                 className={cn(
-                  'h-8 rounded-md px-2.5 text-left text-sm whitespace-nowrap transition-colors duration-100 pointer-coarse:h-10',
-                  chosen ? 'bg-accent-soft font-medium text-accent' : 'hover:bg-raised',
+                  'h-8 rounded-md px-2.5 text-left text-sm whitespace-nowrap transition-colors duration-100 pointer-coarse:h-11',
+                  chosen
+                    ? 'bg-accent-soft font-medium text-accent'
+                    : 'hover:bg-raised active:bg-raised',
                 )}
               >
                 {label}

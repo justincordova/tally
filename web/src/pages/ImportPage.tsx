@@ -5,12 +5,12 @@ import { CaretLeft } from '@phosphor-icons/react'
 import { request } from '@/api/client'
 import { accountsQuery, useImport } from '@/api/queries'
 import type { Account, CsvMapping, ImportInspection, ImportPreview } from '@/api/types'
+import { Imported } from '@/components/import/Imported'
 import { MappingForm } from '@/components/import/MappingForm'
 import { Preview } from '@/components/import/Preview'
 import { StepHeading } from '@/components/import/StepHeading'
 import { PageHeader } from '@/components/PageHeader'
 import { QueryState } from '@/components/QueryState'
-import { Button } from '@/components/ui/button'
 import { Field, FormError } from '@/components/ui/field'
 
 const route = getRouteApi('/accounts/$accountId/import')
@@ -82,31 +82,13 @@ function ImportSteps({ account }: { account: Account }) {
     save.reset()
   }
 
-  if (result) {
-    return (
-      <section className="card max-w-2xl space-y-4 p-6">
-        <StepHeading className="text-lg">
-          {result.imported === 1 ? '1 transaction' : `${result.imported} transactions`} imported
-        </StepHeading>
-        <p className="text-muted">
-          {result.duplicates} already in Tally, {result.skipped} skipped.
-        </p>
-        <div className="flex flex-wrap items-center gap-4">
-          <Link to="/activity" search={{ account: account.id }} className="text-link">
-            See {account.name} activity
-          </Link>
-          <Button variant="outline" onClick={restart}>
-            Import another file
-          </Button>
-        </div>
-      </section>
-    )
-  }
+  if (result) return <Imported account={account} result={result} onRestart={restart} />
 
   if (file && mapping && preview.data) {
     return (
       <Preview
         preview={preview.data}
+        currency={account.currency}
         saving={save.isPending}
         error={save.error}
         onBack={() => {
@@ -158,6 +140,9 @@ function ImportSteps({ account }: { account: Account }) {
           }}
         />
       </Field>
+      <p role="status" className="text-sm text-muted empty:hidden">
+        {inspect.isPending && 'Reading the file'}
+      </p>
       <FormError error={inspect.error} />
     </div>
   )

@@ -38,6 +38,7 @@ it('returns to login when the session expires while loading a page, and recovers
   api.answer({ 'GET /budgets': expired })
   await openPage(user, 'Budgets')
   expect(await loginHeading()).toBeVisible()
+  expect(screen.getByText(/^Your session ended\./)).toBeVisible()
   expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
 
   api.answer({ 'GET /budgets': budgets })

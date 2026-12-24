@@ -6,11 +6,13 @@ import { Table } from '@/components/import/Table'
 import { Button } from '@/components/ui/button'
 import { FormError } from '@/components/ui/field'
 import { formatFullDay } from '@/lib/dates'
+import { formatMoney } from '@/lib/money'
 
 export type Decisions = Record<string, 'import' | 'skip'>
 
 interface PreviewProps {
   preview: ImportPreview
+  currency: string
   saving: boolean
   error: Error | null
   onBack: () => void
@@ -19,7 +21,7 @@ interface PreviewProps {
 
 const ROWS_SHOWN = 100
 
-export function Preview({ preview, saving, error, onBack, onSave }: PreviewProps) {
+export function Preview({ preview, currency, saving, error, onBack, onSave }: PreviewProps) {
   const [decisions, setDecisions] = useState<Decisions>({})
   const [showAll, setShowAll] = useState(false)
   const uncertain = preview.rows.filter(({ status }) => status === 'possible_duplicate')
@@ -41,7 +43,7 @@ export function Preview({ preview, saving, error, onBack, onSave }: PreviewProps
         </p>
         <ul className="rows text-sm">
           {preview.errors.slice(0, 20).map(({ row, column, message }, index) => (
-            <li key={index} className="px-5 py-2.5">
+            <li key={index} className="px-3 py-2.5">
               Row {row}
               {column && `, ${column}`}: {message}
             </li>
@@ -60,6 +62,14 @@ export function Preview({ preview, saving, error, onBack, onSave }: PreviewProps
           {preview.new_count} new, {preview.duplicate_count} already in Tally,{' '}
           {preview.possible_duplicate_count} to decide.
         </p>
+        {fresh.length > 0 && (
+          <p className="figures mt-1 text-sm text-muted">
+            New rows: {preview.money_out_count} out,{' '}
+            {formatMoney(preview.money_out, { absolute: true }, currency)}, and{' '}
+            {preview.money_in_count} in, {formatMoney(preview.money_in, {}, currency)}. If out and
+            in look swapped, change the columns.
+          </p>
+        )}
       </div>
       {uncertain.length > 0 && (
         <section>
@@ -86,12 +96,12 @@ export function Preview({ preview, saving, error, onBack, onSave }: PreviewProps
             {uncertain.map((row) => (
               <li
                 key={row.fingerprint}
-                className="flex flex-wrap items-center gap-x-6 gap-y-2 px-5 py-3"
+                className="flex flex-wrap items-center gap-x-6 gap-y-2 px-3 py-3"
               >
                 <div className="min-w-0 flex-1 basis-60">
                   <p className="truncate font-medium">{row.merchant || row.description}</p>
                   <p>
-                    {formatFullDay(row.date)}, <Amount value={row.amount} />
+                    {formatFullDay(row.date)}, <Amount value={row.amount} currency={currency} />
                   </p>
                   {row.matches.map((match) => (
                     <p key={match.transaction_id} className="truncate text-muted">
@@ -104,7 +114,10 @@ export function Preview({ preview, saving, error, onBack, onSave }: PreviewProps
                     What to do with row {row.row}, {row.description}
                   </legend>
                   {(['import', 'skip'] as const).map((choice) => (
-                    <label key={choice} className="flex min-h-8 items-center gap-2">
+                    <label
+                      key={choice}
+                      className="flex min-h-8 items-center pointer-coarse:min-h-11 gap-2"
+                    >
                       <input
                         type="radio"
                         name={row.fingerprint}
@@ -124,13 +137,17 @@ export function Preview({ preview, saving, error, onBack, onSave }: PreviewProps
       {fresh.length > 0 && (
         <section>
           <h2 className="mb-3 font-semibold">New transactions</h2>
-          <Table headers={['Date', 'Description', 'Amount']} amounts="Amount">
+          <Table
+            label="New transactions"
+            headers={['Date', 'Description', 'Amount']}
+            amounts="Amount"
+          >
             {fresh.slice(0, showAll ? undefined : ROWS_SHOWN).map((row) => (
               <tr key={row.fingerprint} className="border-t border-line">
                 <td className="px-3 py-2 whitespace-nowrap">{formatFullDay(row.date)}</td>
                 <td className="max-w-80 truncate px-3 py-2">{row.merchant || row.description}</td>
                 <td className="px-3 py-2 text-right">
-                  <Amount value={row.amount} />
+                  <Amount value={row.amount} currency={currency} />
                 </td>
               </tr>
             ))}
@@ -144,8 +161,14 @@ export function Preview({ preview, saving, error, onBack, onSave }: PreviewProps
       )}
       <FormError error={error} />
       <div className="flex flex-wrap items-center gap-2">
-        <Button disabled={saving || undecided > 0 || total === 0} onClick={() => onSave(decisions)}>
-          {saving ? 'Importing' : `Import ${total}`}
+        <Button
+          disabled={undecided > 0 || total === 0}
+          pending={saving}
+          onClick={() => onSave(decisions)}
+        >
+          {saving
+            ? 'Importing'
+            : `Import ${total === 1 ? '1 transaction' : `${total} transactions`}`}
         </Button>
         <Button variant="outline" onClick={onBack}>
           Change the columns

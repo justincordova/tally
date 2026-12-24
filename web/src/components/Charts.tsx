@@ -11,8 +11,15 @@ import {
   type TooltipContentProps,
 } from 'recharts'
 import type { Dashboard } from '@/api/types'
-import { formatDay, formatFullDay, formatMonth, formatShortMonth } from '@/lib/dates'
-import { formatMoney } from '@/lib/money'
+import {
+  formatDay,
+  formatFullDay,
+  formatMonth,
+  formatMonthName,
+  formatShortMonth,
+  monthOf,
+} from '@/lib/dates'
+import { formatMoney, fromCents, isNegative, isZero, toCents } from '@/lib/money'
 
 const axis = {
   tickLine: false,
@@ -37,12 +44,27 @@ function TooltipBox({ children }: { children: ReactNode }) {
   )
 }
 
-export function CashFlowChart({ months }: { months: Dashboard['cash_flow'] }) {
-  const data = months.map((flow) => ({
-    ...flow,
-    in: Math.max(Number(flow.income), 0),
-    out: Math.max(Number(flow.spending), 0),
-  }))
+interface CashFlowChartProps {
+  months: Dashboard['cash_flow']
+  today: string
+}
+
+/** The month still in progress is dashed, so its lower totals don't look like a drop. */
+export function CashFlowChart({ months, today }: CashFlowChartProps) {
+  const current = months.findIndex(({ month }) => month === monthOf(today))
+  const complete = current === -1 ? months.length : current
+  const data = months.map((flow, index) => {
+    const moneyIn = Math.max(Number(flow.income), 0)
+    const moneyOut = Math.max(Number(flow.spending), 0)
+    const joinsCurrent = index >= complete - 1 && current !== -1
+    return {
+      ...flow,
+      in: index < complete ? moneyIn : null,
+      out: index < complete ? moneyOut : null,
+      inSoFar: joinsCurrent ? moneyIn : null,
+      outSoFar: joinsCurrent ? moneyOut : null,
+    }
+  })
   return (
     <figure>
       <div className="h-48" aria-hidden>
@@ -67,39 +89,39 @@ export function CashFlowChart({ months }: { months: Dashboard['cash_flow'] }) {
                 if (!flow) return null
                 return (
                   <TooltipBox>
-                    <p className="font-medium">{formatMonth(flow.month)}</p>
+                    <p className="font-medium">
+                      {formatMonth(flow.month)}
+                      {flow.month === monthOf(today) && ' so far'}
+                    </p>
                     <p>{formatMoney(flow.income)} in</p>
                     <p>{formatMoney(flow.spending)} out</p>
                   </TooltipBox>
                 )
               }}
             />
-            <Line
-              dataKey="in"
-              stroke="var(--color-positive)"
-              strokeWidth={2}
-              dot={false}
-              activeDot={{ r: 4 }}
-              isAnimationActive={false}
-            />
-            <Line
-              dataKey="out"
-              stroke="var(--color-field)"
-              strokeWidth={2}
-              dot={false}
-              activeDot={{ r: 4 }}
-              isAnimationActive={false}
-            />
+            {(['in', 'out', 'inSoFar', 'outSoFar'] as const).map((key) => (
+              <Line
+                key={key}
+                dataKey={key}
+                stroke={key.startsWith('in') ? 'var(--color-positive)' : 'var(--color-field)'}
+                strokeWidth={2}
+                strokeDasharray={key.endsWith('SoFar') ? '3 4' : undefined}
+                dot={false}
+                activeDot={{ r: 4 }}
+                isAnimationActive={false}
+              />
+            ))}
           </LineChart>
         </ResponsiveContainer>
       </div>
-      <figcaption className="mt-2 flex gap-4 text-sm text-muted">
+      <figcaption className="mt-2 flex flex-wrap gap-x-4 text-sm text-muted">
         <span className="flex items-center gap-1.5">
           <span className="h-0.5 w-4 rounded-full bg-positive" aria-hidden /> Money in
         </span>
         <span className="flex items-center gap-1.5">
           <span className="h-0.5 w-4 rounded-full bg-field" aria-hidden /> Money out
         </span>
+        {current !== -1 && <span>Dashed: {formatMonthName(monthOf(today))} so far</span>}
       </figcaption>
       <details className="mt-2 text-sm">
         <summary className="w-fit cursor-pointer rounded py-1 font-medium text-accent">
@@ -142,6 +164,7 @@ export function NetWorthChart({ points }: { points: Dashboard['net_worth_history
       <p className="text-sm text-muted">The chart starts once there are two days of history.</p>
     )
   }
+  const change = fromCents(toCents(last.amount) - toCents(first.amount))
   return (
     <figure>
       <div className="h-48" aria-hidden>
@@ -186,8 +209,10 @@ export function NetWorthChart({ points }: { points: Dashboard['net_worth_history
         </ResponsiveContainer>
       </div>
       <figcaption className="mt-2 text-sm text-muted">
-        {formatMoney(first.amount)} on {formatFullDay(first.date)}, {formatMoney(last.amount)} on{' '}
-        {formatFullDay(last.date)}
+        {isZero(change)
+          ? 'No change'
+          : `${isNegative(change) ? 'Down' : 'Up'} ${formatMoney(change, { absolute: true })}`}{' '}
+        since {formatFullDay(first.date)}
       </figcaption>
     </figure>
   )

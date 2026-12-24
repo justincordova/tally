@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { GearSix, Keyboard, Monitor, Moon, SignOut, Sun, User } from '@phosphor-icons/react'
+import { GearSix, Keyboard, SignOut, User } from '@phosphor-icons/react'
 import { useLogout, useSession } from '@/api/session'
 import { Avatar } from '@/components/Avatar'
 import {
@@ -12,14 +12,15 @@ import {
   MenuTrigger,
 } from '@/components/ui/menu'
 import { IS_STATIC_DEMO } from '@/lib/demo'
-import { setTheme, useTheme, type Theme } from '@/lib/preferences'
+import { setTheme, useTheme } from '@/lib/preferences'
 import type { SettingsSection } from '@/lib/settings'
+import { THEMES } from '@/lib/themes'
 
-const THEMES: { value: Theme; name: string; label: ReactNode }[] = [
-  { value: 'light', name: 'Light theme', label: <Sun aria-hidden /> },
-  { value: 'dark', name: 'Dark theme', label: <Moon aria-hidden /> },
-  { value: 'system', name: "Use the device's theme", label: <Monitor aria-hidden /> },
-]
+const THEME_OPTIONS = THEMES.map(({ value, label, icon: Icon }) => ({
+  value,
+  name: label,
+  label: <Icon aria-hidden />,
+}))
 
 interface ProfileMenuProps {
   /** The button that opens the menu. */
@@ -64,7 +65,7 @@ export function ProfileMenu({ children, align = 'start' }: ProfileMenuProps) {
         <MenuSeparator />
         <div className="flex items-center justify-between py-0.5 pr-1 pl-2.5 text-sm">
           Theme
-          <MenuChoice label="Theme" value={theme} options={THEMES} onChange={setTheme} />
+          <MenuChoice label="Theme" value={theme} options={THEME_OPTIONS} onChange={setTheme} />
         </div>
         {!IS_STATIC_DEMO && (
           <>

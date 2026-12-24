@@ -11,6 +11,7 @@ import { QueryState } from '@/components/QueryState'
 import { Section } from '@/components/Section'
 import { SettingRow } from '@/components/SettingRow'
 import { Button } from '@/components/ui/button'
+import { ConfirmButton } from '@/components/ui/confirm-button'
 import { Field, FormError } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Segmented } from '@/components/ui/segmented'
@@ -65,13 +66,7 @@ function Form({ settings }: { settings: Settings }) {
       <Section title="What it can see">
         <div className="divide-y divide-line">
           {ACCESS.map(([field, label, hint]) => (
-            <SettingRow key={field} label={label} hint={hint}>
-              <Switch
-                aria-label={label}
-                checked={settings[field]}
-                onCheckedChange={(allowed) => !edit.isPending && edit.mutate({ [field]: allowed })}
-              />
-            </SettingRow>
+            <Access key={field} field={field} label={label} hint={hint} settings={settings} />
           ))}
         </div>
         <p className="mt-3 text-sm text-muted">
@@ -81,6 +76,29 @@ function Form({ settings }: { settings: Settings }) {
         </p>
       </Section>
     </>
+  )
+}
+
+interface AccessProps {
+  field: (typeof ACCESS)[number][0]
+  label: string
+  hint: string
+  settings: Settings
+}
+
+function Access({ field, label, hint, settings }: AccessProps) {
+  const edit = useEditAssistant()
+  return (
+    <div>
+      <SettingRow label={label} hint={hint}>
+        <Switch
+          aria-label={label}
+          checked={(edit.isPending ? edit.variables[field] : null) ?? settings[field]}
+          onCheckedChange={(allowed) => edit.mutate({ [field]: allowed })}
+        />
+      </SettingRow>
+      <FormError error={edit.error} />
+    </div>
   )
 }
 
@@ -165,13 +183,12 @@ function Connection({ account, temporary }: { account: AssistantAccount; tempora
                 : 'The key is stored encrypted. Tally never shows it again.'
           }
         >
-          <Button
-            variant="outline"
-            disabled={edit.isPending}
-            onClick={() => edit.mutate(custom ? { base_url: null } : { api_key: null })}
-          >
-            {custom ? 'Disconnect' : 'Remove key'}
-          </Button>
+          <ConfirmButton
+            label={custom ? 'Disconnect' : 'Remove key'}
+            keepLabel={custom ? 'Stay connected' : 'Keep it'}
+            pending={edit.isPending}
+            onConfirm={() => edit.mutate(custom ? { base_url: null } : { api_key: null })}
+          />
         </SettingRow>
       )}
       <form onSubmit={submit} className="space-y-4 pt-1">
@@ -214,7 +231,7 @@ function Connection({ account, temporary }: { account: AssistantAccount; tempora
           </p>
         )}
         <FormError error={edit.error} />
-        <Button type="submit" disabled={edit.isPending}>
+        <Button type="submit" pending={edit.isPending}>
           {edit.isPending ? 'Checking' : custom ? 'Save server' : 'Save key'}
         </Button>
       </form>

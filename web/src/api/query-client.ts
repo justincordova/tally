@@ -1,13 +1,16 @@
 import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/api/client'
-import { sessionQuery } from '@/api/session'
+import { sessionEndedKey, sessionQuery } from '@/api/session'
 import { showNotice } from '@/lib/notice'
 
 export function createQueryClient(): QueryClient {
   /** An expired session sends the user back to the login page. */
   function handleExpiry(error: Error): boolean {
     if (!(error instanceof ApiError) || error.status !== 401) return false
-    client.setQueryData(sessionQuery.queryKey, null)
+    if (client.getQueryData(sessionQuery.queryKey)) {
+      client.setQueryData(sessionEndedKey, true)
+      client.setQueryData(sessionQuery.queryKey, null)
+    }
     return true
   }
 

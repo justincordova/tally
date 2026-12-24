@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import { expect, it } from 'vitest'
-import { makeBudget, makeBudgetMonth, noBudget, overBudget } from '@/test/fixtures'
+import { failWith } from '@/test/api'
+import { groceries, makeBudget, makeBudgetMonth, noBudget, overBudget } from '@/test/fixtures'
 import { renderRoute } from '@/test/render'
 
 const main = () => within(screen.getByRole('main'))
@@ -70,6 +71,37 @@ it('stops budgeting a category', async () => {
   await user.click(await screen.findByRole('button', { name: 'Stop budgeting' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   expect(api.callsTo('PUT /budgets/1')[0]?.body).toEqual({ month: '2026-12', amount: null })
+
+  await user.click(await screen.findByRole('button', { name: 'Undo' }))
+  await waitFor(() => expect(api.callsTo('PUT /budgets/1')).toHaveLength(2))
+  expect(api.callsTo('PUT /budgets/1')[1]?.body).toEqual({ month: '2026-12', amount: '400.00' })
+})
+
+it('asks before dropping what was carried over', async () => {
+  const carrying = makeBudget({ rollover: true, carry: '50.00', available: '450.00' })
+  const { api, user } = renderRoute('/budgets', {
+    'GET /budgets': makeBudgetMonth({ categories: [carrying] }),
+    'PATCH /categories/1': groceries,
+  })
+  await user.click(await screen.findByRole('button', { name: /^Groceries/ }))
+  const carryOver = await screen.findByRole('switch', { name: /^Carry over/ })
+  await user.click(carryOver)
+  expect(screen.getByText(/This drops the \$50\.00 left over/)).toBeVisible()
+  await user.click(screen.getByRole('button', { name: 'Keep it' }))
+  expect(carryOver).toBeChecked()
+  expect(api.callsTo('PATCH /categories/1')).toEqual([])
+  await user.click(carryOver)
+  await user.click(screen.getByRole('button', { name: 'Turn off' }))
+  await waitFor(() => expect(api.callsTo('PATCH /categories/1')).toHaveLength(1))
+  expect(api.callsTo('PATCH /categories/1')[0]?.body).toEqual({ rollover: false })
+})
+
+it('keeps the dialog open and says why when a budget is not saved', async () => {
+  const { user } = renderRoute('/budgets', { 'PUT /budgets/1': failWith(500) })
+  await user.click(await screen.findByRole('button', { name: /^Groceries/ }))
+  await user.click(await screen.findByRole('button', { name: 'Save budget' }))
+  const dialog = within(screen.getByRole('dialog'))
+  expect(await dialog.findByRole('alert')).toHaveTextContent('The database is resting.')
 })
 
 it('edits the month on screen, not the current one', async () => {
@@ -78,7 +110,15 @@ it('edits the month on screen, not the current one', async () => {
     'PUT /budgets/3': makeBudgetMonth(),
   })
   await screen.findByRole('button', { name: /^Groceries/ })
-  expect(screen.getByRole('button', { name: 'Next month' })).toBeDisabled()
+  // Next month can be planned, but nothing beyond it.
+  await user.click(screen.getByRole('button', { name: 'Next month' }))
+  expect(await screen.findByText('January 2027')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Next month' })).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  )
+  await user.click(screen.getByRole('button', { name: 'Previous month' }))
+  expect(await screen.findByText('December 2026')).toBeVisible()
   await user.click(screen.getByRole('button', { name: 'Previous month' }))
   expect(await screen.findByText('November 2026')).toBeVisible()
   await user.click(await screen.findByRole('button', { name: 'Set a budget for Rent' }))
@@ -92,5 +132,6 @@ it('says what is wrong with an amount it cannot read', async () => {
   await user.click(await screen.findByRole('button', { name: /^Groceries/ }))
   const amount = await screen.findByRole('textbox', { name: /Amount each month/ })
   await user.type(amount, 'x')
+  await user.tab()
   expect(amount).toHaveAccessibleDescription('Enter an amount like 1,200.50.')
 })

@@ -73,6 +73,9 @@ it('refuses parts that are zero, negative, or not a number', async () => {
     await user.type(amount(2), text)
     expect(saveButton()).toBeDisabled()
   }
+  // It only complains once you've finished typing.
+  expect(amount(2)).toBeValid()
+  await user.tab()
   expect(amount(2)).toBeInvalid()
 })
 

@@ -17,6 +17,8 @@ import { QueryState } from '@/components/QueryState'
 import { RichText } from '@/components/RichText'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
+import { Textarea } from '@/components/ui/input'
+import { showNotice } from '@/lib/notice'
 
 interface AssistantProps {
   open: boolean
@@ -78,6 +80,11 @@ export default function Assistant({ open, question, onClose }: AssistantProps) {
                   className="mt-6 -ml-3 text-muted"
                   onClick={() => {
                     conversation.clear()
+                    showNotice({
+                      message: 'Started a new conversation.',
+                      tone: 'info',
+                      action: { label: 'Undo', run: () => conversation.restore(turns) },
+                    })
                     focusBox()
                   }}
                 >
@@ -119,7 +126,7 @@ function Ideas({ onPick }: { onPick: (question: string) => void }) {
           <button
             type="button"
             onClick={() => onPick(idea)}
-            className="w-full px-3 py-3 text-left text-sm font-medium -outline-offset-2 transition-colors duration-100 hover:bg-raised/60"
+            className="w-full px-3 py-3 text-left text-sm font-medium -outline-offset-2 transition-colors duration-100 hover:bg-raised/60 active:bg-raised"
           >
             {idea}
           </button>
@@ -168,7 +175,7 @@ interface ExchangeProps {
 }
 
 function Exchange({ turn, waiting, onSaved }: ExchangeProps) {
-  const { question, answer, activity, suggestions, error } = turn
+  const { question, answer, activity, suggestions, error, stopped } = turn
   return (
     <div className="space-y-4 text-sm">
       <p className="ml-auto w-fit max-w-[85%] rounded-xl rounded-br-sm bg-raised px-3.5 py-2 break-words whitespace-pre-line">
@@ -189,6 +196,7 @@ function Exchange({ turn, waiting, onSaved }: ExchangeProps) {
           {activity ?? 'Thinking'}
         </p>
       )}
+      {stopped && <p className="text-muted">Stopped.</p>}
       {error && (
         <p role="alert" className="text-over">
           {error}
@@ -241,7 +249,7 @@ function Composer({ box, text, onEdit, busy, send, stop }: ComposerProps) {
 
   return (
     <form onSubmit={submit} className="flex items-end gap-2">
-      <textarea
+      <Textarea
         ref={box}
         aria-label="Your question"
         placeholder="Ask about your money"
@@ -251,7 +259,7 @@ function Composer({ box, text, onEdit, busy, send, stop }: ComposerProps) {
         value={text}
         onChange={(event) => onEdit(event.target.value)}
         onKeyDown={onKeyDown}
-        className="field-sizing-content max-h-40 min-h-10 flex-1 resize-none rounded-md border border-field bg-surface px-3 py-2 text-base sm:text-sm"
+        className="field-sizing-content max-h-40 min-h-10 min-w-0 flex-1 resize-none"
       />
       {busy ? (
         <Button size="icon" variant="outline" aria-label="Stop" onClick={stop}>

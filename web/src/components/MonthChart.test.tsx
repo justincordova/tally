@@ -11,7 +11,7 @@ async function openChart() {
 
 it('describes each day in words', async () => {
   const { strip } = await openChart()
-  expect(strip.getAllByRole('link')).toHaveLength(31)
+  expect(strip.getAllByRole('link', { name: /day, December/ })).toHaveLength(31)
   for (const name of [
     'Tuesday, December 1: $1,450.00 spent',
     'Wednesday, December 2: nothing spent',

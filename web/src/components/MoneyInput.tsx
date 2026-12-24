@@ -1,4 +1,4 @@
-import { useId, type ComponentProps } from 'react'
+import { useId, useState, type ComponentProps } from 'react'
 import { Input } from '@/components/ui/input'
 import { isNegative, parseAmount } from '@/lib/money'
 
@@ -8,11 +8,13 @@ interface MoneyInputProps extends Omit<ComponentProps<typeof Input>, 'onChange' 
   allowNegative?: boolean
 }
 
-/** A text box for an amount that says what's wrong when it can't be read. */
-export function MoneyInput({ value, onChange, allowNegative, ...props }: MoneyInputProps) {
+/** A text box for an amount. Once you leave it, it says so if the amount can't be read. */
+export function MoneyInput({ value, onChange, onBlur, allowNegative, ...props }: MoneyInputProps) {
   const errorId = useId()
+  const [finished, setFinished] = useState(false)
   const parsed = parseAmount(value)
-  const invalid = value !== '' && (parsed === null || (!allowNegative && isNegative(parsed)))
+  const invalid =
+    finished && value !== '' && (parsed === null || (!allowNegative && isNegative(parsed)))
   return (
     <>
       <Input
@@ -21,7 +23,14 @@ export function MoneyInput({ value, onChange, allowNegative, ...props }: MoneyIn
         value={value}
         aria-invalid={invalid}
         aria-describedby={invalid ? errorId : undefined}
-        onChange={(event) => onChange(event.target.value)}
+        onChange={(event) => {
+          setFinished(false)
+          onChange(event.target.value)
+        }}
+        onBlur={(event) => {
+          setFinished(true)
+          onBlur?.(event)
+        }}
       />
       {invalid && (
         <span id={errorId} className="block text-over">

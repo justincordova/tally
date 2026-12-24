@@ -1,12 +1,13 @@
 import { Suspense, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { plaidItemsQuery, syncRunsQuery, useRemoveBank } from '@/api/queries'
-import type { PlaidItem } from '@/api/types'
+import { plaidItemsQuery, syncRunsQuery, useRemoveBank, useUndoImport } from '@/api/queries'
+import type { PlaidItem, SyncRun } from '@/api/types'
 import { PlaidConnect } from '@/components/accounts/LazyPlaidConnect'
 import { QueryState } from '@/components/QueryState'
 import { Section } from '@/components/Section'
 import { SyncButton } from '@/components/SyncButton'
 import { Button } from '@/components/ui/button'
+import { ConfirmButton } from '@/components/ui/confirm-button'
 import { Dialog } from '@/components/ui/dialog'
 import { FormError } from '@/components/ui/field'
 import { cn } from '@/lib/cn'
@@ -25,7 +26,7 @@ export function Banks() {
   const [removing, setRemoving] = useState<PlaidItem | null>(null)
   const items = data?.items ?? []
   return (
-    <>
+    <div className="mt-8 space-y-8">
       {!data && banks.error && (
         <Section title="Connected banks">
           <QueryState query={banks}>{() => null}</QueryState>
@@ -39,7 +40,7 @@ export function Banks() {
               return (
                 <li
                   key={item.id}
-                  className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5"
+                  className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-3.5"
                 >
                   <div className="min-w-0 flex-1 basis-40">
                     <p className="truncate font-medium">{item.institution_name}</p>
@@ -51,9 +52,9 @@ export function Banks() {
                       {!item.history_complete && !broken && '. Older history is still arriving'}
                     </p>
                   </div>
-                  {item.status === 'login_required' && (
+                  {(item.status === 'login_required' || item.status === 'active') && (
                     <Suspense>
-                      <PlaidConnect item={item} />
+                      <PlaidConnect item={item} choosing={!broken} />
                     </Suspense>
                   )}
                   <Button
@@ -71,14 +72,14 @@ export function Banks() {
         </Section>
       )}
       {data && data.recorded_count > 0 && (
-        <p className="mt-3 text-sm text-muted">
+        <p className="text-sm text-muted">
           {data.recorded_count} of {data.limit} Plaid connections used. Removing a bank doesn't free
           its place.
         </p>
       )}
       <RecentRuns items={items} />
       {removing && <RemoveBank item={removing} onClose={() => setRemoving(null)} />}
-    </>
+    </div>
   )
 }
 
@@ -96,10 +97,10 @@ function RemoveBank({ item, onClose }: { item: PlaidItem; onClose: () => void })
       <div className="space-y-4">
         <FormError error={remove.error} />
         <div className="flex flex-wrap gap-2">
-          <Button variant="danger" disabled={remove.isPending} onClick={() => run(true)}>
+          <Button variant="danger" pending={remove.isPending} onClick={() => run(true)}>
             Remove and keep its history
           </Button>
-          <Button variant="danger" disabled={remove.isPending} onClick={() => run(false)}>
+          <Button variant="danger" pending={remove.isPending} onClick={() => run(false)}>
             Remove and hide its history
           </Button>
         </div>
@@ -113,8 +114,18 @@ function RemoveBank({ item, onClose }: { item: PlaidItem; onClose: () => void })
 
 const RUN_KIND = { plaid: 'Bank sync', csv: 'CSV import', backup: 'Backup' }
 
+function countsOf({ added, modified, removed }: SyncRun): string {
+  const counts = [
+    added && `${added} added`,
+    modified && `${modified} changed`,
+    removed && `${removed} removed`,
+  ].filter(Boolean)
+  return counts.join(', ') || 'Nothing new'
+}
+
 function RecentRuns({ items }: { items: PlaidItem[] }) {
   const runs = useQuery(syncRunsQuery)
+  const undo = useUndoImport()
   const { data = [] } = runs
   if (!runs.data && runs.error) {
     return (
@@ -130,7 +141,10 @@ function RecentRuns({ items }: { items: PlaidItem[] }) {
     <Section title="Recent activity">
       <ul className="rows text-sm">
         {data.slice(0, 8).map((run) => (
-          <li key={run.id} className="flex flex-wrap justify-between gap-x-6 gap-y-0.5 px-5 py-2.5">
+          <li
+            key={run.id}
+            className="flex flex-wrap items-center justify-between gap-x-6 gap-y-0.5 px-3 py-2.5"
+          >
             <span>{bankName(run.plaid_item_id) ?? RUN_KIND[run.kind]}</span>
             <span className={cn('flex-1', run.status === 'failed' ? 'text-over' : 'text-muted')}>
               {run.status === 'failed'
@@ -139,11 +153,20 @@ function RecentRuns({ items }: { items: PlaidItem[] }) {
                   ? 'In progress'
                   : run.kind === 'backup'
                     ? 'Saved'
-                    : `${run.added} added, ${run.modified} changed, ${run.removed} removed`}
+                    : countsOf(run)}
             </span>
             <time dateTime={run.started_at} className="text-muted">
               {formatTime(run.started_at)}
             </time>
+            {run.can_undo && (
+              <ConfirmButton
+                size="sm"
+                label="Undo import"
+                keepLabel="Keep it"
+                pending={undo.isPending && undo.variables === run.id}
+                onConfirm={() => undo.mutate(run.id)}
+              />
+            )}
           </li>
         ))}
       </ul>

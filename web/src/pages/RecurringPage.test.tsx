@@ -38,3 +38,41 @@ it('leaves a charge out of the total once it is not recurring', async () => {
   await waitFor(() => expect(screen.queryByText('in a typical month')).not.toBeInTheDocument())
   expect(api.callsTo('PATCH /recurring/1')[0]?.body).toEqual({ dismissed: true })
 })
+
+it('groups active charges by what this month still holds', async () => {
+  renderRoute('/recurring', {
+    'GET /recurring': [
+      makeSeries({ id: 1, merchant: 'Streamly', last_date: '2026-11-28', next_date: '2026-12-28' }),
+      makeSeries({
+        id: 2,
+        merchant: 'Oak Rentals',
+        last_date: '2026-12-01',
+        next_date: '2027-01-01',
+      }),
+      makeSeries({
+        id: 3,
+        merchant: 'Domain',
+        cadence: 'quarterly',
+        last_date: '2026-10-05',
+        next_date: '2027-01-05',
+      }),
+    ],
+  })
+  const under = async (title: string) =>
+    (await screen.findByRole('heading', { name: title })).closest('section')
+  expect(await under('Still due this month')).toHaveTextContent('Streamly')
+  expect(await under('Paid this month')).toHaveTextContent(/Oak Rentals.*Dec 1.*next Jan 1/)
+  expect(await under('Later')).toHaveTextContent(/Domain.*Every 3 months/)
+})
+
+it('takes back "Not recurring" from the notice', async () => {
+  const { api, user } = renderRoute('/recurring', {
+    'GET /recurring': [rent],
+    'PATCH /recurring/1': rent,
+  })
+  await user.click(await screen.findByRole('button', { name: 'Not recurring: Oak Rentals' }))
+  expect(await screen.findByText('Oak Rentals no longer counts as a bill.')).toBeVisible()
+  await user.click(screen.getByRole('button', { name: 'Undo' }))
+  await waitFor(() => expect(api.callsTo('PATCH /recurring/1')).toHaveLength(2))
+  expect(api.callsTo('PATCH /recurring/1')[1]?.body).toEqual({ dismissed: false })
+})

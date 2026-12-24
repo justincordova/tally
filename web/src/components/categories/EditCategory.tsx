@@ -31,13 +31,22 @@ export function EditCategory({ category, categories, onClose }: EditCategoryProp
   const [icon, setIcon] = useState(category?.icon ?? 'tag')
   const [deleting, setDeleting] = useState(false)
 
-  if (category && deleting) {
-    return <DeleteCategory category={category} onClose={onClose} />
-  }
-
   function submit(event: FormEvent) {
     event.preventDefault()
     save.mutate({ id: category?.id, name, group, icon, kind }, { onSuccess: onClose })
+  }
+
+  if (category && deleting) {
+    return (
+      <Dialog
+        open
+        onClose={onClose}
+        title={`Delete ${category.name}?`}
+        description="Choose where its transactions and rules should go. Its budget is deleted. This can't be undone."
+      >
+        <DeleteCategory category={category} onBack={() => setDeleting(false)} onDeleted={onClose} />
+      </Dialog>
+    )
   }
 
   return (
@@ -46,6 +55,7 @@ export function EditCategory({ category, categories, onClose }: EditCategoryProp
         <Field label="Name">
           <Input
             required
+            autoFocus={!category}
             maxLength={100}
             value={name}
             onChange={(event) => setName(event.target.value)}
@@ -82,7 +92,7 @@ export function EditCategory({ category, categories, onClose }: EditCategoryProp
               <label
                 key={option}
                 className={cn(
-                  'grid size-9 cursor-pointer place-items-center rounded-md border border-transparent transition-colors hover:bg-raised has-focus-visible:outline-2 has-focus-visible:outline-accent',
+                  'grid size-9 pointer-coarse:size-11 cursor-pointer place-items-center rounded-md border border-transparent transition-colors hover:bg-raised active:bg-raised has-focus-visible:outline-2 has-focus-visible:outline-accent',
                   icon === option && 'border-accent bg-accent-soft',
                 )}
               >
@@ -102,7 +112,7 @@ export function EditCategory({ category, categories, onClose }: EditCategoryProp
         </fieldset>
         <FormError error={save.error} />
         <div className="flex gap-2">
-          <Button type="submit" disabled={save.isPending}>
+          <Button type="submit" pending={save.isPending}>
             Save category
           </Button>
           {category && (
@@ -116,37 +126,45 @@ export function EditCategory({ category, categories, onClose }: EditCategoryProp
   )
 }
 
-function DeleteCategory({ category, onClose }: { category: Category; onClose: () => void }) {
+interface DeleteCategoryProps {
+  category: Category
+  onBack: () => void
+  onDeleted: () => void
+}
+
+function DeleteCategory({ category, onBack, onDeleted }: DeleteCategoryProps) {
   const remove = useDeleteCategory()
   const [replacement, setReplacement] = useState<number | null>(null)
   return (
-    <Dialog
-      open
-      onClose={onClose}
-      title={`Delete ${category.name}?`}
-      description="Choose where its transactions and rules should go. Its budget is deleted. This can't be undone."
-    >
-      <div className="space-y-4">
+    <div className="space-y-4">
+      <div className="space-y-1.5 text-sm">
+        <p className="font-medium">Move everything to</p>
         <CategoryPicker
           label="Move everything to"
           clearLabel="Nowhere, it isn't used"
+          without={category.id}
           value={replacement}
           onChange={setReplacement}
         />
-        {replacement === category.id && (
-          <p className="text-sm text-over">Choose a different category.</p>
-        )}
-        <FormError error={remove.error} />
+      </div>
+      <FormError error={remove.error} />
+      <div className="flex gap-2">
         <Button
           variant="danger"
-          disabled={remove.isPending || replacement === category.id}
+          pending={remove.isPending}
           onClick={() =>
-            remove.mutate({ id: category.id, replacement_id: replacement }, { onSuccess: onClose })
+            remove.mutate(
+              { id: category.id, replacement_id: replacement },
+              { onSuccess: onDeleted },
+            )
           }
         >
           Delete category
         </Button>
+        <Button variant="outline" autoFocus onClick={onBack}>
+          Back
+        </Button>
       </div>
-    </Dialog>
+    </div>
   )
 }

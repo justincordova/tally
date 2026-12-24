@@ -11,7 +11,9 @@ import { Dialog } from '@/components/ui/dialog'
 import { Field, FormError } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
-import { describePattern, RULE_FIELDS, RULE_MATCHES } from '@/lib/rules'
+import { describePattern, RULE_FIELDS, RULE_MATCHES, type RuleDraft } from '@/lib/rules'
+
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 interface RuleListProps {
   rules: Rule[]
@@ -47,13 +49,15 @@ export function RuleList({ rules, categories, onEdit }: RuleListProps) {
           const category = categories.find(({ id }) => id === rule.category_id)
           const text = describePattern(rule)
           return (
-            <li key={rule.id} className="flex items-center gap-1 bg-canvas py-1.5 pr-2 pl-2">
+            <li key={rule.id} className="flex items-center gap-1 bg-canvas py-1.5 pr-2 pl-1">
               <button
                 type="button"
                 onClick={() => onEdit(rule)}
-                className="flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-1 rounded-md px-2 py-2 text-left transition-colors duration-100 hover:bg-raised"
+                className="flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-1 rounded-md px-2 py-2 text-left transition-colors duration-100 hover:bg-raised active:bg-raised"
               >
-                <span className="min-w-0 flex-1 basis-56 break-words">{text}</span>
+                <span className="min-w-0 flex-1 basis-56 break-words first-letter:uppercase">
+                  {text}
+                </span>
                 <span className="flex items-center gap-2">
                   <CategoryIcon icon={category?.icon ?? null} />
                   {category?.name}
@@ -106,29 +110,43 @@ function DeleteRule({ rule, onClose }: { rule: Rule; onClose: () => void }) {
       title="Delete this rule?"
       description={`${describePattern(rule)}. Transactions it categorized go back to their original category.`}
     >
-      <Button
-        variant="danger"
-        disabled={remove.isPending}
-        onClick={() => remove.mutate(rule.id, { onSuccess: onClose })}
-      >
-        Delete rule
-      </Button>
+      <div className="space-y-4">
+        <FormError error={remove.error} />
+        <Button
+          variant="danger"
+          pending={remove.isPending}
+          onClick={() => remove.mutate(rule.id, { onSuccess: onClose })}
+        >
+          Delete rule
+        </Button>
+      </div>
     </Dialog>
   )
 }
 
-export function EditRule({ rule, onClose }: { rule: Rule | null; onClose: () => void }) {
+interface EditRuleProps {
+  rule: Rule | null
+  /** Fills in a new rule. It goes ahead of the others, so it applies right away. */
+  draft?: RuleDraft
+  onClose: () => void
+}
+
+export function EditRule({ rule, draft, onClose }: EditRuleProps) {
+  const start = rule ?? draft
   const save = useSaveRule()
-  const [field, setField] = useState<Rule['field']>(rule?.field ?? 'merchant')
-  const [match, setMatch] = useState<Rule['match']>(rule?.match ?? 'contains')
-  const [value, setValue] = useState(rule?.value ?? '')
-  const [categoryId, setCategoryId] = useState<number | null>(rule?.category_id ?? null)
+  const [field, setField] = useState<Rule['field']>(start?.field ?? 'merchant')
+  const [match, setMatch] = useState<Rule['match']>(start?.match ?? 'contains')
+  const [value, setValue] = useState(start?.value ?? '')
+  const [categoryId, setCategoryId] = useState<number | null>(start?.category_id ?? null)
   const pattern = { field, match, value: value.trim() }
 
   function submit(event: FormEvent) {
     event.preventDefault()
     if (categoryId === null) return
-    save.mutate({ id: rule?.id, ...pattern, category_id: categoryId }, { onSuccess: onClose })
+    save.mutate(
+      { id: rule?.id, ...pattern, category_id: categoryId, ...(draft && { first: true }) },
+      { onSuccess: onClose },
+    )
   }
 
   return (
@@ -141,7 +159,7 @@ export function EditRule({ rule, onClose }: { rule: Rule | null; onClose: () => 
               onChange={setField}
               options={Object.entries(RULE_FIELDS).map(([value, label]) => ({
                 value: value as Rule['field'],
-                label,
+                label: capitalize(label),
               }))}
             />
           </Field>
@@ -151,7 +169,7 @@ export function EditRule({ rule, onClose }: { rule: Rule | null; onClose: () => 
               onChange={setMatch}
               options={Object.entries(RULE_MATCHES).map(([value, label]) => ({
                 value: value as Rule['match'],
-                label,
+                label: capitalize(label),
               }))}
             />
           </Field>
@@ -159,6 +177,7 @@ export function EditRule({ rule, onClose }: { rule: Rule | null; onClose: () => 
         <Field label="Text">
           <Input
             required
+            autoFocus={!rule}
             maxLength={100}
             value={value}
             onChange={(event) => setValue(event.target.value)}
@@ -166,11 +185,15 @@ export function EditRule({ rule, onClose }: { rule: Rule | null; onClose: () => 
         </Field>
         <div className="space-y-1.5 text-sm">
           <p className="font-medium">Use the category</p>
-          <CategoryPicker label="Rule category" value={categoryId} onChange={setCategoryId} />
+          <CategoryPicker label="Use the category" value={categoryId} onChange={setCategoryId} />
         </div>
         <MatchCount {...pattern} />
         <FormError error={save.error} />
-        <Button type="submit" disabled={!pattern.value || categoryId === null || save.isPending}>
+        <Button
+          type="submit"
+          disabled={!pattern.value || categoryId === null}
+          pending={save.isPending}
+        >
           Save rule
         </Button>
       </form>

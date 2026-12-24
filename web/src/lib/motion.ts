@@ -5,8 +5,20 @@ const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: r
 /** jsdom has no animation support, so tests see the end state at once. */
 const canAnimate = () => typeof Element.prototype.animate === 'function' && !prefersReducedMotion()
 
-/** Leaves a copy of a removed element on screen while it plays its exit. */
-export function playExit(elements: (HTMLElement | null)[]) {
+let instantTimer: ReturnType<typeof setTimeout> | undefined
+
+/** Makes what a shortcut opens or changes appear at once. Lasts longer than any entrance. */
+export function skipMotion() {
+  clearTimeout(instantTimer)
+  document.documentElement.dataset.instant = ''
+  instantTimer = setTimeout(() => delete document.documentElement.dataset.instant, 400)
+}
+
+/**
+ * Leaves a copy of a removed element on screen while it plays its exit. Use `inPlace` for an
+ * element that is positioned by its parent, because the copy sits directly in the page.
+ */
+export function playExit(elements: (HTMLElement | null)[], { inPlace = false } = {}) {
   if (!canAnimate()) return
   const pairs = elements
     .filter((element) => element !== null)
@@ -18,6 +30,16 @@ export function playExit(elements: (HTMLElement | null)[]) {
       copy.style.pointerEvents = 'none'
       // Dragging a sheet turns its animation off.
       copy.style.animation = ''
+      if (inPlace) {
+        const { left, top, width } = element.getBoundingClientRect()
+        Object.assign(copy.style, {
+          position: 'fixed',
+          zIndex: '60',
+          left: `${left}px`,
+          top: `${top}px`,
+          width: `${width}px`,
+        })
+      }
       return { element, copy, scrolled: element.querySelector('[data-scroll]')?.scrollTop ?? 0 }
     })
   // React may only be re-running effects, in which case the original is still there.

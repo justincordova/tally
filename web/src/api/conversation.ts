@@ -18,6 +18,8 @@ export interface Turn {
   activity: string | null
   suggestions: Suggestion[]
   error: string | null
+  /** The person cut the answer short. */
+  stopped: boolean
 }
 
 // The API accepts 40 messages, and each earlier turn is two.
@@ -97,7 +99,7 @@ export function useConversation() {
           receive(id, event)
         }
       } catch (error) {
-        if (stop.signal.aborted) return
+        if (stop.signal.aborted) return edit(id, () => ({ stopped: true }))
         throw error
       }
       if (!finished) throw new Error('The answer was cut off. Ask again to get the rest.')
@@ -115,7 +117,15 @@ export function useConversation() {
     busy: ask.isPending,
     send(question: string) {
       const id = nextId.current++
-      const turn = { id, question, answer: '', activity: null, suggestions: [], error: null }
+      const turn: Turn = {
+        id,
+        question,
+        answer: '',
+        activity: null,
+        suggestions: [],
+        error: null,
+        stopped: false,
+      }
       setTurns((all) => [...all, turn])
       ask.mutate({ id, messages: toMessages(turns, question) })
     },
@@ -124,6 +134,8 @@ export function useConversation() {
       stopper.current?.abort()
       setTurns([])
     },
+    /** Puts a cleared conversation back, before anything asked since. */
+    restore: (cleared: Turn[]) => setTurns((all) => [...cleared, ...all]),
     saveSuggestion(id: number, index: number, saved: Suggestion) {
       edit(id, ({ suggestions }) => ({
         suggestions: suggestions.map((old, at) => (at === index ? saved : old)),

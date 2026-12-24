@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { usePlaidLink, type PlaidLinkOnSuccessMetadata } from 'react-plaid-link'
 import { ApiError, request } from '@/api/client'
-import { useSync } from '@/api/queries'
+import { useIsSyncing, useSync } from '@/api/queries'
 import type { PlaidItem } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
@@ -11,6 +11,8 @@ import { showNotice } from '@/lib/notice'
 interface PlaidConnectProps {
   /** Repairs this bank's login. Without it, a new bank is linked. */
   item?: PlaidItem
+  /** The login still works, so only choose which of its accounts to share. */
+  choosing?: boolean
 }
 
 interface NewBank {
@@ -27,15 +29,18 @@ interface Duplicate {
 
 const nameOf = ({ institution }: PlaidLinkOnSuccessMetadata) => institution?.name ?? 'Your bank'
 
-export default function PlaidConnect({ item }: PlaidConnectProps) {
+export default function PlaidConnect({ item, choosing = false }: PlaidConnectProps) {
   const client = useQueryClient()
   const sync = useSync()
+  const syncing = useIsSyncing()
   const [token, setToken] = useState<string | null>(null)
   const [duplicate, setDuplicate] = useState<Duplicate | null>(null)
 
   const start = useMutation({
     mutationFn: () =>
-      request<{ link_token: string }>('POST', '/plaid/link-token', { body: { item_id: item?.id } }),
+      request<{ link_token: string }>('POST', '/plaid/link-token', {
+        body: { item_id: item?.id, select_accounts: choosing },
+      }),
     onSuccess: ({ link_token }) => setToken(link_token),
   })
 
@@ -64,7 +69,8 @@ export default function PlaidConnect({ item }: PlaidConnectProps) {
 
   const repair = useMutation({
     mutationFn: (id: number) => request('POST', `/plaid/items/${id}/repaired`),
-    onSuccess: () => finish('The bank is connected again.'),
+    onSuccess: () =>
+      finish(choosing ? 'Your account choices are saved.' : 'The bank is connected again.'),
   })
 
   async function finish(message: string) {
@@ -74,18 +80,18 @@ export default function PlaidConnect({ item }: PlaidConnectProps) {
   }
 
   // Off until the bank is saved, so it can't be linked twice.
-  const busy =
-    start.isPending || token !== null || connect.isPending || repair.isPending || sync.isPending
+  const busy = start.isPending || token !== null || connect.isPending || repair.isPending || syncing
 
   return (
     <>
       <Button
         size={item ? 'sm' : 'md'}
-        variant={item ? 'outline' : 'primary'}
-        disabled={busy}
+        variant={choosing ? 'ghost' : item ? 'outline' : 'primary'}
+        aria-label={choosing ? `Choose accounts from ${item?.institution_name}` : undefined}
+        pending={busy}
         onClick={() => start.mutate()}
       >
-        {item ? 'Log in again' : 'Connect a bank'}
+        {choosing ? 'Choose accounts' : item ? 'Log in again' : 'Connect a bank'}
       </Button>
       {token && (
         <LinkWindow

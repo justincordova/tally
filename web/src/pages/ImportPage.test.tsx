@@ -55,9 +55,19 @@ const preview: ImportPreview = {
   new_count: 1,
   duplicate_count: 1,
   possible_duplicate_count: 1,
+  money_out: '64.10',
+  money_out_count: 1,
+  money_in: '0.00',
+  money_in_count: 0,
 }
 
-const imported: ImportResult = { imported: 2, duplicates: 1, skipped: 0 }
+const imported: ImportResult = {
+  run_id: 7,
+  imported: 2,
+  duplicates: 1,
+  skipped: 0,
+  uncategorized: 1,
+}
 
 const csv = new File(['Posted,Details,Value\n'], 'april.csv', { type: 'text/csv' })
 const field = (call: ApiCall | undefined, name: string) =>
@@ -106,10 +116,10 @@ it('goes from a file to saved transactions', async () => {
   expect(screen.getByRole('row', { name: 'Apr 3, 2026 GREEN MARKET $64.10' })).toBeVisible()
 
   expect(screen.getByText('Matches Page Turner on Apr 2, 2026')).toBeVisible()
-  expect(screen.getByRole('button', { name: 'Import 1' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Import 1 transaction' })).toBeDisabled()
   const decision = within(screen.getByRole('group', { name: /row 3, PAGE TURNER/ }))
   await user.click(decision.getByRole('radio', { name: 'Import' }))
-  await user.click(screen.getByRole('button', { name: 'Import 2' }))
+  await user.click(screen.getByRole('button', { name: 'Import 2 transactions' }))
 
   expect(await screen.findByRole('heading', { name: '2 transactions imported' })).toBeVisible()
   const saved = api.callsTo('POST /imports')[0]
@@ -119,6 +129,15 @@ it('goes from a file to saved transactions', async () => {
     'href',
     '/activity?account=1',
   )
+  expect(screen.getByRole('link', { name: 'Go to Review' })).toBeVisible()
+
+  // A wrong file can be taken back.
+  api.answer({ 'DELETE /imports/7': { deleted: 2 } })
+  await user.click(screen.getByRole('button', { name: 'Undo this import' }))
+  expect(api.callsTo('DELETE /imports/7')).toEqual([])
+  await user.click(screen.getByRole('button', { name: 'Undo this import' }))
+  expect(await screen.findByLabelText(/^CSV file/)).toBeVisible()
+  expect(screen.getByText('Import undone. 2 transactions removed.')).toBeVisible()
 })
 
 it('maps separate columns for money out and in', async () => {

@@ -15,6 +15,12 @@ import {
   session,
 } from '@/test/fixtures'
 
+interface ReviewRequest {
+  ids?: number[]
+  reviewed?: boolean
+  before?: string
+}
+
 export interface ApiCall {
   /** Method and path without the /api prefix, such as "GET /transactions". */
   route: string
@@ -49,6 +55,10 @@ export function transactionRoutes(rows: Transaction[]): Routes {
     saved.set(id, changed)
     return changed
   }
+  const send = (ids: number[], reviewed: boolean) => {
+    ids.forEach((id) => save(id, { reviewed }))
+    return { reviewed: ids.length, remaining: waiting().length }
+  }
   const waiting = () => [...saved.values()].filter(({ reviewed }) => !reviewed)
 
   const routes: Routes = {
@@ -59,9 +69,9 @@ export function transactionRoutes(rows: Transaction[]): Routes {
     'GET /transactions/summary': () => ({ count: saved.size, spending: '0.00', income: '0.00' }),
     'GET /transactions/review-count': () => ({ count: waiting().length }),
     'POST /transactions/review': ({ body }) => {
-      const { ids } = body as { ids: number[] }
-      ids.forEach((id) => save(id, { reviewed: true }))
-      return { reviewed: ids.length, remaining: waiting().length }
+      const { ids, reviewed = true, before } = body as ReviewRequest
+      const older = waiting().filter(({ effective_date }) => before && effective_date < before)
+      return send(ids ?? older.map(({ id }) => id), reviewed)
     },
   }
   for (const { id } of rows) {
@@ -97,7 +107,7 @@ const defaultRoutes = (): Routes => ({
   'GET /categories': categories,
   'GET /rules': [makeRule()],
   'GET /plaid/items': { items: [makeBank()], recorded_count: 1, limit: 10 },
-  'GET /sync/runs': [makeRun()],
+  'GET /sync/runs': ({ query }) => (query.kind === 'backup' ? [] : [makeRun()]),
   'GET /assistant/settings': assistantSettings,
   ...transactionRoutes([makeTransaction()]),
 })

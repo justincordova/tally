@@ -1,4 +1,4 @@
-import type { RulePattern } from '@/api/types'
+import type { RulePattern, Transaction } from '@/api/types'
 
 export const RULE_FIELDS: Record<RulePattern['field'], string> = {
   merchant: 'merchant',
@@ -13,3 +13,23 @@ export const RULE_MATCHES: Record<RulePattern['match'], string> = {
 /** Reads as part of a sentence, such as: merchant contains "Blue Door". */
 export const describePattern = ({ field, match, value }: RulePattern) =>
   `${RULE_FIELDS[field]} ${RULE_MATCHES[match]} "${value}"`
+
+/** A rule that isn't saved yet. */
+export type RuleDraft = RulePattern & { category_id: number }
+
+export function matchesPattern(
+  { field, match, value }: RulePattern,
+  { merchant, description }: Transaction,
+): boolean {
+  const text = ((field === 'merchant' ? merchant : description) ?? '').toLowerCase()
+  const wanted = value.toLowerCase()
+  if (match === 'equals') return text === wanted
+  return match === 'starts_with' ? text.startsWith(wanted) : text.includes(wanted)
+}
+
+/** The start of a bank description, up to a store number or date that changes every time. */
+export function steadyPart(description: string): string {
+  const words = description.trim().split(/\s+/)
+  const changing = words.findIndex((word) => /\d/.test(word))
+  return (changing > 0 ? words.slice(0, changing) : words).join(' ').slice(0, 100).trim()
+}

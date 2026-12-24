@@ -19,7 +19,7 @@ export function CategoriesPage() {
     <>
       <PageHeader title="Categories">
         <Button variant="outline" onClick={() => setEditing('new')}>
-          Add category
+          Add a category
         </Button>
       </PageHeader>
       <QueryState query={categories}>
@@ -36,7 +36,7 @@ export function CategoriesPage() {
                   </p>
                 </div>
                 <Button variant="outline" onClick={() => setEditingRule('new')}>
-                  Add rule
+                  Add a rule
                 </Button>
               </div>
               <QueryState query={rules}>
@@ -84,7 +84,7 @@ function CategoryGroups({
                   <button
                     type="button"
                     onClick={() => onEdit(category)}
-                    className="-mx-2 flex h-10 w-[calc(100%+1rem)] items-center gap-3 rounded-md px-2 pointer-coarse:h-11 text-left text-sm transition-colors duration-100 hover:bg-raised"
+                    className="-mx-2 flex h-10 w-[calc(100%+1rem)] items-center gap-3 rounded-md px-2 pointer-coarse:h-11 text-left text-sm transition-colors duration-100 hover:bg-raised active:bg-raised"
                   >
                     <CategoryIcon icon={category.icon} className="size-[1.375rem]" />
                     <span className="truncate">{category.name}</span>
