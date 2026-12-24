@@ -19,8 +19,8 @@ from tally.models import (
 )
 from tally.models.enums import AccountType, CategoryKind, RuleField, RuleMatch
 from tally.schemas import Name, PatchModel
-from tally.services.categorize import load_rules, recategorize_all, rule_matches
-from tally.services.reporting import visible
+from tally.services.categorize import fold_texts, load_rules, recategorize_all, text_matches
+from tally.services.reporting import displayed_category_id, visible
 
 # Every column that points at a category, except budgets.
 REFERENCES: tuple[InstrumentedAttribute[int] | InstrumentedAttribute[int | None], ...] = (
@@ -133,6 +133,21 @@ def delete_category(db: Session, category_id: int, replacement_id: int | None) -
     db.flush()
 
 
+def shown_categories(db: Session) -> dict[int, int | None]:
+    """The category each visible transaction shows. Splits have their own, so they are left out."""
+    rows = db.execute(
+        visible()
+        .where(~Transaction.splits.any())
+        .with_only_columns(Transaction.id, displayed_category_id())
+    )
+    return {id_: category_id for id_, category_id in rows}
+
+
+def count_changed(db: Session, before: dict[int, int | None]) -> int:
+    after = shown_categories(db)
+    return sum(after.get(id_) != category_id for id_, category_id in before.items())
+
+
 def get_rule(db: Session, rule_id: int) -> CategoryRule:
     rule = db.get(CategoryRule, rule_id)
     if rule is None:
@@ -207,6 +222,6 @@ def reorder_rules(db: Session, rule_ids: Sequence[int]) -> Sequence[CategoryRule
 
 def count_rule_matches(db: Session, field: RuleField, match: RuleMatch, value: str) -> int:
     """Count visible transactions a rule would match, ignoring order and manual choices."""
-    rule = CategoryRule(field=field, match=match, value=value)
     candidates = db.scalars(visible().where(Account.type != AccountType.LOAN))
-    return sum(rule_matches(rule, transaction) for transaction in candidates)
+    folded = value.casefold()
+    return sum(text_matches(match, fold_texts(row)[field], folded) for row in candidates)

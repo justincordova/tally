@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from tally.clock import month_start, today
 from tally.db import DbSession
+from tally.models.enums import Cadence
 from tally.routes.budgets import CategoryBudgetOut, category_out
 from tally.routes.deps import AppSettings
 from tally.schemas import Money, Month
@@ -52,13 +53,21 @@ class PriceIncreaseOut(FromService):
     date: date
 
 
+class NewRecurringOut(FromService):
+    type: Literal["new_recurring"]
+    series_id: int
+    merchant: str
+    amount: Money
+    cadence: Cadence
+
+
 class ToReviewOut(FromService):
     type: Literal["to_review"]
     count: int
 
 
 ChangeOut = Annotated[
-    CategoryAheadOut | PriceIncreaseOut | ToReviewOut, Field(discriminator="type")
+    CategoryAheadOut | PriceIncreaseOut | NewRecurringOut | ToReviewOut, Field(discriminator="type")
 ]
 
 

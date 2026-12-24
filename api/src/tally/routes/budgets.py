@@ -1,3 +1,5 @@
+from datetime import date
+
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -6,7 +8,7 @@ from tally.db import DbSession
 from tally.routes.deps import AppSettings
 from tally.schemas import Money, Month
 from tally.services import budgets
-from tally.services.budgets import BudgetMonth, BudgetStatus, CategoryBudget
+from tally.services.budgets import BudgetStatus, CategoryBudget
 
 router = APIRouter(prefix="/budgets", tags=["budgets"])
 
@@ -37,6 +39,9 @@ class BudgetMonthOut(BaseModel):
     net_spending: Money
     left: Money
     unbudgeted_spending: Money
+    average_income: Money | None = Field(
+        description="Average income in up to three earlier finished months."
+    )
     categories: list[CategoryBudgetOut]
 
 
@@ -67,13 +72,15 @@ def category_out(row: CategoryBudget) -> CategoryBudgetOut:
     )
 
 
-def month_out(result: BudgetMonth) -> BudgetMonthOut:
+def month_out(db: DbSession, month: date, today: date) -> BudgetMonthOut:
+    result = budgets.read_month(db, month, today)
     return BudgetMonthOut(
         month=result.month,
         available=result.available,
         net_spending=result.net_spending,
         left=result.left,
         unbudgeted_spending=result.unbudgeted_spending,
+        average_income=budgets.average_income(db, month, today),
         categories=[category_out(row) for row in result.categories],
     )
 
@@ -83,7 +90,7 @@ def read_budgets(
     db: DbSession, settings: AppSettings, month: Month | None = None
 ) -> BudgetMonthOut:
     day = today(settings)
-    return month_out(budgets.read_month(db, month or month_start(day), day))
+    return month_out(db, month or month_start(day), day)
 
 
 @router.put("/{category_id}")
@@ -92,7 +99,7 @@ def set_budget(
 ) -> BudgetMonthOut:
     budgets.set_budget(db, category_id, body.month, body.amount)
     db.commit()
-    return month_out(budgets.read_month(db, body.month, today(settings)))
+    return month_out(db, body.month, today(settings))
 
 
 @router.delete("/{category_id}")
@@ -102,4 +109,4 @@ def clear_budget(
     """Remove the month's own amount, so the latest earlier one applies again."""
     budgets.clear_budget(db, category_id, month)
     db.commit()
-    return month_out(budgets.read_month(db, month, today(settings)))
+    return month_out(db, month, today(settings))

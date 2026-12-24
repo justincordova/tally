@@ -215,7 +215,8 @@ def header_names(row: Sequence[str]) -> list[str]:
     return names
 
 
-def collect_rows(rows: Iterable[tuple[int, list[str]]]) -> list[tuple[int, list[str]]]:
+def data_rows(rows: Iterable[tuple[int, list[str]]]) -> list[tuple[int, list[str]]]:
+    """The rows below the header, unless there are too many."""
     collected = list(islice(rows, MAX_ROWS + 1))
     if len(collected) > MAX_ROWS:
         raise TallyError(f"The file has more than {MAX_ROWS:,} rows. Split it up.")
@@ -232,7 +233,7 @@ def read_table(text: str, columns: Sequence[str]) -> Table:
             )
         except StopIteration, TallyError:
             continue
-        return Table(header, collect_rows(rows))
+        return Table(header, data_rows(rows))
     wanted = ", ".join(columns)
     raise TallyError(f"No row in this file has all of these columns: {wanted}.")
 

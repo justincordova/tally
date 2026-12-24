@@ -11,7 +11,9 @@ from tally.clock import add_months, utc_now
 from tally.config import get_settings
 from tally.models import Account, RecurringSeries, Transaction, TransactionSplit
 from tally.models.enums import AccountType, SeriesStatus
+from tally.recurring import service
 from tally.recurring.service import refresh_recurring
+from tally.recurring.types import Charge
 from tally.services.default_categories import seed_categories
 from tally.services.locks import sync_lock
 from tally.services.scheduler import recurring_job
@@ -124,6 +126,21 @@ def test_list_and_dismiss(client: TestClient, db: Session) -> None:
     assert client.patch(f"/api/recurring/{row['id']}", json={}).status_code == 422
 
 
+@pytest.mark.parametrize("known_since, is_new", [(date(2026, 1, 1), True), (None, False)])
+def test_a_series_is_new_only_when_the_account_has_older_history(
+    client: TestClient, db: Session, known_since: date | None, is_new: bool
+) -> None:
+    account = make_account(db)
+    if known_since:
+        make_transaction(db, account, "-4", known_since, merchant="Corner Market")
+    for month in (10, 11, 12):
+        make_transaction(db, account, "-9", date(2026, month, 5), merchant="Zine Club")
+    refresh_recurring(db, TODAY)
+    db.commit()
+    [row] = client.get("/api/recurring").json()
+    assert row["is_new"] is is_new
+
+
 @pytest.mark.parametrize("older", [1, 24])
 def test_dismissal_survives_older_history_with_another_spelling(db: Session, older: int) -> None:
     account = make_account(db)
@@ -163,6 +180,28 @@ def test_category_changes_update_recurring_charges(client: TestClient, db: Sessi
         halves = [{"category_id": transfer.id, "amount": "-15"}] * 2
         client.put(f"/api/transactions/{row.id}/splits", json={"splits": halves})
     assert status() == "ended"
+
+
+def test_an_edit_during_another_refresh_is_picked_up_when_it_ends(
+    client: TestClient, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rows = add_monthly(db, make_account(db))
+    db.commit()
+    load = service.load_charges
+    reads = []
+
+    def load_then_edit(session: Session) -> list[Charge]:
+        charges = load(session)
+        reads.append(1)
+        if len(reads) == 1:
+            client.patch(f"/api/transactions/{rows[0].id}", json={"excluded": True})
+        return charges
+
+    monkeypatch.setattr(service, "load_charges", load_then_edit)
+    client.patch(f"/api/transactions/{rows[1].id}", json={"excluded": True})
+    assert len(reads) == 2
+    linked = select(Transaction.id).where(Transaction.recurring_series_id.is_not(None))
+    assert set(db.scalars(linked)) == {row.id for row in rows[2:]}
 
 
 def test_edit_during_a_sync_is_caught_up_by_the_scheduler(client: TestClient, db: Session) -> None:

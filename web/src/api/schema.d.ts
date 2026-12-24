@@ -963,6 +963,11 @@ export interface components {
        * @example -12.50
        */
       unbudgeted_spending: string
+      /**
+       * Average Income
+       * @description Average income in up to three earlier finished months.
+       */
+      average_income: string | null
       /** Categories */
       categories: components['schemas']['CategoryBudgetOut'][]
     }
@@ -1192,6 +1197,7 @@ export interface components {
       changes: (
         | components['schemas']['CategoryAheadOut']
         | components['schemas']['PriceIncreaseOut']
+        | components['schemas']['NewRecurringOut']
         | components['schemas']['ToReviewOut']
       )[]
       /** Closest Budgets */
@@ -1427,6 +1433,24 @@ export interface components {
        * @example -12.50
        */
       amount: string
+    }
+    /** NewRecurringOut */
+    NewRecurringOut: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'new_recurring'
+      /** Series Id */
+      series_id: number
+      /** Merchant */
+      merchant: string
+      /**
+       * Amount
+       * @example -12.50
+       */
+      amount: string
+      cadence: components['schemas']['Cadence']
     }
     /** PlaidItemList */
     PlaidItemList: {
@@ -1677,6 +1701,24 @@ export interface components {
      * @enum {string}
      */
     RunStatus: 'running' | 'succeeded' | 'failed'
+    /** SavedRuleOut */
+    SavedRuleOut: {
+      /** Id */
+      id: number
+      /** Position */
+      position: number
+      field: components['schemas']['RuleField']
+      match: components['schemas']['RuleMatch']
+      /** Value */
+      value: string
+      /** Category Id */
+      category_id: number
+      /**
+       * Changed
+       * @description How many transactions now show another category.
+       */
+      changed: number
+    }
     /** SeriesEdit */
     SeriesEdit: {
       /** Dismissed */
@@ -1713,6 +1755,12 @@ export interface components {
       status: components['schemas']['SeriesStatus']
       /** Dismissed */
       dismissed: boolean
+      /**
+       * Is New
+       * @description True for a month after a new charge starts to repeat.
+       * @default false
+       */
+      is_new?: boolean
       /**
        * Monthly Amount
        * @description What it comes to in an average month.
@@ -3160,7 +3208,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['RuleOut']
+          'application/json': components['schemas']['SavedRuleOut']
         }
       }
       /** @description Validation Error */
@@ -3298,7 +3346,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['RuleOut']
+          'application/json': components['schemas']['SavedRuleOut']
         }
       }
       /** @description Validation Error */

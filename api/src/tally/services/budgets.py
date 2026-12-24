@@ -203,6 +203,27 @@ def read_month(db: Session, month: date, today: date) -> BudgetMonth:
     return BudgetMonth(month, rows, unbudgeted + uncategorized)
 
 
+def average_income(db: Session, month: date, today: date) -> Decimal | None:
+    """Average the finished months `recent_average` uses, counting from the first with income."""
+    end = min(month, month_start(today))
+    lines = reporting_lines()
+    received = cast(func.date_trunc("month", lines.c.date), Date)
+    rows = db.execute(
+        select(received, func.sum(lines.c.amount))
+        .where(
+            lines.c.kind == CategoryKind.INCOME,
+            lines.c.date >= add_months(end, -AVERAGE_MONTHS),
+            lines.c.date < end,
+        )
+        .group_by(received)
+    )
+    totals = {received_in: total for received_in, total in rows}
+    if not totals:
+        return None
+    months = sum(add_months(end, -back) >= min(totals) for back in range(1, AVERAGE_MONTHS + 1))
+    return (sum(totals.values(), ZERO) / months).quantize(Decimal("0.01"), ROUND_HALF_UP)
+
+
 def set_budget(db: Session, category_id: int, month: date, amount: Decimal | None) -> None:
     """Apply an amount from this month until the next saved change. None stops the budget."""
     category = db.get(Category, category_id)

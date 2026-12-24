@@ -20,7 +20,11 @@ def get_engine() -> Engine:
         url,
         pool_pre_ping=True,
         hide_parameters=True,
-        connect_args={"connect_timeout": CONNECT_TIMEOUT_SECONDS},
+        connect_args={
+            "connect_timeout": CONNECT_TIMEOUT_SECONDS,
+            # Compiling a query takes longer than running it at this size.
+            "options": "-c jit=off",
+        },
     )
 
 

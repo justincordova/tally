@@ -10,8 +10,9 @@ from sqlalchemy.orm import Session
 
 from tally.clock import add_months, month_start
 from tally.models import Category, RecurringSeries
-from tally.models.enums import CategoryKind, SeriesStatus
-from tally.recurring.schedule import due_dates
+from tally.models.enums import Cadence, CategoryKind, SeriesStatus
+from tally.recurring.schedule import due_dates, monthly_cost
+from tally.recurring.service import found_dates
 from tally.services.budgets import ZERO, BudgetMonth, BudgetStatus, CategoryBudget, read_month
 from tally.services.net_worth import NetWorthPoint, net_worth_history
 from tally.services.reporting import reporting_lines
@@ -85,7 +86,16 @@ class ToReview:
     type: Literal["to_review"] = "to_review"
 
 
-Change = CategoryAhead | PriceIncrease | ToReview
+@dataclass(frozen=True, slots=True)
+class NewRecurring:
+    series_id: int
+    merchant: str
+    amount: Decimal
+    cadence: Cadence
+    type: Literal["new_recurring"] = "new_recurring"
+
+
+Change = CategoryAhead | PriceIncrease | NewRecurring | ToReview
 
 
 @dataclass(frozen=True, slots=True)
@@ -326,10 +336,25 @@ def price_increases(bills: dict[int, RecurringSeries], month: date) -> list[Chan
     ]
 
 
-def what_changed(ahead: list[Change], prices: list[Change], to_review: int) -> list[Change]:
+def new_recurring(db: Session, bills: dict[int, RecurringSeries], month: date) -> list[Change]:
+    """Charges that started to repeat this month, most expensive first."""
+    new = [
+        bills[id_]
+        for id_, day in found_dates(db).items()
+        if id_ in bills and month_start(day) == month
+    ]
+    new.sort(key=lambda row: (monthly_cost(row.expected_amount, row.cadence), row.merchant))
+    return [NewRecurring(row.id, row.merchant, row.expected_amount, row.cadence) for row in new]
+
+
+def what_changed(
+    ahead: list[Change], prices: list[Change], new: list[Change], to_review: int
+) -> list[Change]:
     """Show the biggest change of each type first. Items to review only fill a space left over."""
     review: list[Change] = [ToReview(to_review)] if to_review else []
-    return [*ahead[:1], *prices[:1], *ahead[1:], *prices[1:], *review][:MAX_CHANGES]
+    return [*ahead[:1], *prices[:1], *new[:1], *ahead[1:], *prices[1:], *new[1:], *review][
+        :MAX_CHANGES
+    ]
 
 
 def closest_budgets(budget: BudgetMonth) -> list[CategoryBudget]:
@@ -401,6 +426,7 @@ def read_dashboard(db: Session, month: date, today: date) -> Dashboard:
         changes=what_changed(
             categories_ahead(db, lines, bills, month, today),
             price_increases(bills, month),
+            new_recurring(db, bills, month),
             count_unreviewed(db) if is_current else 0,
         ),
         closest_budgets=closest_budgets(budget),

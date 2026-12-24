@@ -1,24 +1,32 @@
 import logging
 from collections import Counter
 from collections.abc import Collection
-from datetime import date
+from datetime import date, timedelta
+from functools import lru_cache
 from threading import Event
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from tally.errors import BusyError, NotFoundError
 from tally.models import RecurringSeries, Transaction
 from tally.models.enums import Cadence, CategoryKind, SeriesStatus
-from tally.recurring.detect import detect_recurring
+from tally.recurring.detect import RULES, detect_recurring
 from tally.recurring.types import Charge, DetectedSeries
 from tally.services.locks import sync_lock
 from tally.services.reporting import reporting_lines
 
 logger = logging.getLogger(__name__)
 
-# Set when an edit could not refresh the series. The scheduler then does it soon after.
+# Set while an edit is not yet reflected in the series.
 refresh_missed = Event()
+
+# Longer cadences take so long to recognize that finding one says nothing about when it began.
+NEW_CADENCES = (Cadence.WEEKLY, Cadence.MONTHLY)
+CHARGES_NEEDED = {rule.cadence: rule.min_charges for rule in RULES}
+# A charge that was already there when an account's history begins is old, not new.
+HISTORY_BEFORE_NEW = timedelta(days=45)
+SHOWN_AS_NEW = timedelta(days=30)
 
 
 def load_charges(db: Session) -> list[Charge]:
@@ -32,12 +40,20 @@ def load_charges(db: Session) -> list[Charge]:
             Transaction.description,
             Transaction.effective_date,
             Transaction.amount,
-        ).where(Transaction.amount < 0, Transaction.id.in_(counted))
+        )
+        .where(Transaction.amount < 0, Transaction.id.in_(counted))
+        .order_by(Transaction.id)
     )
     return [
         Charge(id=id_, merchant=merchant or description, date=day, amount=amount)
         for id_, merchant, description, day, amount in rows
     ]
+
+
+@lru_cache(maxsize=1)
+def detect_unless_unchanged(charges: tuple[Charge, ...], today: date) -> list[DetectedSeries]:
+    """Most edits don't touch what detection looks at, so it can reuse its last answer."""
+    return detect_recurring(charges, today)
 
 
 def update_series(series: RecurringSeries, found: DetectedSeries) -> None:
@@ -93,7 +109,7 @@ def refresh_recurring(db: Session, today: date, orphans: Collection[int] = ()) -
         id_: series_id
         for id_, series_id in db.execute(links.where(Transaction.recurring_series_id.is_not(None)))
     }
-    detected = detect_recurring(load_charges(db), today)
+    detected = detect_unless_unchanged(tuple(load_charges(db)), today)
     matched = [
         (found, existing.pop((found.merchant_key, found.cadence), None)) for found in detected
     ]
@@ -126,15 +142,26 @@ def refresh_recurring(db: Session, today: date, orphans: Collection[int] = ()) -
 
 
 def refresh_unless_syncing(db: Session, today: date) -> None:
-    """Refresh after an edit, then commit. During a sync, leave it to the scheduler."""
-    try:
-        with sync_lock():
-            refresh_recurring(db, today)
-            db.commit()
-    except BusyError:
-        # The sync may fail, or may already have read the charges.
-        refresh_missed.set()
-        logger.info("Recurring refresh postponed until the current job ends")
+    """Refresh after an edit, then commit. While another job runs, leave it for later.
+
+    Another edit's refresh picks it up as soon as it ends, and the scheduler does after a sync.
+    """
+    # Set before trying the lock, so that whoever holds it can't finish without noticing.
+    refresh_missed.set()
+    while refresh_missed.is_set():
+        try:
+            with sync_lock():
+                refresh_missed.clear()
+                refresh_recurring(db, today)
+                db.commit()
+        except BusyError:
+            logger.info("Recurring refresh postponed until the current job ends")
+            return
+        except Exception:
+            refresh_missed.set()
+            raise
+        # A second round must not reuse what the first one loaded.
+        db.expire_all()
 
 
 def list_series(db: Session) -> list[RecurringSeries]:
@@ -143,6 +170,44 @@ def list_series(db: Session) -> list[RecurringSeries]:
     return sorted(
         series, key=lambda s: (s.status != SeriesStatus.ACTIVE, s.next_date, s.merchant_key, s.id)
     )
+
+
+def found_dates(db: Session) -> dict[int, date]:
+    """When each weekly or monthly series that began during the known history became clear.
+
+    That is the day of its first charge that made a pattern, so it doesn't move when the series is
+    recalculated or an older file is imported.
+    """
+    began = (
+        select(Transaction.account_id, func.min(Transaction.effective_date).label("day"))
+        .where(Transaction.removed_at.is_(None))
+        .group_by(Transaction.account_id)
+        .subquery()
+    )
+    rows = db.execute(
+        select(
+            RecurringSeries.id,
+            RecurringSeries.cadence,
+            func.array_agg(Transaction.effective_date),
+            func.min(began.c.day),
+        )
+        .join(Transaction, Transaction.recurring_series_id == RecurringSeries.id)
+        .join(began, began.c.account_id == Transaction.account_id)
+        .where(RecurringSeries.cadence.in_(NEW_CADENCES))
+        .group_by(RecurringSeries.id)
+    )
+    found = {}
+    for series_id, cadence, days, history_began in rows:
+        needed = CHARGES_NEEDED[cadence]
+        dates = sorted(days)
+        if len(dates) >= needed and dates[0] - history_began >= HISTORY_BEFORE_NEW:
+            found[series_id] = dates[needed - 1]
+    return found
+
+
+def find_new(db: Session, today: date) -> set[int]:
+    """Series recognized in the last month."""
+    return {id_ for id_, day in found_dates(db).items() if day > today - SHOWN_AS_NEW}
 
 
 def set_dismissed(db: Session, series_id: int, dismissed: bool) -> RecurringSeries:

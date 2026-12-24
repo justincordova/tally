@@ -439,6 +439,17 @@ def test_import_waits_for_a_running_sync(client: TestClient, db: Session) -> Non
     assert count(db) == 0
 
 
+@pytest.mark.parametrize("count, status", [(10_000, 200), (10_001, 400)])
+def test_every_step_allows_the_same_number_of_rows(
+    client: TestClient, db: Session, count: int, status: int
+) -> None:
+    account = make_account(db)
+    db.commit()
+    data = rows(*(f"2026-12-10,Shop,-{number}.00" for number in range(1, count + 1)))
+    assert send(client, "/inspect", account.id, data).status_code == status
+    assert send(client, "/preview", account.id, data, MAPPING).status_code == status
+
+
 def test_only_csv_accounts_accept_files(client: TestClient, db: Session) -> None:
     item = PlaidItem(
         provider_item_id="item", encrypted_access_token="x", institution_name="Sample Bank"

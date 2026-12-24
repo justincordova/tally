@@ -7,12 +7,15 @@ from factories import make_account, make_transaction
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from tally.clock import add_months
 from tally.models import Account, BalanceSnapshot, Category, RecurringSeries, TransactionSplit
 from tally.models.enums import Cadence, SeriesStatus
+from tally.recurring.service import find_new
 from tally.services.budgets import set_budget
 from tally.services.dashboard import (
     CategoryAhead,
     Dashboard,
+    NewRecurring,
     PriceIncrease,
     ToReview,
     expected_pace,
@@ -371,3 +374,36 @@ def test_items_to_review_only_take_a_space_left_over(
         make_transaction(db, account, amount, user_category_id=categories[name].id)
     changes = december(db).changes
     assert [change.category for change in changes if isinstance(change, CategoryAhead)] == [*names]
+
+
+def add_monthly(
+    db: Session, account: Account, first: date, count: int, series: RecurringSeries
+) -> None:
+    for offset in range(count):
+        day = add_months(first.replace(day=1), offset).replace(day=first.day)
+        make_transaction(db, account, "-9", day, recurring_series_id=series.id, **REVIEWED)
+
+
+def test_a_charge_that_starts_to_repeat_is_news(db: Session, account: Account) -> None:
+    make_transaction(db, account, "-1", date(2026, 6, 1), **REVIEWED)
+    series = make_series(db, date(2027, 1, 15), merchant="Zine Club", expected_amount=Decimal(-9))
+    add_monthly(db, account, date(2026, 10, 15), 3, series)
+    [change] = december(db).changes
+    assert change == NewRecurring(series.id, "Zine Club", Decimal(-9), Cadence.MONTHLY)
+    assert read_dashboard(db, NOV, TODAY).changes == []
+    assert find_new(db, TODAY) == {series.id}
+    assert find_new(db, date(2027, 2, 1)) == set()
+    series.dismissed = True
+    db.flush()
+    assert december(db).changes == []
+
+
+def test_charges_already_repeating_when_history_begins_are_not_news(
+    db: Session, account: Account
+) -> None:
+    series = make_series(db, date(2027, 1, 15))
+    add_monthly(db, account, date(2026, 10, 15), 3, series)
+    assert december(db).changes == []
+    # Older history shows that it did start during it.
+    make_transaction(db, account, "-1", date(2026, 6, 1), **REVIEWED)
+    assert len(december(db).changes) == 1

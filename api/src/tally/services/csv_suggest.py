@@ -16,7 +16,7 @@ from tally.services.csv_file import (
     DecimalSeparator,
     SignConvention,
     Table,
-    collect_rows,
+    data_rows,
     header_names,
     parse_amount,
     parse_date,
@@ -114,15 +114,15 @@ def guess_table(text: str) -> Table:
         best = max(best, (cells, delimiter), key=lambda option: option[0])
     if not best[0]:
         # Reading as a normal CSV reports the malformed row, if that is the reason.
-        collect_rows(read_rows(text, ","))
+        list(read_rows(text, ","))
         raise TallyError("No columns were found. Export the file as CSV and try again.")
-    rows = collect_rows(read_rows(text, best[1]))
+    rows = list(read_rows(text, best[1]))
     first = next((i for i, (_, row) in enumerate(rows) if looks_like_data(row)), None)
     if first == 0:
         raise TallyError("The file has no header row. Add column names as the first row.")
     if first is None:
         first = 1 + max(range(len(rows)), key=lambda i: sum(map(bool, rows[i][1])))
-    return Table(header_names(rows[first - 1][1]), rows[first:])
+    return Table(header_names(rows[first - 1][1]), data_rows(rows[first:]))
 
 
 def suggest_mapping(

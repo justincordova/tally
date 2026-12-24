@@ -9,9 +9,11 @@ from sqlalchemy.orm import Session
 
 from tally.db import get_engine
 from tally.models import Account, Budget, Category, TransactionSplit
+from tally.models.enums import CategoryKind
 from tally.services.budgets import (
     BudgetStatus,
     CategoryBudget,
+    average_income,
     budget_status,
     read_month,
     set_budget,
@@ -152,6 +154,25 @@ def test_recent_average_starts_with_the_first_spending(
     assert january.recent_average == Decimal("133.33")
 
 
+def test_average_income_uses_finished_months_since_the_first_income(
+    client: TestClient, db: Session, account: Account
+) -> None:
+    categories = seed_categories(db)
+    paycheck = next(row for row in categories.values() if row.kind == CategoryKind.INCOME)
+    transfer = next(row for row in categories.values() if row.kind == CategoryKind.TRANSFER)
+    today = date(2026, 12, 23)
+    assert average_income(db, DEC, today) is None
+    for amount, day, category in (
+        ("3000", OCT, paycheck),
+        ("2000", date(2026, 11, 13), paycheck),
+        ("900", date(2026, 11, 14), transfer),
+        ("5000", DEC, paycheck),
+    ):
+        make_transaction(db, account, amount, day, user_category_id=category.id)
+    assert average_income(db, DEC, today) == 2500
+    assert average_income(db, date(2027, 1, 1), today) == 2500
+
+
 def test_query_count_does_not_grow_with_history(db: Session, account: Account) -> None:
     categories = seed_categories(db)
     for name in ("Dining", "Groceries", "Coffee"):
@@ -179,6 +200,7 @@ def test_empty_database_has_empty_month(client: TestClient) -> None:
         "net_spending": "0.00",
         "left": "0.00",
         "unbudgeted_spending": "0.00",
+        "average_income": None,
         "categories": [],
     }
 

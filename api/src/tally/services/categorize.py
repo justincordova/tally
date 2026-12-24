@@ -11,19 +11,20 @@ def load_rules(db: Session) -> Sequence[CategoryRule]:
     return db.scalars(select(CategoryRule).order_by(CategoryRule.position, CategoryRule.id)).all()
 
 
-def rule_matches(rule: CategoryRule, transaction: Transaction) -> bool:
-    if rule.field == RuleField.MERCHANT:
-        text = transaction.merchant or transaction.description
-    else:
-        text = transaction.description
-    text, value = text.casefold(), rule.value.casefold()
-    match rule.match:
-        case RuleMatch.EQUALS:
-            return text == value
-        case RuleMatch.STARTS_WITH:
-            return text.startswith(value)
-        case _:
-            return value in text
+def fold_texts(transaction: Transaction) -> dict[RuleField, str]:
+    """The texts rules look at, folded once because every rule compares them."""
+    description = transaction.description.casefold()
+    merchant = transaction.merchant.casefold() if transaction.merchant else description
+    return {RuleField.MERCHANT: merchant, RuleField.DESCRIPTION: description}
+
+
+def text_matches(match: RuleMatch, text: str, value: str) -> bool:
+    """Both texts are already folded."""
+    if match == RuleMatch.EQUALS:
+        return text == value
+    if match == RuleMatch.STARTS_WITH:
+        return text.startswith(value)
+    return value in text
 
 
 def map_plaid_category(detailed: str | None, mapping: Mapping[str, int]) -> int | None:
@@ -40,12 +41,21 @@ def map_plaid_category(detailed: str | None, mapping: Mapping[str, int]) -> int 
 
 def categorize(db: Session, transactions: Iterable[Transaction]) -> None:
     """Recalculate the derived categories. Manual choices live in another column."""
-    rules = load_rules(db)
+    rules = [
+        (RuleField(rule.field), rule.match, rule.value.casefold(), rule.category_id)
+        for rule in load_rules(db)
+    ]
     mapping = {row.plaid_category: row.category_id for row in db.scalars(select(PlaidCategoryMap))}
     for transaction in transactions:
         transaction.plaid_category_id = map_plaid_category(transaction.plaid_category, mapping)
+        texts = fold_texts(transaction)
         transaction.rule_category_id = next(
-            (rule.category_id for rule in rules if rule_matches(rule, transaction)), None
+            (
+                category_id
+                for field, match, value, category_id in rules
+                if text_matches(match, texts[field], value)
+            ),
+            None,
         )
 
 

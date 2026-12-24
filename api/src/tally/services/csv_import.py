@@ -223,7 +223,7 @@ def import_file(
 
     A row that can't be read stops the import, unless the user chose to go on without it.
     """
-    with sync_lock():
+    with sync_lock(wait=True):
         run = runs.start_run(db, RunKind.CSV)
         db.commit()
         try:

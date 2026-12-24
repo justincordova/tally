@@ -46,16 +46,23 @@ def test_rule_changes_recategorize_but_keep_manual_choices(
 
     response = client.post(URL, json=rule_body(categories["Groceries"]))
     assert response.status_code == 201
-    assert response.json() == {"id": 1, "position": 1, **rule_body(categories["Groceries"])}
+    # The transaction with its own category doesn't count as changed.
+    assert response.json() == {
+        "id": 1,
+        "position": 1,
+        "changed": 1,
+        **rule_body(categories["Groceries"]),
+    }
     assert shown_categories(client) == [("Groceries", "rule"), ("Gas", "manual")]
 
-    client.patch(f"{URL}/1", json={"category_id": categories["Shopping"].id})
+    changed = client.patch(f"{URL}/1", json={"category_id": categories["Shopping"].id}).json()
+    assert changed["changed"] == 1
     assert shown_categories(client) == [("Shopping", "rule"), ("Gas", "manual")]
 
     client.patch(f"{URL}/1", json={"match": "equals"})
     assert shown_categories(client) == [(None, "none"), ("Gas", "manual")]
 
-    client.patch(f"{URL}/1", json={"value": "corner market"})
+    assert client.patch(f"{URL}/1", json={"value": "corner market"}).json()["changed"] == 1
     assert client.delete(f"{URL}/1").status_code == 204
     assert client.get(URL).json() == []
     assert shown_categories(client) == [(None, "none"), ("Gas", "manual")]
