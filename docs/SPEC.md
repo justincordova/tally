@@ -100,7 +100,7 @@ tally/
 
 **Plaid sync**
 
-1. Take one app-wide Postgres advisory lock. If it is already held, report that a sync is running. The lock is transaction-level and lives on its own connection for the whole sync, so it always releases if the sync fails. CSV imports and recurring refreshes use the same lock. Rule edits, deleting a category, removing a bank, and undoing an import wait up to 3 seconds for it first.
+1. Take one app-wide Postgres advisory lock. If it is already held, report that a sync is running. The lock is transaction-level and lives on its own connection for the whole sync, so it always releases if the sync fails. CSV imports and recurring refreshes use the same lock. Rule edits, deleting a category, removing a bank, and importing or undoing a file wait up to 3 seconds for it first. An edit made during another edit's refresh is picked up as soon as that one ends.
 2. For each due Item, fetch every page from `/transactions/sync` before writing anything. On `TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION`, restart from the cursor this update began with.
 3. Fetch balances for all accounts from `/accounts/get`. The sync response can leave out accounts with no activity. Accounts the bank no longer shares are closed, and reopen if they come back.
 4. In one database transaction per Item, save transaction changes, apply rules, refresh recurring series, and save balances and the new cursor.
@@ -262,7 +262,7 @@ The look is calm and typographic. The tally mark, four strokes and one that cros
 
 1. **Left to spend** this month: one large figure and a sentence comparing spending to the expected pace, sitting directly on top of the month chart with no box around them. A second sentence says what stays once the bills still due in budgeted categories are paid. A note under the chart says how much was spent outside the budgets. With no budgets set, show spending so far and an invitation to set one.
 2. **Month chart**: one line of the running total in budgeted categories, under a line marking the budget limit, so the gap is what's left. It turns red when over budget. A dotted line shows the expected pace for every day: it steps up when bills are paid or due and reaches the budget at month end. With no budgets, the line is all spending. Bills are rings on the baseline on every remaining due date this month, projected from next date and cadence. Overdue bills appear on today. Pointing at a day shows what was spent on it and so far, and selecting it opens its transactions. The days are one Tab stop, and the arrow keys move between them.
-3. **What changed**: up to three plain sentences, such as a category ahead of the same days last month, a price increase dated this month, or items to review.
+3. **What changed**: up to three plain sentences, such as a category ahead of the same days last month, a price increase dated this month, a new weekly or monthly charge, or items to review. A charge is new in the month it first formed a pattern, and only if the account's history starts at least 45 days before it.
 4. Bills still due with their total, then budgets closest to their limit
 5. Cash flow, with the unfinished month dashed and labeled, then net worth
 
@@ -291,16 +291,16 @@ Example: $3,000 is available, $1,450 rent is due on the 28th, and $1,200 is spen
 └───────────┴───────────────┴──────────────┴───────────────┘
 ```
 
-**Navigation.** The sidebar folds to icons with a button or `[`, and the browser remembers it. The account button at its foot opens a menu with the profile, settings, theme, and logging out. Phones get a top bar and bottom tabs. Cmd+K on a Mac, or Ctrl+K elsewhere, opens a menu that jumps to a page or searches transactions. A bank or backup problem is a plain line at the top of every page.
+**Navigation.** The sidebar folds to icons with a button or `[`, and the browser remembers it. The account button at its foot opens a menu with the profile, settings, theme, and logging out. Phones get a top bar and bottom tabs. Cmd+K on a Mac, or Ctrl+K elsewhere, opens a menu that jumps to a page, a category, or an account, or searches transactions. The month, filters, and open transaction live in the URL, so Back closes a transaction. A bad value in a link is ignored. A bank or backup problem is a plain line at the top of every page.
 
 **Other pages.** Each one answers a question people open it for:
 
 - **Activity** adds up what the filters match, such as what one store has cost this year. Transfers and excluded transactions are listed but add nothing, and a split adds only its matching part. Searching for a number also finds that amount, in or out.
 - **Review** offers to always use a category for a merchant right after one is changed, by button or with `A`. Without a merchant name, it starts a rule from the steady part of the bank description. When many are waiting, everything before this month can be marked reviewed at once.
-- **Recurring** opens with what active charges cost in a typical month. Weekly charges count 52 ÷ 12 times and yearly ones 1 ÷ 12. The list follows the month: still due, paid, then later.
-- **Budgets** shows the usual spending while setting an amount: the average of up to three finished months, starting from the first with any spending. Next month can be opened to plan ahead.
+- **Recurring** opens with what active charges cost in a typical month. Weekly charges count 52 ÷ 12 times and yearly ones 1 ÷ 12. The list follows the month: still due, paid, then later. Newly recognized charges say New for 30 days.
+- **Budgets** shows the usual spending while setting an amount: the average of up to three finished months, starting from the first with any spending. Categories without a budget show it too, and can be budgeted one after another. A line compares all budgets with the average income of the same months. Next month can be opened to plan ahead.
 
-**Undo.** Actions that are easy to reverse happen at once and offer Undo, such as reviewing, removing a split, or stopping a budget. Actions that lose something ask first, in the same place.
+**Undo.** Actions that are easy to reverse happen at once and offer Undo, such as reviewing, removing a split, stopping a budget, or saving a rule, which also says how many past transactions changed. Cmd+Z or Ctrl+Z does the same while the offer is on screen. Actions that lose something ask first, in the same place.
 
 **Settings.** Five sections: profile (name, email, password, other devices), appearance (theme), assistant (provider, API key, model, what it can see), backups (when the last one was saved), and shortcuts. Changing the email or password needs the current password. Changing the password logs out every other device. The theme follows the device unless the user picks one, and it applies before the first paint.
 
@@ -404,6 +404,7 @@ Before every commit, Ruff, mypy, pytest, the frontend lint and typecheck, fronte
 - Changing a rule recalculates rule categories but never changes manual ones.
 - Categories in use cannot be deleted without choosing a replacement, which also updates the Plaid map, rules, splits, and transactions. The replacement keeps its own budget.
 - When several rules match, the first in order wins.
+- A category can be added while choosing one.
 - The GitHub repository is public from the start, which GitHub Pages also requires on the free plan. Secrets and real data must never enter its history.
 
 ## Open Questions
