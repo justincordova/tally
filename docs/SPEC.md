@@ -248,7 +248,7 @@ The look is calm and typographic. The tally mark, four strokes and one that cros
 **Dashboard, in reading order**
 
 1. **Left to spend** this month: one large figure, a bar of how much is used with the expected pace marked on it, and a sentence comparing spending to the expected pace. The label says upcoming bills are not deducted, and unbudgeted spending is shown separately. With no budgets set, show spending so far and an invitation to set one.
-2. **Month strip**: one stroke per day. Height is that day's net spending, including unbudgeted and uncategorized spending, with a minimum of zero. It uses a square-root scale relative to the month's largest day, so rent does not flatten everything else. Today is marked, future days are faint, and bills appear on every remaining due date this month, projected from next date and cadence. Overdue bills appear on today. Selecting a day opens its transactions.
+2. **Month chart**: one line of the month's running total, including unbudgeted and uncategorized spending. Bills are rings on the baseline on every remaining due date this month, projected from next date and cadence. Overdue bills appear on today. Pointing at a day shows what was spent on it and so far, and selecting it opens its transactions.
 3. **What changed**: up to three plain sentences, such as a category ahead of the same days last month, a price increase dated this month, or items to review.
 4. Upcoming bills, then budgets closest to their limit
 5. Cash flow, then net worth

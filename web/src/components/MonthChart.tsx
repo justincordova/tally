@@ -1,0 +1,195 @@
+import { useState, type PointerEvent } from 'react'
+import { Link } from '@tanstack/react-router'
+import type { Dashboard } from '@/api/types'
+import { cn } from '@/lib/cn'
+import { formatDay, formatLongDay } from '@/lib/dates'
+import { formatMoney, fromCents, isNegative, isZero, toCents } from '@/lib/money'
+
+type ChartData = Pick<Dashboard, 'daily' | 'bills_due' | 'today'>
+
+interface ChartDay {
+  date: string
+  amount: string
+  bills: Dashboard['bills_due']
+  future: boolean
+}
+
+function describe({ date, amount, bills, future }: ChartDay): string {
+  const parts = []
+  if (!future) {
+    const money = formatMoney(amount, { absolute: true })
+    parts.push(
+      isZero(amount) ? 'nothing spent' : `${money} ${isNegative(amount) ? 'came back' : 'spent'}`,
+    )
+  }
+  for (const bill of bills) {
+    const money = formatMoney(bill.amount, { absolute: true })
+    parts.push(
+      `${bill.merchant} ${money} ${bill.overdue ? `was due ${formatDay(bill.expected_on)}` : 'due'}`,
+    )
+  }
+  if (parts.length === 0) parts.push('nothing due')
+  return `${formatLongDay(date)}: ${parts.join(', ')}`
+}
+
+let drawn = false
+
+/**
+ * The month's spending as one rising line. Each day is a link to its transactions,
+ * and a ring on the baseline marks a bill that is still due.
+ */
+export function MonthChart({ daily, bills_due, today }: ChartData) {
+  const [firstDraw] = useState(() => !drawn)
+  const [selected, setSelected] = useState<string | null>(null)
+  // Days are too narrow to tap exactly, so a finger picks a day and a larger link opens it.
+  const [touching, setTouching] = useState(false)
+
+  function selectUnderFinger(event: PointerEvent<HTMLElement>) {
+    const isTouch = event.pointerType === 'touch'
+    if (event.type === 'pointerdown') setTouching(isTouch)
+    if (!isTouch) return
+    // A finger stays tied to the element it started on, so look up the one below it now.
+    const target =
+      event.type === 'pointerdown'
+        ? event.target
+        : document.elementFromPoint(event.clientX, event.clientY)
+    const day = target instanceof Element && target.closest<HTMLElement>('[data-day]')
+    if (day) setSelected(day.dataset.day ?? null)
+  }
+
+  const days: ChartDay[] = daily.map(({ date, amount }) => ({
+    date,
+    amount,
+    bills: bills_due.filter((bill) => bill.date === date),
+    future: date > today,
+  }))
+  const totals: number[] = []
+  for (const day of days) {
+    if (!day.future) totals.push((totals.at(-1) ?? 0) + toCents(day.amount))
+  }
+  const highest = Math.max(1, ...totals) * 1.06
+  const top = (total: number) => 100 - (Math.max(total, 0) / highest) * 100
+  const middle = (index: number) => ((index + 0.5) / days.length) * 100
+  const line = totals.map((total, index) => `L${middle(index)} ${top(total)}`).join('')
+
+  const shown =
+    days.find(({ date }) => date === selected) ??
+    days.find(({ date }) => date === today) ??
+    undefined
+  const shownIndex = shown ? days.indexOf(shown) : -1
+  const shownTotal = totals[shownIndex]
+
+  return (
+    <section aria-label="Spending by day">
+      <div className="relative">
+        <div className="pointer-events-none absolute inset-x-0 top-0 bottom-6" aria-hidden>
+          {totals.length > 0 && (
+            <svg
+              viewBox="0 0 100 100"
+              preserveAspectRatio="none"
+              className={cn('size-full overflow-visible text-accent', firstDraw && 'chart-drawing')}
+              onAnimationEnd={() => (drawn = true)}
+            >
+              <path d={`M0 100${line}V100Z`} fill="currentColor" className="opacity-12" />
+              <path
+                d={`M0 100${line}`}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinejoin="round"
+                vectorEffect="non-scaling-stroke"
+              />
+            </svg>
+          )}
+          <span className="absolute inset-x-0 bottom-0 border-t border-control" />
+          {shownTotal !== undefined && (
+            <span
+              className="absolute size-2.5 -translate-1/2 rounded-full bg-accent ring-3 ring-pine"
+              style={{ left: `${middle(shownIndex)}%`, top: `${top(shownTotal)}%` }}
+            />
+          )}
+          {days.map(
+            ({ date, bills }, index) =>
+              bills.length > 0 && (
+                <span
+                  key={date}
+                  className={cn(
+                    'absolute bottom-0 size-2.5 -translate-x-1/2 translate-y-1/2 rounded-full border-2 border-accent bg-surface',
+                    bills.some((bill) => bill.overdue) && 'border-warning',
+                  )}
+                  style={{ left: `${middle(index)}%` }}
+                />
+              ),
+          )}
+        </div>
+        <ol
+          className="relative flex h-36 touch-pan-y items-stretch"
+          onPointerDown={selectUnderFinger}
+          onPointerMove={selectUnderFinger}
+          onPointerLeave={(event) => event.pointerType !== 'touch' && setSelected(null)}
+          onClickCapture={(event) => {
+            // Keyboard clicks have no detail, and still open the day.
+            if (touching && event.detail > 0) event.preventDefault()
+          }}
+        >
+          {days.map((day, index) => {
+            const isToday = day.date === today
+            return (
+              <li key={day.date} data-day={day.date} className="min-w-0 flex-1">
+                <Link
+                  to="/activity"
+                  draggable={false}
+                  search={{ from: day.date, to: day.date }}
+                  aria-label={describe(day)}
+                  aria-current={isToday ? 'date' : undefined}
+                  onPointerEnter={(event) => event.pointerType !== 'touch' && setSelected(day.date)}
+                  onFocus={() => setSelected(day.date)}
+                  onBlur={() => !touching && setSelected(null)}
+                  className="flex h-full flex-col items-center justify-end outline-offset-0"
+                >
+                  <span
+                    className={cn(
+                      'figures h-4 text-[0.6875rem] leading-4 text-muted',
+                      isToday && 'font-semibold text-accent',
+                    )}
+                    aria-hidden
+                  >
+                    {isToday || (index % 7 === 0 && !isNear(day.date, today))
+                      ? Number(day.date.slice(8))
+                      : ''}
+                  </span>
+                </Link>
+              </li>
+            )
+          })}
+        </ol>
+      </div>
+      <div className="figures mt-3 flex flex-wrap items-center justify-between gap-x-6 text-sm text-muted">
+        <p aria-hidden>
+          {shown ? describe(shown) : 'Choose a day to see its transactions'}
+          {shownTotal !== undefined && `, ${formatMoney(fromCents(shownTotal))} so far`}
+        </p>
+        {touching && selected && (
+          <Link
+            to="/activity"
+            search={{ from: selected, to: selected }}
+            className="flex h-11 items-center font-medium text-accent underline underline-offset-2"
+          >
+            See transactions on {formatDay(selected)}
+          </Link>
+        )}
+        {bills_due.length > 0 && (
+          <p className="flex items-center gap-2">
+            <span className="size-2.5 rounded-full border-2 border-accent" aria-hidden />
+            Bill still due
+          </p>
+        )}
+      </div>
+    </section>
+  )
+}
+
+/** Leaves out a date label that would collide with today's. */
+function isNear(day: string, today: string): boolean {
+  return Math.abs(Date.parse(day) - Date.parse(today)) < 2 * 86_400_000
+}

@@ -2,8 +2,8 @@ import type { ReactNode } from 'react'
 import {
   Area,
   AreaChart,
-  Bar,
-  BarChart,
+  Line,
+  LineChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -47,16 +47,20 @@ export function CashFlowChart({ months }: { months: Dashboard['cash_flow'] }) {
     <figure>
       <div className="h-48" aria-hidden>
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart
+          <LineChart
             data={data}
-            barGap={3}
             margin={{ top: 4, right: 0, bottom: 0, left: 0 }}
             accessibilityLayer={false}
           >
-            <XAxis dataKey="month" tickFormatter={formatShortMonth} {...axis} />
+            <XAxis
+              dataKey="month"
+              tickFormatter={formatShortMonth}
+              padding={{ left: 14, right: 14 }}
+              {...axis}
+            />
             <YAxis width={48} tickCount={4} tickFormatter={compact} {...axis} />
             <Tooltip
-              cursor={{ fill: 'var(--color-line)', opacity: 0.4 }}
+              cursor={{ stroke: 'var(--color-control)' }}
               isAnimationActive={false}
               content={({ payload }: TooltipContentProps) => {
                 const flow = payload?.[0]?.payload as (typeof data)[number] | undefined
@@ -70,29 +74,31 @@ export function CashFlowChart({ months }: { months: Dashboard['cash_flow'] }) {
                 )
               }}
             />
-            <Bar
+            <Line
               dataKey="in"
-              fill="var(--color-positive)"
-              radius={2}
-              maxBarSize={9}
+              stroke="var(--color-positive)"
+              strokeWidth={2}
+              dot={false}
+              activeDot={{ r: 4 }}
               isAnimationActive={false}
             />
-            <Bar
+            <Line
               dataKey="out"
-              fill="var(--color-ink)"
-              radius={2}
-              maxBarSize={9}
+              stroke="var(--color-field)"
+              strokeWidth={2}
+              dot={false}
+              activeDot={{ r: 4 }}
               isAnimationActive={false}
             />
-          </BarChart>
+          </LineChart>
         </ResponsiveContainer>
       </div>
       <figcaption className="mt-2 flex gap-4 text-sm text-muted">
         <span className="flex items-center gap-1.5">
-          <span className="h-3 w-1.5 rounded-xs bg-positive" aria-hidden /> Money in
+          <span className="h-0.5 w-4 rounded-full bg-positive" aria-hidden /> Money in
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="h-3 w-1.5 rounded-xs bg-ink" aria-hidden /> Money out
+          <span className="h-0.5 w-4 rounded-full bg-field" aria-hidden /> Money out
         </span>
       </figcaption>
       <details className="mt-2 text-sm">

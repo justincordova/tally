@@ -162,13 +162,13 @@ def load_bills(db: Session) -> dict[int, RecurringSeries]:
 
 
 def daily_spending(lines: Sequence[Line], month: date) -> list[DaySpending]:
-    """Net spending per day, never below zero, with every day of the month present."""
+    """Net spending for every day of the month. Negative when more came back than went out."""
     totals: dict[date, Decimal] = defaultdict(Decimal)
     for line in lines:
         if line.kind == CategoryKind.EXPENSE:
             totals[line.date] -= line.amount
     days = [month + timedelta(days=offset) for offset in range(month_end(month).day)]
-    return [DaySpending(day, max(ZERO, totals.get(day, ZERO))) for day in days]
+    return [DaySpending(day, totals.get(day, ZERO)) for day in days]
 
 
 def paid_bills(lines: Sequence[Line], bills: dict[int, RecurringSeries]) -> list[PaidBill]:

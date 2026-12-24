@@ -9,7 +9,7 @@ import { BudgetBar, BudgetStatus } from '@/components/BudgetBar'
 import { Section } from '@/components/Section'
 import { CategoryIcon } from '@/components/CategoryIcon'
 import { MonthNav } from '@/components/MonthNav'
-import { MonthStrip } from '@/components/MonthStrip'
+import { MonthChart } from '@/components/MonthChart'
 import { PageHeader } from '@/components/PageHeader'
 import { Empty, QueryState } from '@/components/QueryState'
 import { RollingMoney } from '@/components/RollingMoney'
@@ -101,7 +101,7 @@ function Report({ data }: { data: Dashboard }) {
       >
         <Headline data={data} />
         <div className="mt-7">
-          <MonthStrip key={data.month} {...data} />
+          <MonthChart key={data.month} {...data} />
         </div>
       </Section>
       {hasAside && (

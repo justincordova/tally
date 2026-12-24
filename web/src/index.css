@@ -276,13 +276,8 @@
 }
 
 @layer components {
-  .strip-stroke {
-    transform-origin: bottom;
-  }
-
-  .strip-drawing .strip-stroke {
-    animation: grow-up 480ms var(--ease-out) backwards;
-    animation-delay: calc(var(--index) * 12ms);
+  .chart-drawing {
+    animation: draw-across 700ms var(--ease-out) backwards;
   }
 
   .meter-fill {
@@ -388,8 +383,11 @@
   }
 }
 
-@keyframes grow-up {
+@keyframes draw-across {
   from {
-    transform: scaleY(0);
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
   }
 }

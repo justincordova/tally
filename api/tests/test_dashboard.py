@@ -159,7 +159,7 @@ def test_without_budgets_spending_is_still_shown(
     assert result.net_spending == result.unbudgeted_spending == Decimal(42)
 
 
-def test_daily_spending_nets_refunds_and_never_goes_below_zero(
+def test_daily_spending_nets_refunds_and_adds_up_to_the_month(
     db: Session, account: Account, categories: dict[str, Category]
 ) -> None:
     dining, transfer = categories["Dining"].id, categories["Transfer"].id
@@ -168,9 +168,11 @@ def test_daily_spending_nets_refunds_and_never_goes_below_zero(
     make_transaction(db, account, "20", date(2026, 12, 3), user_category_id=dining)
     make_transaction(db, account, "-900", date(2026, 12, 4), user_category_id=transfer)
     make_transaction(db, account, "-5", date(2026, 12, 31))
-    daily = december(db).daily
+    result = december(db)
+    daily = result.daily
     assert len(daily) == 31
-    assert {day.date.day: day.amount for day in daily if day.amount} == {2: 30, 31: 5}
+    assert {day.date.day: day.amount for day in daily if day.amount} == {2: 30, 3: -20, 31: 5}
+    assert sum(day.amount for day in daily) == result.net_spending
 
 
 def test_overdue_and_repeating_bills_appear_on_each_date(db: Session) -> None:
