@@ -78,11 +78,11 @@ If anything fails, that bank stays exactly as it was and the others still update
 Detection is a [pure function](api/src/tally/recurring/detect.py): transactions and a date go in, and a list of charges comes out.
 
 1. **Group by merchant.** Names are cleaned up, then names at least 85% similar are joined, so `NETFLIX.COM 0423` and `Netflix` match.
-2. **Check the timing.** The days between charges must fit a weekly, monthly, or yearly pattern. One missed charge is allowed, and so is one early charge for weekly and monthly patterns.
+2. **Check the timing.** The days between charges must fit a weekly, monthly, quarterly, half-yearly, or yearly pattern. One missed charge is allowed, and so is one early charge for weekly and monthly patterns.
 3. **Check the price.** It must stay within 2% or $0.25, apart from occasional lasting changes. Those become price increases. Bills that vary, such as electricity, need at least five charges and tighter timing.
 4. **Predict the next date**, and score how confident the match is.
 
-On 40 labeled examples it scores **92.3% precision and 88.9% recall**: 24 found, 2 false alarms, and 3 missed. The false alarms are the same coffee every Saturday and a yearly birthday dinner. The misses include a subscription with only two charges so far. The examples are made up, so expect real statements to score somewhat lower. To run it yourself:
+On 44 labeled examples it scores **93.3% precision and 90.3% recall**: 28 found, 2 false alarms, and 3 missed. The false alarms are the same coffee every Saturday and a yearly birthday dinner. The misses include a subscription with only two charges so far. The examples are made up, so expect real statements to score somewhat lower. To run it yourself:
 
 ```sh
 cd api && uv run tally evaluate-recurring
@@ -104,12 +104,13 @@ The steps below set up Plaid's Sandbox, which uses test banks. For CSV files alo
 3. Set `POSTGRES_PASSWORD` to letters and numbers only, for example from `openssl rand -hex 24`. Postgres keeps the first password it is given, so do this before the first start.
 4. Add `PLAID_CLIENT_ID` and your Sandbox `PLAID_SECRET` from the [Plaid dashboard](https://dashboard.plaid.com).
 5. On Linux, let the container write backups: `mkdir -p backups && sudo chown 1001 backups`
-6. Start Tally and create your login:
+6. Start Tally, then open <http://localhost:8080> and create your account. The page works only once, so nobody can sign up after you.
 
    ```sh
    docker compose up -d --build --wait
-   docker compose exec api tally create-user you@example.com
    ```
+
+If you forget your password, set a new one with `docker compose exec api tally create-user you@example.com`.
 
 If port 8080 is still taken, the demo is running. Stop it with `docker compose -p tally-demo down`.
 
@@ -135,8 +136,9 @@ Use your Production Plaid secret, and create the data volume once. `docker compo
 ```sh
 docker volume create tally-production-postgres
 docker compose up -d --build --wait
-docker compose exec api tally create-user you@example.com
 ```
+
+Then open Tally and create your account, before you share it with your other devices.
 
 Linking real banks is off until you set `ALLOW_PRODUCTION_LINKING=true`. Plaid's Trial plan allows 10 connections in total, and removing one doesn't free its place.
 

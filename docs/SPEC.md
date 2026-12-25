@@ -223,7 +223,7 @@ The displayed category is the first one present: user, rule, Plaid, then uncateg
 ### Security
 
 - Encrypt Plaid access tokens with Fernet. Never log them or send them to the frontend.
-- Hash passwords with Argon2 and limit login attempts. Outside demo mode, the user is created from the command line; there is no sign-up page.
+- Hash passwords with Argon2 and limit login attempts. Outside demo mode, the first visit shows a page that creates the only account and logs in. The server refuses it once an account exists, so nobody can sign up afterwards. Until then, anyone who can reach Tally could create the account, so do this before sharing it over Tailscale. `tally create-user` replaces a forgotten login.
 - Use HttpOnly, SameSite session cookies and a CSRF token on every request that changes data. Cookies are always marked Secure. On `http://localhost`, Safari needs version 27 or later; Chrome and Firefox also work.
 - Bind ports to localhost. Remote access uses `tailscale serve`, which provides HTTPS.
 - Commit only `.env.example`. `.gitignore` is the first file added, and `.dockerignore` keeps `.env` and backups out of images.
@@ -292,6 +292,8 @@ Example: $3,000 is available, $1,450 rent is due on the 28th, and $1,200 is spen
 ```
 
 **Navigation.** The sidebar folds to icons with a button or `[`, and the browser remembers it. The account button at its foot opens a menu with the profile, settings, theme, and logging out. Phones get a top bar and bottom tabs. Cmd+K on a Mac, or Ctrl+K elsewhere, opens a menu that jumps to a page, a category, or an account, or searches transactions. The month, filters, and open transaction live in the URL, so Back closes a transaction. A bad value in a link is ignored. A bank or backup problem is a plain line at the top of every page.
+
+**First visit.** A new Tally asks for an email and a password on a page styled like the login, then opens Accounts, where the first bank or CSV account is added.
 
 **Other pages.** Each one answers a question people open it for:
 
