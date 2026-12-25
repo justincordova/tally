@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from tally.clock import utc_now
 from tally.config import AppMode, Settings
 from tally.main import create_app
-from tally.models import UserSession
+from tally.models import User, UserSession
 from tally.routes.deps import cookie_name
 from tally.services import auth
 from tally.services.auth import MAX_FAILURES, save_user
@@ -34,6 +34,54 @@ def test_login_sets_protected_cookie_and_stores_only_a_hash(
     assert all(flag in cookie for flag in ("HttpOnly", "Secure", "SameSite=strict"))
     stored = db.scalars(select(UserSession)).one()
     assert stored.token_hash not in cookie
+
+
+SETUP = {"email": " Me@Example.com ", "password": "a long password"}
+
+
+def test_setup_creates_the_account_once_and_logs_in(anonymous: TestClient, db: Session) -> None:
+    assert anonymous.get("/api/auth/setup").json() == {"needed": True}
+    response = anonymous.post("/api/auth/setup", json=SETUP)
+    assert (response.status_code, response.json()["email"]) == (200, "me@example.com")
+    cookie = response.headers["set-cookie"]
+    assert all(flag in cookie for flag in ("HttpOnly", "Secure", "SameSite=strict"))
+    assert anonymous.get("/api/auth/session").status_code == 200
+    assert anonymous.get("/api/auth/setup").json() == {"needed": False}
+
+    other = {"email": "other@example.com", "password": "another password"}
+    refused = anonymous.post("/api/auth/setup", json=other)
+    assert (refused.status_code, "set-cookie" in refused.headers) == (409, False)
+    assert "already has an account" in refused.json()["detail"]
+    assert anonymous.post("/api/auth/login", json=other).status_code == 401
+    assert anonymous.post("/api/auth/login", json=SETUP).status_code == 200
+
+
+def test_parallel_setups_create_one_account(anonymous: TestClient, db: Session) -> None:
+    def attempt(number: int) -> int:
+        body = {"email": f"{number}@example.com", "password": "a long password"}
+        return anonymous.post("/api/auth/setup", json=body).status_code
+
+    with ThreadPoolExecutor(6) as pool:
+        statuses = list(pool.map(attempt, range(6)))
+    assert sorted(statuses) == [200] + [409] * 5
+    assert len(db.scalars(select(User)).all()) == 1
+    assert len(db.scalars(select(UserSession)).all()) == 1
+
+
+@pytest.mark.parametrize("change", [{"password": "too short"}, {"email": "not an email"}])
+def test_setup_checks_the_email_and_password(anonymous: TestClient, change: dict[str, str]) -> None:
+    assert anonymous.post("/api/auth/setup", json=SETUP | change).status_code == 422
+    assert anonymous.get("/api/auth/setup").json() == {"needed": True}
+
+
+def test_other_websites_cannot_send_the_setup_form(anonymous: TestClient) -> None:
+    """A page elsewhere can only post plain text without the browser asking Tally first."""
+    body = '{"email": "x@example.com", "password": "a long password"}'
+    response = anonymous.post(
+        "/api/auth/setup", content=body, headers={"Content-Type": "text/plain"}
+    )
+    assert response.status_code == 422
+    assert anonymous.get("/api/auth/setup").json() == {"needed": True}
 
 
 def test_session_requires_login(anonymous: TestClient) -> None:

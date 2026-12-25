@@ -1,6 +1,6 @@
 import { queryOptions, useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { ApiError, request, setCsrfToken } from '@/api/client'
-import type { ProfileEdit, SessionInfo } from '@/api/types'
+import type { ProfileEdit, SessionInfo, SetupStatus } from '@/api/types'
 
 /** Set when a session runs out by itself, so the login page can say why it's showing. */
 export const sessionEndedKey = ['session-ended']
@@ -35,19 +35,32 @@ export function useSession(): SessionInfo {
   return data
 }
 
-export function useLogin() {
+/** Whether Tally still needs its one account. Asked only while nobody is logged in. */
+export const setupQuery = queryOptions({
+  queryKey: ['setup'],
+  queryFn: () => request<SetupStatus>('GET', '/auth/setup'),
+  staleTime: Infinity,
+})
+
+function useStartSession(path: '/auth/login' | '/auth/setup', beforeOpening?: () => void) {
   const client = useQueryClient()
   return useMutation({
     meta: { isLogin: true },
     mutationFn: (body: { email: string; password: string }) =>
-      request<SessionInfo>('POST', '/auth/login', { body }),
+      request<SessionInfo>('POST', path, { body }),
     onSuccess: (session) => {
       setCsrfToken(session.csrf_token)
+      // Saving the session removes the form, so anything it still has to do comes first.
+      beforeOpening?.()
       client.removeQueries({ queryKey: sessionEndedKey })
+      client.setQueryData(setupQuery.queryKey, { needed: false })
       client.setQueryData(sessionQuery.queryKey, session)
     },
   })
 }
+
+export const useLogin = () => useStartSession('/auth/login')
+export const useSetup = (beforeOpening: () => void) => useStartSession('/auth/setup', beforeOpening)
 
 export function useEditProfile() {
   const client = useQueryClient()

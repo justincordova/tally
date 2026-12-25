@@ -8,6 +8,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from tally.clock import utc_now
+from tally.errors import ConflictError
 from tally.models import User, UserSession
 from tally.security import hash_password, hash_token, new_token, verify_password
 
@@ -40,6 +41,21 @@ class LoginLimiter:
             self._failures.clear()
 
 
+def needs_setup(db: Session) -> bool:
+    return db.get(User, 1) is None
+
+
+def create_first_user(db: Session, email: str, password: str) -> User:
+    """Create the single user from the web. It never replaces one, because anyone can ask."""
+    if not needs_setup(db):
+        raise ConflictError("Tally already has an account. Reload the page to log in.")
+    user = User(id=1, email=email, password_hash=hash_password(password))
+    db.add(user)
+    # Should another request get here first, the database's single row rule rejects this one.
+    db.flush()
+    return user
+
+
 def save_user(db: Session, email: str, password: str) -> User:
     """Create the single user, or replace their login and end every session."""
     user = db.get(User, 1)
@@ -58,6 +74,10 @@ def log_in(db: Session, email: str, password: str, days: int) -> tuple[str, User
     user = db.scalar(select(User).where(User.email == email.strip().lower()))
     if not verify_password(password, user.password_hash if user else None) or user is None:
         return None
+    return start_session(db, user, days)
+
+
+def start_session(db: Session, user: User, days: int) -> tuple[str, UserSession]:
     db.execute(delete(UserSession).where(UserSession.expires_at <= utc_now()))
     token = new_token()
     session = UserSession(

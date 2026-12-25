@@ -100,6 +100,7 @@ export function transactionRoutes(rows: Transaction[]): Routes {
 
 const defaultRoutes = (): Routes => ({
   'GET /auth/session': session,
+  'GET /auth/setup': { needed: false },
   'GET /dashboard': makeDashboard(),
   'GET /budgets': makeBudgetMonth(),
   'GET /recurring': [makeSeries()],

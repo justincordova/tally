@@ -7,7 +7,12 @@ from fastapi.testclient import TestClient
 
 from tally.main import create_app
 
-PUBLIC = {("get", "/api/health"), ("post", "/api/auth/login")}
+PUBLIC = {
+    ("get", "/api/health"),
+    ("post", "/api/auth/login"),
+    ("get", "/api/auth/setup"),
+    ("post", "/api/auth/setup"),
+}
 SAFE = {"get", "head", "options"}
 ROUTES = sorted(
     (method, path)

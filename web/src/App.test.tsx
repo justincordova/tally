@@ -71,3 +71,26 @@ it('offers a retry when Tally cannot be reached', async () => {
   await openPage(user, 'Overview')
   expect(await screen.findByText('left to spend')).toBeVisible()
 })
+
+it('creates the account on a new Tally, then opens Accounts', async () => {
+  const { api, user } = renderWithApi(<App />, {
+    'GET /auth/session': expired,
+    'GET /auth/setup': { needed: true },
+    'POST /auth/setup': failWith(409, 'Tally already has an account.'),
+  })
+  expect(await screen.findByRole('heading', { name: 'Create your account' })).toBeVisible()
+  await user.type(screen.getByLabelText('Email'), 'me@example.com')
+  await user.type(screen.getByLabelText('Password'), 'correct horse')
+  await user.click(screen.getByRole('button', { name: 'Show password' }))
+  expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'text')
+  await user.click(screen.getByRole('button', { name: 'Create account' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Tally already has an account.')
+
+  api.answer({ 'POST /auth/setup': session })
+  await user.click(screen.getByRole('button', { name: 'Create account' }))
+  expect(await screen.findByRole('heading', { name: 'Accounts' })).toBeVisible()
+  expect(api.callsTo('POST /auth/setup')[1]?.body).toEqual({
+    email: 'me@example.com',
+    password: 'correct horse',
+  })
+})

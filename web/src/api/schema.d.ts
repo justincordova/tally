@@ -4,6 +4,27 @@
  */
 
 export interface paths {
+  '/api/auth/setup': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Read Setup */
+    get: operations['read_setup_api_auth_setup_get']
+    put?: never
+    /**
+     * Set Up
+     * @description Create the only account and log in. It works once, before any account exists.
+     */
+    post: operations['set_up_api_auth_setup_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/auth/login': {
     parameters: {
       query?: never
@@ -1790,6 +1811,18 @@ export interface components {
       /** Plaid Configured */
       plaid_configured: boolean
     }
+    /** SetupRequest */
+    SetupRequest: {
+      /** Email */
+      email: string
+      /** Password */
+      password: string
+    }
+    /** SetupStatus */
+    SetupStatus: {
+      /** Needed */
+      needed: boolean
+    }
     /**
      * SignConvention
      * @enum {string}
@@ -2007,6 +2040,59 @@ export interface components {
 }
 export type $defs = Record<string, never>
 export interface operations {
+  read_setup_api_auth_setup_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SetupStatus']
+        }
+      }
+    }
+  }
+  set_up_api_auth_setup_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SetupRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SessionInfo']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   log_in_api_auth_login_post: {
     parameters: {
       query?: never

@@ -40,6 +40,15 @@ DisplayName = Annotated[
 ]
 
 
+class SetupStatus(BaseModel):
+    needed: bool
+
+
+class SetupRequest(BaseModel):
+    email: Email
+    password: str = Field(min_length=MIN_PASSWORD_LENGTH, max_length=MAX_PASSWORD_LENGTH)
+
+
 class ProfileEdit(PatchModel):
     name: DisplayName | None = None
     email: Email | None = None
@@ -84,6 +93,35 @@ def session_info(session: UserSession, settings: Settings) -> SessionInfo:
     )
 
 
+def set_session_cookie(response: Response, token: str, settings: Settings) -> None:
+    response.set_cookie(
+        cookie_name(settings),
+        token,
+        max_age=settings.session_days * 86400,
+        httponly=True,
+        secure=True,
+        samesite="strict",
+    )
+
+
+@router.get("/setup")
+def read_setup(db: DbSession) -> SetupStatus:
+    return SetupStatus(needed=auth.needs_setup(db))
+
+
+@router.post("/setup")
+def set_up(
+    body: SetupRequest, response: Response, db: DbSession, settings: AppSettings
+) -> SessionInfo:
+    """Create the only account and log in. It works once, before any account exists."""
+    user = auth.create_first_user(db, body.email, body.password)
+    token, session = auth.start_session(db, user, settings.session_days)
+    db.commit()
+    logger.info("Account created")
+    set_session_cookie(response, token, settings)
+    return session_info(session, settings)
+
+
 @router.post("/login")
 def log_in(
     body: LoginRequest,
@@ -105,14 +143,7 @@ def log_in(
     token, session = result
     db.commit()
     logger.info("Logged in")
-    response.set_cookie(
-        cookie_name(settings),
-        token,
-        max_age=settings.session_days * 86400,
-        httponly=True,
-        secure=True,
-        samesite="strict",
-    )
+    set_session_cookie(response, token, settings)
     return session_info(session, settings)
 
 

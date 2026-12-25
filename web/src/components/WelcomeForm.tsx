@@ -1,0 +1,36 @@
+import type { FormEvent, ReactNode } from 'react'
+import { Logo } from '@/components/Logo'
+
+interface WelcomeFormProps {
+  title: string
+  onSubmit: (values: { email: string; password: string }) => void
+  children: ReactNode
+}
+
+/** The page around the login and setup forms. Both have an email and a password. */
+export function WelcomeForm({ title, onSubmit, children }: WelcomeFormProps) {
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    onSubmit({ email: String(form.get('email')), password: String(form.get('password')) })
+  }
+
+  return (
+    <main className="grid min-h-dvh lg:grid-cols-2">
+      <div className="slab grid place-items-center rounded-none py-12 max-lg:hidden">
+        <p className="flex items-center gap-4 font-display text-5xl font-semibold tracking-tight">
+          <Logo className="size-12 text-accent" />
+          Tally
+        </p>
+      </div>
+      <form
+        onSubmit={submit}
+        className="stagger mx-auto w-full max-w-sm space-y-5 self-center px-6 py-12"
+      >
+        <Logo className="size-10 text-accent lg:hidden" />
+        <h1 className="font-display text-3xl font-semibold tracking-tight">{title}</h1>
+        {children}
+      </form>
+    </main>
+  )
+}
