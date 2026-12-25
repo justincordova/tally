@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from cryptography.fernet import Fernet
 from pydantic import SecretStr
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, select, text
 from sqlalchemy.orm import Session
 
 from tally import cli
@@ -33,7 +33,7 @@ def type_passwords(monkeypatch: pytest.MonkeyPatch) -> Callable[..., None]:
     return answer
 
 
-def test_create_user_then_update_it(
+def test_create_user_then_change_its_password(
     db: Session,
     sandbox: Settings,
     type_passwords: Callable[..., None],
@@ -44,12 +44,12 @@ def test_create_user_then_update_it(
     assert "Created me@example.com" in capsys.readouterr().out
 
     type_passwords("another long password", "another long password")
-    assert cli.main(["create-user", "new@example.com"]) == 0
-    assert "Updated the login to new@example.com" in capsys.readouterr().out
-    user = db.get(User, 1)
-    assert user is not None
-    assert user.email == "new@example.com"
-    assert verify_password("another long password", user.password_hash)
+    assert cli.main(["create-user", "me@example.com"]) == 0
+    assert "Changed the password for me@example.com" in capsys.readouterr().out
+    first, second = db.scalars(select(User).order_by(User.id)).all()
+    assert (first.email, second.email) == ("test@example.com", "me@example.com")
+    assert verify_password("another long password", second.password_hash)
+    assert not verify_password("another long password", first.password_hash)
 
 
 @pytest.mark.parametrize(
@@ -72,7 +72,7 @@ def test_create_user_rejects_bad_input(
     type_passwords(*passwords)
     assert cli.main(["create-user", email]) == 1
     assert message in capsys.readouterr().err
-    assert db.get(User, 1) is None
+    assert len(db.scalars(select(User)).all()) == 1
 
 
 @pytest.mark.parametrize("command", [["create-user", "me@example.com"], ["backup"]])

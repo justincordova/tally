@@ -9,13 +9,13 @@ from pydantic import ValidationError
 from sqlalchemy.exc import OperationalError, ProgrammingError
 
 from tally.config import get_settings
-from tally.db import get_session_factory
+from tally.db import system_session
 from tally.errors import TallyError
 from tally.log import setup_logging
-from tally.models import User
 from tally.recurring import evaluate
 from tally.security import MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH
-from tally.services.auth import save_user
+from tally.services.auth import create_user as create_account
+from tally.services.auth import find_user, reset_password
 from tally.services.backup import restore_backup, run_backup
 from tally.services.setup import prepare
 
@@ -47,22 +47,24 @@ def create_user(email: str) -> None:
     email = email.strip()
     if "@" not in email or len(email) > MAX_EMAIL_LENGTH:
         raise TallyError("Enter a valid email address.")
-    with get_session_factory()() as db:
-        exists = db.get(User, 1) is not None
-        if exists:
-            say("A user already exists. This replaces their email and password.")
-        user = save_user(db, email, ask_password())
+    with system_session() as db:
+        user = find_user(db, email)
+        if user is None:
+            create_account(db, email, ask_password())
+        else:
+            say("That account exists. This sets a new password for it.")
+            reset_password(db, user, ask_password())
         db.commit()
-    if exists:
-        say(f"Updated the login to {user.email}. Every session was logged out.")
+    if user is None:
+        say(f"Created {email.lower()}.")
     else:
-        say(f"Created {user.email}.")
+        say(f"Changed the password for {user.email}, and logged it out everywhere.")
 
 
 def prepare_database() -> None:
     settings = get_settings()
     setup_logging(settings.log_level)
-    with get_session_factory()() as db:
+    with system_session() as db:
         prepare(db, settings)
         db.commit()
 
@@ -70,7 +72,7 @@ def prepare_database() -> None:
 def back_up() -> None:
     settings = get_settings()
     setup_logging(settings.log_level)
-    with get_session_factory()() as db:
+    with system_session() as db:
         path = run_backup(db, settings)
     say(f"Backup saved to {path}")
 
@@ -98,7 +100,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="tally", description="Manage a Tally installation.")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("prepare", help="load first-run data (the api container does this)")
-    user = commands.add_parser("create-user", help="create the user, or replace their login")
+    user = commands.add_parser(
+        "create-user", help="create an account, or set a new password for one"
+    )
     user.add_argument("email")
     commands.add_parser("backup", help="save an encrypted backup now")
     restore_parser = commands.add_parser("restore", help="load a backup into an empty database")

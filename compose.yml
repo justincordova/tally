@@ -27,6 +27,7 @@ services:
       DATABASE_URL: postgresql+psycopg://tally:${POSTGRES_PASSWORD:-tally-demo-only}@postgres:5432/tally_${APP_MODE:-demo}
       TIMEZONE: ${TIMEZONE:-America/New_York}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      ALLOW_SIGNUPS: ${ALLOW_SIGNUPS:-true}
       PLAID_CLIENT_ID: ${PLAID_CLIENT_ID:-}
       PLAID_SECRET: ${PLAID_SECRET:-}
       TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:-}

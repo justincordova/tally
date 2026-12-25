@@ -148,7 +148,7 @@ def test_replacement_takes_over_everything_but_the_budget(
     assert automatic.rule_category_id == automatic.plaid_category_id == dining.id
     assert [part.category_id for part in split.splits] == [dining.id, None]
     assert rule.category_id == dining.id
-    mapped = db.get(PlaidCategoryMap, "FOOD_AND_DRINK_COFFEE")
+    mapped = db.get(PlaidCategoryMap, (1, "FOOD_AND_DRINK_COFFEE"))
     assert mapped is not None and mapped.category_id == dining.id
     budgets = db.scalars(select(Budget)).all()
     assert [(row.category_id, row.amount) for row in budgets] == [(dining.id, Decimal("300.00"))]
@@ -158,7 +158,7 @@ def test_delete_does_not_wait_forever_for_a_sync(
     client: TestClient, categories: dict[str, Category], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(locks, "EDIT_WAIT_MS", 50)
-    with sync_lock():
+    with sync_lock(1):
         response = client.delete(
             f"{URL}/{categories['Coffee'].id}",
             params={"replacement_id": categories["Dining"].id},

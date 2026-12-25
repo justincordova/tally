@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, ForeignKey
+from sqlalchemy import ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from tally.models.base import Base, CreatedAt, PrimaryKey
@@ -8,10 +8,8 @@ from tally.models.base import Base, CreatedAt, PrimaryKey
 
 class User(Base):
     __tablename__ = "users"
-    # Tally has exactly one user, so the database allows only the row with id 1.
-    __table_args__ = (CheckConstraint("id = 1", name="single_user"),)
 
-    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False, default=1)
+    id: Mapped[PrimaryKey]
     email: Mapped[str] = mapped_column(unique=True)
     password_hash: Mapped[str]
     name: Mapped[str] = mapped_column(server_default="")

@@ -15,7 +15,7 @@ from fake_plaid import (
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from tally.db import get_engine, get_session_factory
+from tally.db import get_engine, user_session
 from tally.errors import ConflictError
 from tally.models import (
     Account,
@@ -45,7 +45,7 @@ def plaid() -> FakePlaid:
 def run_sync(db: Session, plaid: FakePlaid) -> list[SyncRun]:
     """Sync everything, then drop cached rows so the test sees what was saved."""
     db.commit()
-    result = sync.sync_items(plaid, SETTINGS)
+    result = sync.sync_items(plaid, SETTINGS, 1)
     db.expire_all()
     return result
 
@@ -318,11 +318,11 @@ def test_splits_being_saved_during_a_sync_still_add_up(
     transaction_id = find(db, "p1").id
     db.commit()
 
-    with ThreadPoolExecutor(max_workers=1) as pool, get_session_factory()() as user:
+    with ThreadPoolExecutor(max_workers=1) as pool, user_session(1) as user:
         transaction = get_transaction(user, transaction_id)
         set_splits(transaction, [TransactionSplit(amount=Decimal(a)) for a in ("-6", "-4")])
         user.flush()
-        future = pool.submit(sync.sync_items, plaid, SETTINGS)
+        future = pool.submit(sync.sync_items, plaid, SETTINGS, 1)
         assert wait_until_blocked(future)
         user.commit()
         [run] = future.result(timeout=10)
@@ -363,8 +363,8 @@ def test_crash_while_saving_leaves_the_bank_unchanged(
 
 def test_sync_reports_a_conflict_while_another_is_running(db: Session, plaid: FakePlaid) -> None:
     make_item(db)
-    with sync_lock(), pytest.raises(ConflictError):
-        sync.sync_items(plaid, SETTINGS)
+    with sync_lock(1), pytest.raises(ConflictError):
+        sync.sync_items(plaid, SETTINGS, 1)
     assert db.scalar(select(func.count()).select_from(SyncRun)) == 0
 
 

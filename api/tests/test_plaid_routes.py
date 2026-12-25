@@ -183,7 +183,7 @@ def test_removal_does_not_wait_forever_for_a_sync(
 ) -> None:
     monkeypatch.setattr(locks, "EDIT_WAIT_MS", 50)
     item = linked_bank(db)
-    with sync_lock():
+    with sync_lock(1):
         response = client.delete(f"/api/plaid/items/{item.id}?keep_history=true")
     assert response.status_code == 409
     assert plaid.removed == []
@@ -205,7 +205,7 @@ def test_sync_now_covers_every_bank_and_records_runs(
 
 
 def test_sync_now_conflicts_with_a_running_sync(client: TestClient, plaid: FakePlaid) -> None:
-    with sync_lock():
+    with sync_lock(1):
         assert client.post("/api/sync").status_code == 409
 
 

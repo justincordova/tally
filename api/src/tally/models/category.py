@@ -5,11 +5,13 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from tally.models.base import Base, Money, PrimaryKey
 from tally.models.enums import CategoryKind, RuleField, RuleMatch
+from tally.ownership import Owned
 
 
-class Category(Base):
+class Category(Owned, Base):
     __tablename__ = "categories"
     __table_args__ = (
+        UniqueConstraint("user_id", "name"),
         CheckConstraint(
             "rollover_from IS NULL OR (kind = 'expense' AND EXTRACT(DAY FROM rollover_from) = 1)",
             name="rollover_expense_month",
@@ -17,21 +19,22 @@ class Category(Base):
     )
 
     id: Mapped[PrimaryKey]
-    name: Mapped[str] = mapped_column(unique=True)
+    name: Mapped[str]
     group: Mapped[str]
     icon: Mapped[str] = mapped_column(default="tag")
     kind: Mapped[CategoryKind] = mapped_column(String(10))
     rollover_from: Mapped[date | None]
 
 
-class PlaidCategoryMap(Base):
+class PlaidCategoryMap(Owned, Base):
     __tablename__ = "plaid_category_map"
 
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
     plaid_category: Mapped[str] = mapped_column(primary_key=True)
     category_id: Mapped[int] = mapped_column(ForeignKey("categories.id"), index=True)
 
 
-class CategoryRule(Base):
+class CategoryRule(Owned, Base):
     __tablename__ = "category_rules"
 
     id: Mapped[PrimaryKey]
@@ -42,7 +45,7 @@ class CategoryRule(Base):
     category_id: Mapped[int] = mapped_column(ForeignKey("categories.id"), index=True)
 
 
-class Budget(Base):
+class Budget(Owned, Base):
     """A budget amount that applies from `month` until a later row replaces it."""
 
     __tablename__ = "budgets"

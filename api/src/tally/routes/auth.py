@@ -40,11 +40,12 @@ DisplayName = Annotated[
 ]
 
 
-class SetupStatus(BaseModel):
-    needed: bool
+class AuthOptions(BaseModel):
+    has_accounts: bool
+    can_sign_up: bool
 
 
-class SetupRequest(BaseModel):
+class SignupRequest(BaseModel):
     email: Email
     password: str = Field(min_length=MIN_PASSWORD_LENGTH, max_length=MAX_PASSWORD_LENGTH)
 
@@ -69,6 +70,7 @@ class ProfileEdit(PatchModel):
 
 
 class SessionInfo(BaseModel):
+    user_id: int
     email: str
     name: str
     csrf_token: str
@@ -84,6 +86,7 @@ def get_limiter(request: Request) -> auth.LoginLimiter:
 
 def session_info(session: UserSession, settings: Settings) -> SessionInfo:
     return SessionInfo(
+        user_id=session.user_id,
         email=session.user.email,
         name=session.user.name,
         csrf_token=session.csrf_token,
@@ -104,20 +107,25 @@ def set_session_cookie(response: Response, token: str, settings: Settings) -> No
     )
 
 
-@router.get("/setup")
-def read_setup(db: DbSession) -> SetupStatus:
-    return SetupStatus(needed=auth.needs_setup(db))
+@router.get("/options")
+def read_options(db: DbSession, settings: AppSettings) -> AuthOptions:
+    has_accounts = auth.has_users(db)
+    return AuthOptions(
+        has_accounts=has_accounts, can_sign_up=settings.allow_signups or not has_accounts
+    )
 
 
-@router.post("/setup")
-def set_up(
-    body: SetupRequest, response: Response, db: DbSession, settings: AppSettings
+@router.post("/signup")
+def sign_up(
+    body: SignupRequest, response: Response, db: DbSession, settings: AppSettings
 ) -> SessionInfo:
-    """Create the only account and log in. It works once, before any account exists."""
-    user = auth.create_first_user(db, body.email, body.password)
+    """Create an account and log in to it. The first account can always be created."""
+    if not settings.allow_signups and auth.has_users(db):
+        raise HTTPException(403, "New accounts are turned off on this Tally.")
+    user = auth.create_user(db, body.email, body.password)
     token, session = auth.start_session(db, user, settings.session_days)
     db.commit()
-    logger.info("Account created")
+    logger.info("Account %d created", user.id)
     set_session_cookie(response, token, settings)
     return session_info(session, settings)
 
@@ -131,15 +139,15 @@ def log_in(
     limiter: Annotated[auth.LoginLimiter, Depends(get_limiter)],
 ) -> SessionInfo:
     with limiter.one_attempt:
-        if not limiter.allowed():
+        if not limiter.allowed(body.email):
             logger.warning("Login refused after too many failures")
             raise HTTPException(429, "Too many failed logins. Wait five minutes and try again.")
         result = auth.log_in(db, body.email, body.password, settings.session_days)
         if result is None:
-            limiter.record_failure()
+            limiter.record_failure(body.email)
             logger.warning("Login failed")
             raise HTTPException(401, "That email and password don't match.")
-        limiter.reset()
+        limiter.reset(body.email)
     token, session = result
     db.commit()
     logger.info("Logged in")
@@ -173,17 +181,18 @@ def edit_profile(
     user = session.user
     if body.changes_login:
         with limiter.one_attempt:
-            if not limiter.allowed():
+            if not limiter.allowed(user.email):
                 logger.warning("Login change refused after too many wrong passwords")
                 raise HTTPException(429, "Too many wrong passwords. Wait five minutes.")
             if not verify_password(body.current_password or "", user.password_hash):
-                limiter.record_failure()
+                limiter.record_failure(user.email)
                 logger.warning("Login change refused because of a wrong password")
                 raise TallyError("Your current password isn't right.")
-            limiter.reset()
+            limiter.reset(user.email)
     if body.name is not None:
         user.name = body.name
     if body.email is not None:
+        auth.check_email_is_free(db, body.email, user.id)
         user.email = body.email
     if body.new_password is not None:
         user.password_hash = hash_password(body.new_password)

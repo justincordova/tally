@@ -146,7 +146,7 @@ def test_backup_restores_into_an_empty_database(
     engine = create_engine(settings.database_url.get_secret_value())
     with Session(engine) as restored:
         # Identity counters are restored too, so new rows do not collide with old ones.
-        account = make_account(restored)
+        account = make_account(restored, user_id=1)
         assert account.id == 2
     engine.dispose()
 

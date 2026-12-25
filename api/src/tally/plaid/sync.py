@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from tally.clock import today, utc_now
 from tally.config import Settings
-from tally.db import get_session_factory
+from tally.db import user_session
 from tally.errors import TallyError
 from tally.models import Account, PlaidItem, SyncRun, Transaction, TransactionSplit
 from tally.models.enums import ItemStatus, RunKind, TransactionSource
@@ -31,6 +31,7 @@ from tally.services.accounts import record_balance
 from tally.services.categorize import categorize
 from tally.services.locks import sync_lock
 from tally.services.splits import change_amount
+from tally.services.users import for_each_user
 
 logger = logging.getLogger(__name__)
 
@@ -241,11 +242,11 @@ def describe_failure(error: Exception, item_id: int) -> str:
     return "Something went wrong during the sync. The server log has details."
 
 
-def sync_item(client: PlaidClient, settings: Settings, item_id: int) -> SyncRun:
+def sync_item(client: PlaidClient, settings: Settings, user_id: int, item_id: int) -> SyncRun:
     """Sync one bank and commit the result. The caller holds the sync lock."""
     started = time.perf_counter()
     logger.info("Sync of bank %d started", item_id)
-    with get_session_factory()() as db:
+    with user_session(user_id) as db:
         item = db.get_one(PlaidItem, item_id)
         run = runs.start_run(db, RunKind.PLAID, item_id)
         db.commit()
@@ -282,20 +283,26 @@ def sync_item(client: PlaidClient, settings: Settings, item_id: int) -> SyncRun:
 
 
 def sync_items(
-    client: PlaidClient, settings: Settings, item_ids: Sequence[int] | None = None
+    client: PlaidClient,
+    settings: Settings,
+    user_id: int,
+    item_ids: Sequence[int] | None = None,
 ) -> list[SyncRun]:
-    """Sync the given banks, or every linked bank. Each one commits on its own."""
+    """Sync the given banks of one user, or all of them. Each one commits on its own."""
     query = select(PlaidItem.id).where(PlaidItem.removed_at.is_(None)).order_by(PlaidItem.id)
     if item_ids is not None:
         query = query.where(PlaidItem.id.in_(item_ids))
-    with sync_lock():
-        with get_session_factory()() as db:
+    with sync_lock(user_id):
+        with user_session(user_id) as db:
             linked = db.scalars(query).all()
-        return [sync_item(client, settings, item_id) for item_id in linked]
+        return [sync_item(client, settings, user_id, item_id) for item_id in linked]
 
 
 def sync_due_items(settings: Settings) -> None:
-    with get_session_factory()() as db:
-        due = runs.due_item_ids(db, utc_now())
-    if due:
-        sync_items(get_client(), settings, due)
+    def sync_user(user_id: int) -> None:
+        with user_session(user_id) as db:
+            due = runs.due_item_ids(db, utc_now())
+        if due:
+            sync_items(get_client(), settings, user_id, due)
+
+    for_each_user("Bank sync", sync_user)

@@ -4,11 +4,16 @@ from pathlib import Path
 import pytest
 from alembic import command
 from alembic.config import Config
+from factories import make_account, make_transaction
 from sqlalchemy import text
+from sqlalchemy.orm import Session
 
-from tally.db import get_engine
+from tally.db import get_engine, system_session
+from tally.services.auth import create_user
+from tally.services.default_categories import seed_categories
 
 BEFORE_PROVIDERS = "8d24b6c1e05f"
+BEFORE_ACCOUNTS = "c7a92e4b6d18"
 
 
 @pytest.fixture
@@ -29,7 +34,9 @@ def test_a_saved_anthropic_key_survives_the_move_to_providers(config: Config) ->
         )
     command.upgrade(config, "head")
     with get_engine().connect() as connection:
-        accounts = connection.execute(text("SELECT * FROM assistant_accounts")).all()
+        accounts = connection.execute(
+            text("SELECT provider, encrypted_api_key, base_url, model FROM assistant_accounts")
+        ).all()
         provider = connection.scalar(text("SELECT provider FROM assistant_settings"))
     assert [tuple(row) for row in accounts] == [("anthropic", "sealed", None, "claude-opus-5-6")]
     assert provider == "anthropic"
@@ -44,9 +51,9 @@ def test_older_versions_drop_the_cadences_they_do_not_know(config: Config) -> No
     with get_engine().begin() as connection:
         connection.execute(
             text(
-                "INSERT INTO recurring_series (merchant_key, merchant, cadence, expected_amount, "
-                "last_date, next_date, confidence, status, dismissed) "
-                "SELECT cadence, 'Gym', cadence, -1, now(), now(), 1, 'active', false "
+                "INSERT INTO recurring_series (user_id, merchant_key, merchant, cadence, "
+                "expected_amount, last_date, next_date, confidence, status, dismissed) "
+                "SELECT 1, cadence, 'Gym', cadence, -1, now(), now(), 1, 'active', false "
                 "FROM unnest(ARRAY['monthly', 'half_yearly']) AS cadence"
             )
         )
@@ -54,3 +61,46 @@ def test_older_versions_drop_the_cadences_they_do_not_know(config: Config) -> No
     with get_engine().connect() as connection:
         left = connection.scalars(text("SELECT cadence FROM recurring_series")).all()
     assert left == ["monthly"]
+
+
+def test_existing_data_goes_to_the_one_user_there_was(config: Config, db: Session) -> None:
+    make_transaction(db, make_account(db), "-5")
+    seed_categories(db)
+    db.commit()
+    command.downgrade(config, BEFORE_ACCOUNTS)
+    with get_engine().begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO sync_runs (kind, status, added, modified, removed) VALUES "
+                "('backup', 'succeeded', 0, 0, 0), ('csv', 'succeeded', 0, 0, 0)"
+            )
+        )
+    command.upgrade(config, "head")
+    with get_engine().connect() as connection:
+        owners = {
+            table: connection.scalars(text(f"SELECT DISTINCT user_id FROM {table}")).all()
+            for table in ("accounts", "transactions", "categories", "plaid_category_map")
+        }
+        runs = connection.execute(text("SELECT kind, user_id FROM sync_runs ORDER BY kind")).all()
+    assert set(map(tuple, owners.values())) == {(1,)}
+    assert [tuple(run) for run in runs] == [("backup", None), ("csv", 1)]
+    with system_session() as system:
+        assert create_user(system, "next@example.com", "a long password").id == 2
+
+
+def test_default_categories_without_a_user_are_dropped(config: Config, db: Session) -> None:
+    seed_categories(db)
+    db.commit()
+    command.downgrade(config, BEFORE_ACCOUNTS)
+    with get_engine().begin() as connection:
+        connection.execute(text("DELETE FROM users"))
+    command.upgrade(config, "head")
+    with get_engine().connect() as connection:
+        assert connection.scalar(text("SELECT count(*) FROM categories")) == 0
+
+
+def test_a_second_account_blocks_going_back(config: Config, db: Session) -> None:
+    create_user(db, "next@example.com", "a long password")
+    db.commit()
+    with pytest.raises(RuntimeError, match="allow one account"):
+        command.downgrade(config, BEFORE_ACCOUNTS)

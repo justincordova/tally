@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from tally.clock import today
 from tally.db import DbSession
 from tally.models.enums import ItemStatus, RunKind, RunStatus
+from tally.ownership import owner_of
 from tally.plaid import items
 from tally.plaid.client import PlaidClient, get_client
 from tally.plaid.sync import sync_items
@@ -103,10 +104,10 @@ def create_link_token(
     """Start Link for a new bank, or to repair or change the bank in `item_id`."""
     if body.item_id is None:
         items.check_linking_allowed(settings)
-        return LinkTokenResponse(link_token=client.create_link_token())
+        return LinkTokenResponse(link_token=client.create_link_token(owner_of(db)))
     access_token = items.read_access_token(items.find_item(db, body.item_id), settings)
     return LinkTokenResponse(
-        link_token=client.create_link_token(access_token, body.select_accounts)
+        link_token=client.create_link_token(owner_of(db), access_token, body.select_accounts)
     )
 
 
@@ -160,7 +161,7 @@ def mark_repaired(item_id: int, db: DbSession) -> PlaidItemResponse:
 def remove_item(
     item_id: int, keep_history: bool, db: DbSession, settings: AppSettings, client: Plaid
 ) -> None:
-    with sync_lock(wait=True):
+    with sync_lock(owner_of(db), wait=True):
         item = items.find_item(db, item_id)
         items.remove_item(db, client, settings, item, today(settings), keep_history)
         refresh_recurring(db, today(settings))
@@ -169,9 +170,12 @@ def remove_item(
 
 
 @router.post("/sync")
-def sync_now(settings: AppSettings, client: Plaid) -> list[SyncRunResponse]:
+def sync_now(db: DbSession, settings: AppSettings, client: Plaid) -> list[SyncRunResponse]:
     """Sync every linked bank. A bank that fails is reported in its run, not as an HTTP error."""
-    return [SyncRunResponse.model_validate(run) for run in sync_items(client, settings)]
+    user_id = owner_of(db)
+    # Banks can take a while, so do not keep a transaction open behind them.
+    db.close()
+    return [SyncRunResponse.model_validate(run) for run in sync_items(client, settings, user_id)]
 
 
 @router.get("/sync/runs")

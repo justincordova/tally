@@ -135,7 +135,7 @@ def test_rules_cannot_change_during_a_sync(
     client: TestClient, categories: dict[str, Category], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(locks, "EDIT_WAIT_MS", 50)
-    with sync_lock():
+    with sync_lock(1):
         assert client.post(URL, json=rule_body(categories["Gas"])).status_code == 409
     assert client.get(URL).json() == []
 
@@ -146,7 +146,7 @@ def test_a_rule_waits_for_a_short_job_to_finish(
     held, release = Event(), Event()
 
     def short_job() -> None:
-        with sync_lock():
+        with sync_lock(1):
             held.set()
             release.wait(5)
 

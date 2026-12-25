@@ -146,9 +146,9 @@ def test_new_run_closes_an_abandoned_one_of_the_same_kind(db: Session) -> None:
 
 
 def test_job_that_finds_the_lock_taken_is_only_skipped(db: Session, logs: StringIO) -> None:
-    with sync_lock():
+    with sync_lock(1):
         run_jobs([recurring_job(get_settings())])
-    assert "INFO tally.services.scheduler" in logs.getvalue()
+    assert "INFO tally.services.users" in logs.getvalue()
     assert "skipped" in logs.getvalue()
     assert "ERROR" not in logs.getvalue()
 
@@ -177,5 +177,5 @@ def test_missing_client_is_logged_with_a_traceback(
     make_item(db)
     monkeypatch.setattr(sync, "get_client", get_client)
     run_jobs(plaid_jobs(make_settings()))
-    assert "Scheduled sync_due_items failed" in logs.getvalue()
+    assert "for user 1 failed" in logs.getvalue()
     assert "ConflictError: Banks cannot be linked in demo mode." in logs.getvalue()

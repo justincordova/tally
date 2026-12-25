@@ -7,9 +7,10 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from tally.models.base import Base, CreatedAt, Money, PrimaryKey
 from tally.models.enums import AccountType, ItemStatus
+from tally.ownership import Owned
 
 
-class PlaidItem(Base):
+class PlaidItem(Owned, Base):
     """One bank login. Rows are never deleted because each one may have used a Trial slot."""
 
     __tablename__ = "plaid_items"
@@ -29,7 +30,7 @@ class PlaidItem(Base):
     accounts: Mapped[list[Account]] = relationship(back_populates="item")
 
 
-class Account(Base):
+class Account(Owned, Base):
     __tablename__ = "accounts"
 
     id: Mapped[PrimaryKey]
@@ -49,7 +50,7 @@ class Account(Base):
     item: Mapped[PlaidItem | None] = relationship(back_populates="accounts")
 
 
-class BalanceSnapshot(Base):
+class BalanceSnapshot(Owned, Base):
     __tablename__ = "balance_snapshots"
     __table_args__ = (UniqueConstraint("account_id", "date"),)
 

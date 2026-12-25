@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session, joinedload
 from tally.errors import NotFoundError, TallyError
 from tally.models import Account, BalanceSnapshot
 from tally.models.enums import AccountType
+from tally.ownership import owner_of
 from tally.schemas import Currency, Money, Name, PatchModel
 
 
@@ -41,7 +42,7 @@ def record_balance(db: Session, account: Account, balance: Decimal, today: date)
     db.flush()
     db.execute(
         insert(BalanceSnapshot)
-        .values(account_id=account.id, date=today, balance=balance)
+        .values(user_id=owner_of(db), account_id=account.id, date=today, balance=balance)
         .on_conflict_do_update(index_elements=["account_id", "date"], set_={"balance": balance})
     )
 

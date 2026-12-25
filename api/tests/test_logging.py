@@ -174,11 +174,11 @@ def test_a_failed_sync_logs_no_bank_data(
     row = bank_transaction("t1", "-4321.09", merchant="Private Clinic", account_id="unknown")
     plaid.add_page(None, "c1", added=[row])
     plaid.add_page("c1", "c2", added=[bank_transaction("t2", "-4321.09", merchant="Private\x00")])
-    [run] = sync.sync_items(plaid, make_settings())
+    [run] = sync.sync_items(plaid, make_settings(), 1)
     assert run.error == "Plaid sent a transaction for an account it did not list."
     plaid.add_page(None, "c1")
-    sync.sync_items(plaid, make_settings())
-    [run] = sync.sync_items(plaid, make_settings())
+    sync.sync_items(plaid, make_settings(), 1)
+    [run] = sync.sync_items(plaid, make_settings(), 1)
     assert run.status == "failed"
     written = logs.getvalue()
     assert f"INFO tally.plaid.sync [-] Sync of bank {item.id} finished in" in written

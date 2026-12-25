@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, Json
 
 from tally.clock import today
 from tally.db import DbSession
+from tally.ownership import owner_of
 from tally.routes.deps import AppSettings
 from tally.schemas import Money
 from tally.services import csv_import
@@ -184,7 +185,7 @@ def import_file(
 @router.delete("/{run_id}")
 def undo_import(run_id: int, db: DbSession, settings: AppSettings) -> UndoOut:
     """Remove everything one import added."""
-    with sync_lock(wait=True):
+    with sync_lock(owner_of(db), wait=True):
         deleted = csv_import.undo_import(db, run_id, today(settings))
         db.commit()
     logger.info("Import %d undone: %d transactions deleted", run_id, deleted)

@@ -433,7 +433,7 @@ def test_a_crash_saves_nothing_and_hides_the_details(
 def test_import_waits_for_a_running_sync(client: TestClient, db: Session) -> None:
     account = make_account(db)
     db.commit()
-    with sync_lock():
+    with sync_lock(1):
         response = send(client, "", account.id, rows("2026-12-10,a,-5.00"), MAPPING)
     assert response.status_code == 409
     assert count(db) == 0

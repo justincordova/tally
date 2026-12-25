@@ -15,7 +15,7 @@ from sqlalchemy.pool import NullPool
 
 from tally.clock import utc_now
 from tally.config import Settings, get_settings
-from tally.db import CONNECT_TIMEOUT_SECONDS, get_session_factory
+from tally.db import CONNECT_TIMEOUT_SECONDS, system_session
 from tally.errors import ConflictError, NotFoundError, TallyError
 from tally.models.enums import RunKind
 from tally.services import runs
@@ -145,7 +145,7 @@ def run_backup_if_due(settings: Settings | None = None) -> None:
     settings = settings or get_settings()
     if not backups_enabled(settings):
         return
-    with get_session_factory()() as db:
+    with system_session() as db:
         if not runs.is_due(runs.latest_run(db, RunKind.BACKUP), utc_now()):
             return
         try:

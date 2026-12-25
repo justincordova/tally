@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     plaid_secret: SecretStr | None = None
     token_encryption_key: SecretStr | None = None
     allow_production_linking: bool = False
+    allow_signups: bool = True
 
     backup_encryption_key: SecretStr | None = None
     backup_dir: Path = Path("backups")

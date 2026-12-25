@@ -12,6 +12,7 @@ from tally.clock import add_months, month_start
 from tally.errors import NotFoundError, TallyError
 from tally.models import Budget, Category
 from tally.models.enums import CategoryKind
+from tally.ownership import owner_of
 from tally.services.reporting import reporting_lines
 
 ZERO = Decimal(0)
@@ -235,7 +236,7 @@ def set_budget(db: Session, category_id: int, month: date, amount: Decimal | Non
         raise TallyError("A budget cannot be negative.")
     db.execute(
         insert(Budget)
-        .values(category_id=category_id, month=month, amount=amount)
+        .values(user_id=owner_of(db), category_id=category_id, month=month, amount=amount)
         .on_conflict_do_update(
             index_elements=[Budget.category_id, Budget.month], set_={"amount": amount}
         )
@@ -244,4 +245,6 @@ def set_budget(db: Session, category_id: int, month: date, amount: Decimal | Non
 
 def clear_budget(db: Session, category_id: int, month: date) -> None:
     """Remove this month's own amount, so the latest earlier one applies again."""
+    if db.get(Category, category_id) is None:
+        raise NotFoundError("That category no longer exists.")
     db.execute(delete(Budget).where(Budget.category_id == category_id, Budget.month == month))

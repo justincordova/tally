@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from tally.errors import ConflictError, NotFoundError, TallyError
 from tally.models import Account, SyncRun, Transaction
 from tally.models.enums import AccountType, RunKind, TransactionSource
+from tally.ownership import owner_of
 from tally.recurring.service import refresh_recurring
 from tally.services import runs
 from tally.services.categorize import categorize
@@ -223,7 +224,7 @@ def import_file(
 
     A row that can't be read stops the import, unless the user chose to go on without it.
     """
-    with sync_lock(wait=True):
+    with sync_lock(owner_of(db), wait=True):
         run = runs.start_run(db, RunKind.CSV)
         db.commit()
         try:

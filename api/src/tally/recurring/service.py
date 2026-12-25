@@ -3,7 +3,6 @@ from collections import Counter
 from collections.abc import Collection
 from datetime import date, timedelta
 from functools import lru_cache
-from threading import Event
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
@@ -11,6 +10,7 @@ from sqlalchemy.orm import Session
 from tally.errors import BusyError, NotFoundError
 from tally.models import RecurringSeries, Transaction
 from tally.models.enums import Cadence, CategoryKind, SeriesStatus
+from tally.ownership import owner_of
 from tally.recurring.detect import RULES, detect_recurring
 from tally.recurring.types import Charge, DetectedSeries
 from tally.services.locks import sync_lock
@@ -18,8 +18,8 @@ from tally.services.reporting import reporting_lines
 
 logger = logging.getLogger(__name__)
 
-# Set while an edit is not yet reflected in the series.
-refresh_missed = Event()
+# Users with an edit that is not yet reflected in their series.
+refresh_missed: set[int] = set()
 
 # Longer cadences take so long to recognize that finding one says nothing about when it began.
 NEW_CADENCES = (Cadence.WEEKLY, Cadence.MONTHLY)
@@ -50,7 +50,7 @@ def load_charges(db: Session) -> list[Charge]:
     ]
 
 
-@lru_cache(maxsize=1)
+@lru_cache(maxsize=8)
 def detect_unless_unchanged(charges: tuple[Charge, ...], today: date) -> list[DetectedSeries]:
     """Most edits don't touch what detection looks at, so it can reuse its last answer."""
     return detect_recurring(charges, today)
@@ -146,19 +146,20 @@ def refresh_unless_syncing(db: Session, today: date) -> None:
 
     Another edit's refresh picks it up as soon as it ends, and the scheduler does after a sync.
     """
+    user_id = owner_of(db)
     # Set before trying the lock, so that whoever holds it can't finish without noticing.
-    refresh_missed.set()
-    while refresh_missed.is_set():
+    refresh_missed.add(user_id)
+    while user_id in refresh_missed:
         try:
-            with sync_lock():
-                refresh_missed.clear()
+            with sync_lock(user_id):
+                refresh_missed.discard(user_id)
                 refresh_recurring(db, today)
                 db.commit()
         except BusyError:
             logger.info("Recurring refresh postponed until the current job ends")
             return
         except Exception:
-            refresh_missed.set()
+            refresh_missed.add(user_id)
             raise
         # A second round must not reuse what the first one loaded.
         db.expire_all()

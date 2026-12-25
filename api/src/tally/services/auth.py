@@ -10,68 +10,84 @@ from sqlalchemy.orm import Session
 from tally.clock import utc_now
 from tally.errors import ConflictError
 from tally.models import User, UserSession
+from tally.ownership import act_as
 from tally.security import hash_password, hash_token, new_token, verify_password
+from tally.services.default_categories import seed_categories
 
 MAX_FAILURES = 5
 FAILURE_WINDOW_SECONDS = 300
 
 
 class LoginLimiter:
-    """Block logins after repeated failures. In memory is enough for one process and one user."""
+    """Block an email after repeated failures. In memory is enough for one process.
+
+    Each email has its own count, so wrong guesses at one account don't lock out the others.
+    """
 
     def __init__(self) -> None:
-        self._failures: deque[float] = deque()
+        self._failures: dict[str, deque[float]] = {}
         self._lock = threading.Lock()
         # Held for a whole attempt, so parallel guesses cannot all pass the check at once.
         self.one_attempt = threading.Lock()
 
-    def allowed(self) -> bool:
+    def allowed(self, email: str) -> bool:
         with self._lock:
             cutoff = time.monotonic() - FAILURE_WINDOW_SECONDS
-            while self._failures and self._failures[0] < cutoff:
-                self._failures.popleft()
-            return len(self._failures) < MAX_FAILURES
+            # Forget old failures for every email, so this can't grow without end.
+            for key, failures in list(self._failures.items()):
+                while failures and failures[0] < cutoff:
+                    failures.popleft()
+                if not failures:
+                    del self._failures[key]
+            return len(self._failures.get(clean_email(email), ())) < MAX_FAILURES
 
-    def record_failure(self) -> None:
+    def record_failure(self, email: str) -> None:
         with self._lock:
-            self._failures.append(time.monotonic())
+            self._failures.setdefault(clean_email(email), deque()).append(time.monotonic())
 
-    def reset(self) -> None:
+    def reset(self, email: str) -> None:
         with self._lock:
-            self._failures.clear()
+            self._failures.pop(clean_email(email), None)
 
 
-def needs_setup(db: Session) -> bool:
-    return db.get(User, 1) is None
+def clean_email(email: str) -> str:
+    return email.strip().lower()
 
 
-def create_first_user(db: Session, email: str, password: str) -> User:
-    """Create the single user from the web. It never replaces one, because anyone can ask."""
-    if not needs_setup(db):
-        raise ConflictError("Tally already has an account. Reload the page to log in.")
-    user = User(id=1, email=email, password_hash=hash_password(password))
+def find_user(db: Session, email: str) -> User | None:
+    return db.scalar(select(User).where(User.email == clean_email(email)))
+
+
+def has_users(db: Session) -> bool:
+    return db.scalar(select(User.id).limit(1)) is not None
+
+
+def check_email_is_free(db: Session, email: str, user_id: int | None = None) -> None:
+    user = find_user(db, email)
+    if user is not None and user.id != user_id:
+        raise ConflictError("That email already has an account.")
+
+
+def create_user(db: Session, email: str, password: str) -> User:
+    """Add an account with the default categories. The session acts as the new user from here."""
+    check_email_is_free(db, email)
+    user = User(email=clean_email(email), password_hash=hash_password(password))
     db.add(user)
-    # Should another request get here first, the database's single row rule rejects this one.
     db.flush()
+    act_as(db, user.id)
+    seed_categories(db)
     return user
 
 
-def save_user(db: Session, email: str, password: str) -> User:
-    """Create the single user, or replace their login and end every session."""
-    user = db.get(User, 1)
-    if user is None:
-        user = User(id=1, email=email.strip().lower(), password_hash=hash_password(password))
-        db.add(user)
-    else:
-        user.email = email.strip().lower()
-        user.password_hash = hash_password(password)
-        db.execute(delete(UserSession))
+def reset_password(db: Session, user: User, password: str) -> None:
+    """Set a new password and log the user out everywhere."""
+    user.password_hash = hash_password(password)
+    db.execute(delete(UserSession).where(UserSession.user_id == user.id))
     db.flush()
-    return user
 
 
 def log_in(db: Session, email: str, password: str, days: int) -> tuple[str, UserSession] | None:
-    user = db.scalar(select(User).where(User.email == email.strip().lower()))
+    user = find_user(db, email)
     if not verify_password(password, user.password_hash if user else None) or user is None:
         return None
     return start_session(db, user, days)
@@ -92,7 +108,11 @@ def start_session(db: Session, user: User, days: int) -> tuple[str, UserSession]
 
 
 def end_other_sessions(db: Session, current: UserSession) -> None:
-    db.execute(delete(UserSession).where(UserSession.id != current.id))
+    db.execute(
+        delete(UserSession).where(
+            UserSession.user_id == current.user_id, UserSession.id != current.id
+        )
+    )
 
 
 def find_session(db: Session, token: str) -> UserSession | None:

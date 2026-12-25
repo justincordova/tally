@@ -115,11 +115,11 @@ def test_plaid_category_falls_back_to_its_primary() -> None:
 
 
 def test_sync_lock_blocks_a_second_holder_and_releases_on_error(db: Session) -> None:
-    with pytest.raises(ConflictError), sync_lock(), sync_lock():
+    with pytest.raises(ConflictError), sync_lock(1), sync_lock(1):
         pass
-    with pytest.raises(RuntimeError), sync_lock():
+    with pytest.raises(RuntimeError), sync_lock(1):
         raise RuntimeError
-    with sync_lock():
+    with sync_lock(1):
         pass
 
 
@@ -141,5 +141,5 @@ def test_common_bank_categories_land_where_people_expect(db: Session) -> None:
 def test_waiting_for_the_lock_hides_no_other_database_error() -> None:
     with get_engine().connect() as connection:
         connection.execute(text("SET LOCAL statement_timeout = 50"))
-        with sync_lock(), pytest.raises(OperationalError, match="statement timeout"):
-            take_lock(connection, wait=True)
+        with sync_lock(1), pytest.raises(OperationalError, match="statement timeout"):
+            take_lock(connection, 1, wait=True)

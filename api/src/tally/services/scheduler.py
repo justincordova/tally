@@ -9,11 +9,12 @@ from apscheduler.schedulers.background import (  # type: ignore[import-untyped]
 
 from tally.clock import today, utc_now
 from tally.config import Settings
-from tally.db import get_session_factory
+from tally.db import user_session
 from tally.errors import BusyError
 from tally.plaid.sync import sync_due_items
 from tally.recurring.service import refresh_missed, refresh_recurring
 from tally.services.locks import sync_lock
+from tally.services.users import for_each_user
 
 logger = logging.getLogger(__name__)
 
@@ -32,20 +33,22 @@ def recurring_job(settings: Settings) -> Job:
 
     It also catches up on edits made while a sync was running.
     """
-    refreshed_on: date | None = None
+    refreshed_on: dict[int, date] = {}
 
-    def refresh() -> None:
-        nonlocal refreshed_on
+    def refresh_user(user_id: int) -> None:
         day = today(settings)
-        if day == refreshed_on and not refresh_missed.is_set():
+        if refreshed_on.get(user_id) == day and user_id not in refresh_missed:
             return
-        with sync_lock(), get_session_factory()() as db:
+        with sync_lock(user_id), user_session(user_id) as db:
             # Cleared first, so that an edit made during the refresh sets it again.
-            refresh_missed.clear()
-            refreshed_on = None
+            refresh_missed.discard(user_id)
+            refreshed_on.pop(user_id, None)
             refresh_recurring(db, day)
             db.commit()
-        refreshed_on = day
+        refreshed_on[user_id] = day
+
+    def refresh() -> None:
+        for_each_user("Recurring refresh", refresh_user)
 
     return refresh
 

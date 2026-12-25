@@ -1,5 +1,6 @@
 import re
 from collections.abc import Callable, Iterator
+from functools import partial
 from typing import Annotated, Any, ClassVar, Literal
 
 from fastapi import APIRouter, Depends
@@ -20,9 +21,10 @@ from tally.assistant.settings import (
 )
 from tally.clock import today
 from tally.config import Settings
-from tally.db import DbSession, get_session_factory
+from tally.db import DbSession, user_session
 from tally.errors import TallyError
 from tally.models.enums import AssistantProvider
+from tally.ownership import owner_of
 from tally.routes.deps import AppSettings
 from tally.schemas import PatchModel
 
@@ -215,7 +217,7 @@ def chat(
         account.model,
         access_of(saved),
         history,
-        get_session_factory(),
+        partial(user_session, owner_of(db)),
         today(settings),
     )
     # The answer can take a minute, so do not keep a transaction open behind it.

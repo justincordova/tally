@@ -112,7 +112,7 @@ class SdkPlaidClient:
         self._plaid = plaid
 
     def create_link_token(
-        self, access_token: str | None = None, select_accounts: bool = False
+        self, user_id: int, access_token: str | None = None, select_accounts: bool = False
     ) -> str:
         # History length and products are fixed when a bank is first linked.
         purpose: dict[str, Any] = (
@@ -130,7 +130,7 @@ class SdkPlaidClient:
                 client_name="Tally",
                 language="en",
                 country_codes=["US"],
-                user={"client_user_id": "tally-user"},
+                user={"client_user_id": f"tally-user-{user_id}"},
                 **purpose,
             )
         return str(response.link_token)

@@ -10,8 +10,8 @@ from tally.main import create_app
 PUBLIC = {
     ("get", "/api/health"),
     ("post", "/api/auth/login"),
-    ("get", "/api/auth/setup"),
-    ("post", "/api/auth/setup"),
+    ("get", "/api/auth/options"),
+    ("post", "/api/auth/signup"),
 }
 SAFE = {"get", "head", "options"}
 ROUTES = sorted(

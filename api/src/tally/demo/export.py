@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 
 from tally.clock import DEMO_TODAY, add_months, month_start
 from tally.config import get_settings
-from tally.db import get_session_factory
+from tally.db import system_session
 from tally.demo.generate import MONTHS
 from tally.errors import TallyError
 from tally.main import create_app
@@ -71,7 +71,7 @@ def main() -> None:
     settings = get_settings()
     if not settings.is_demo:
         raise TallyError("Only the generated demo data can be exported. Set APP_MODE=demo.")
-    with get_session_factory()() as db:
+    with system_session() as db:
         prepare(db, settings)
         db.commit()
     with TestClient(create_app(), base_url="https://localhost") as client:

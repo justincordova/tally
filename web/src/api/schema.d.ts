@@ -4,21 +4,37 @@
  */
 
 export interface paths {
-  '/api/auth/setup': {
+  '/api/auth/options': {
     parameters: {
       query?: never
       header?: never
       path?: never
       cookie?: never
     }
-    /** Read Setup */
-    get: operations['read_setup_api_auth_setup_get']
+    /** Read Options */
+    get: operations['read_options_api_auth_options_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/auth/signup': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
     put?: never
     /**
-     * Set Up
-     * @description Create the only account and log in. It works once, before any account exists.
+     * Sign Up
+     * @description Create an account and log in to it. The first account can always be created.
      */
-    post: operations['set_up_api_auth_setup_post']
+    post: operations['sign_up_api_auth_signup_post']
     delete?: never
     options?: never
     head?: never
@@ -888,6 +904,13 @@ export interface components {
       can_read_accounts: boolean
       /** Can Read Bills */
       can_read_bills: boolean
+    }
+    /** AuthOptions */
+    AuthOptions: {
+      /** Has Accounts */
+      has_accounts: boolean
+      /** Can Sign Up */
+      can_sign_up: boolean
     }
     /** Body_import_file_api_imports_post */
     Body_import_file_api_imports_post: {
@@ -1796,6 +1819,8 @@ export interface components {
     SeriesStatus: 'active' | 'ended'
     /** SessionInfo */
     SessionInfo: {
+      /** User Id */
+      user_id: number
       /** Email */
       email: string
       /** Name */
@@ -1811,23 +1836,18 @@ export interface components {
       /** Plaid Configured */
       plaid_configured: boolean
     }
-    /** SetupRequest */
-    SetupRequest: {
-      /** Email */
-      email: string
-      /** Password */
-      password: string
-    }
-    /** SetupStatus */
-    SetupStatus: {
-      /** Needed */
-      needed: boolean
-    }
     /**
      * SignConvention
      * @enum {string}
      */
     SignConvention: 'negative_is_out' | 'positive_is_out'
+    /** SignupRequest */
+    SignupRequest: {
+      /** Email */
+      email: string
+      /** Password */
+      password: string
+    }
     /** SplitIn */
     SplitIn: {
       /** Category Id */
@@ -2040,7 +2060,7 @@ export interface components {
 }
 export type $defs = Record<string, never>
 export interface operations {
-  read_setup_api_auth_setup_get: {
+  read_options_api_auth_options_get: {
     parameters: {
       query?: never
       header?: never
@@ -2055,12 +2075,12 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['SetupStatus']
+          'application/json': components['schemas']['AuthOptions']
         }
       }
     }
   }
-  set_up_api_auth_setup_post: {
+  sign_up_api_auth_signup_post: {
     parameters: {
       query?: never
       header?: never
@@ -2069,7 +2089,7 @@ export interface operations {
     }
     requestBody: {
       content: {
-        'application/json': components['schemas']['SetupRequest']
+        'application/json': components['schemas']['SignupRequest']
       }
     }
     responses: {

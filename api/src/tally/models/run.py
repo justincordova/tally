@@ -5,9 +5,12 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from tally.models.base import Base, CreatedAt, PrimaryKey
 from tally.models.enums import RunKind, RunStatus
+from tally.ownership import MaybeOwned
 
 
-class SyncRun(Base):
+class SyncRun(MaybeOwned, Base):
+    """A sync, an import, or a backup. Backups cover everyone, so they have no owner."""
+
     __tablename__ = "sync_runs"
     __table_args__ = (Index("ix_sync_runs_kind_started_at", "kind", "started_at"),)
 

@@ -8,6 +8,7 @@ from sqlalchemy.exc import InterfaceError, OperationalError, SQLAlchemyError, Ti
 from sqlalchemy.orm import Session, sessionmaker
 
 from tally.config import get_settings
+from tally.ownership import act_as, act_as_system, keep_users_apart
 
 CONNECT_TIMEOUT_SECONDS = 5
 
@@ -30,7 +31,23 @@ def get_engine() -> Engine:
 
 @lru_cache
 def get_session_factory() -> sessionmaker[Session]:
-    return sessionmaker(get_engine(), expire_on_commit=False)
+    factory = sessionmaker(get_engine(), expire_on_commit=False)
+    keep_users_apart(factory)
+    return factory
+
+
+def user_session(user_id: int) -> Session:
+    """A session for work outside a request, limited to one user's data."""
+    db = get_session_factory()()
+    act_as(db, user_id)
+    return db
+
+
+def system_session() -> Session:
+    """A session that sees every user's data, for startup and the scheduler."""
+    db = get_session_factory()()
+    act_as_system(db)
+    return db
 
 
 def is_unavailable(error: SQLAlchemyError) -> bool:

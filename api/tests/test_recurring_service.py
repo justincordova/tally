@@ -209,7 +209,7 @@ def test_edit_during_a_sync_is_caught_up_by_the_scheduler(client: TestClient, db
     db.commit()
     job = recurring_job(get_settings())
     job()
-    with sync_lock():
+    with sync_lock(1):
         for row in rows:
             client.patch(f"/api/transactions/{row.id}", json={"excluded": True})
     [before] = client.get("/api/recurring").json()

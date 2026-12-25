@@ -6,11 +6,12 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from tally.models.account import Account
 from tally.models.base import Base, CreatedAt, Money, PrimaryKey
 from tally.models.enums import Cadence, SeriesStatus, TransactionSource
+from tally.ownership import Owned
 
 
-class RecurringSeries(Base):
+class RecurringSeries(Owned, Base):
     __tablename__ = "recurring_series"
-    __table_args__ = (UniqueConstraint("merchant_key", "cadence"),)
+    __table_args__ = (UniqueConstraint("user_id", "merchant_key", "cadence"),)
 
     id: Mapped[PrimaryKey]
     merchant_key: Mapped[str]
@@ -26,13 +27,13 @@ class RecurringSeries(Base):
     dismissed: Mapped[bool] = mapped_column(default=False)
 
 
-class Transaction(Base):
+class Transaction(Owned, Base):
     """A bank transaction. Negative amounts are money out; positive amounts are money in."""
 
     __tablename__ = "transactions"
     __table_args__ = (
         UniqueConstraint("account_id", "csv_fingerprint"),
-        Index("ix_transactions_effective_date_id", "effective_date", "id"),
+        Index("ix_transactions_user_id_effective_date_id", "user_id", "effective_date", "id"),
     )
 
     id: Mapped[PrimaryKey]
@@ -77,7 +78,7 @@ class Transaction(Base):
     )
 
 
-class TransactionSplit(Base):
+class TransactionSplit(Owned, Base):
     __tablename__ = "transaction_splits"
     __table_args__ = (CheckConstraint("amount <> 0", name="amount_nonzero"),)
 

@@ -13,6 +13,7 @@ from tally.config import AppMode, Settings
 from tally.errors import ConflictError, NotFoundError, TallyError
 from tally.models import Account, PlaidItem
 from tally.models.enums import ItemStatus
+from tally.ownership import ALL_USERS
 from tally.plaid.client import PlaidClient, PlaidError
 from tally.security import decrypt, encrypt, token_key
 
@@ -63,7 +64,9 @@ def list_items(db: Session) -> Sequence[PlaidItem]:
 
 
 def count_recorded_items(db: Session) -> int:
-    return db.scalar(select(func.count()).select_from(PlaidItem)) or 0
+    """Every user's banks, because they all share one Plaid plan."""
+    query = select(func.count()).select_from(PlaidItem)
+    return db.scalar(query, execution_options=ALL_USERS) or 0
 
 
 def same_account(known: Account, new: LinkAccount) -> bool:

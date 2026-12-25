@@ -2,13 +2,13 @@
 
 import json
 import logging
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from datetime import date
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session
 
 from tally.assistant.client import AssistantClient, AssistantError, Reply, ToolCall
 from tally.assistant.settings import Access
@@ -66,7 +66,7 @@ def system_prompt(today: date, access: Access) -> str:
         if hidden
         else ""
     )
-    return f"""You are the assistant inside Tally, a personal finance app for one person. \
+    return f"""You are the assistant inside Tally, a personal finance app. \
 You help them understand their own spending and adjust their budgets, categories, and rules.
 Today is {today:%A, %B %d, %Y}. All amounts are US dollars unless a tool says otherwise.
 {closed}
@@ -95,7 +95,7 @@ ideas, but say you can't give professional investment, tax, or legal advice if a
 def run_tool(
     call: ToolCall,
     tools: dict[str, Tool],
-    sessions: sessionmaker[Session],
+    sessions: Callable[[], Session],
     today: date,
     access: Access,
 ) -> tuple[dict[str, Any], Proposal | None]:
@@ -133,7 +133,7 @@ def answer(
     model: str,
     access: Access,
     history: Sequence[dict[str, Any]],
-    sessions: sessionmaker[Session],
+    sessions: Callable[[], Session],
     today: date,
 ) -> Iterator[ChatEvent]:
     """Yield the answer as it is written. It always ends with a done or an error event."""
@@ -155,7 +155,7 @@ def write_answer(
     model: str,
     access: Access,
     history: Sequence[dict[str, Any]],
-    sessions: sessionmaker[Session],
+    sessions: Callable[[], Session],
     today: date,
 ) -> Iterator[ChatEvent]:
     tools = allowed_tools(access)

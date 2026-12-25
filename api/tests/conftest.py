@@ -17,14 +17,15 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from tally.db import get_engine, get_session_factory
+from tally.db import get_engine, user_session
 from tally.log import SafeFormatter
 from tally.main import create_app
-from tally.models import Base
-from tally.services.auth import save_user
+from tally.models import Base, User
+from tally.security import hash_password
 
 EMAIL = "test@example.com"
 PASSWORD = "correct horse battery"
+PASSWORD_HASH = hash_password(PASSWORD)
 
 
 @pytest.fixture(scope="session")
@@ -36,11 +37,13 @@ def database() -> None:
 
 @pytest.fixture
 def db(database: None) -> Iterator[Session]:
-    """A session on empty tables. Data is really committed, so locks and constraints are real."""
+    """A session for user 1, who has no data yet. Commits are real, so locks and constraints are."""
     tables = ", ".join(table.name for table in Base.metadata.sorted_tables)
     with get_engine().begin() as connection:
         connection.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
-    with get_session_factory()() as session:
+    with user_session(1) as session:
+        session.add(User(email=EMAIL, password_hash=PASSWORD_HASH))
+        session.commit()
         yield session
 
 
@@ -51,9 +54,7 @@ def anonymous(db: Session) -> Iterator[TestClient]:
 
 
 @pytest.fixture
-def client(anonymous: TestClient, db: Session) -> TestClient:
-    save_user(db, EMAIL, PASSWORD)
-    db.commit()
+def client(anonymous: TestClient) -> TestClient:
     response = anonymous.post("/api/auth/login", json={"email": EMAIL, "password": PASSWORD})
     anonymous.headers["X-CSRF-Token"] = response.json()["csrf_token"]
     return anonymous

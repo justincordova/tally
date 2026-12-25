@@ -96,7 +96,7 @@ class FakePlaid:
         )
 
     def create_link_token(
-        self, access_token: str | None = None, select_accounts: bool = False
+        self, user_id: int, access_token: str | None = None, select_accounts: bool = False
     ) -> str:
         self.account_selection.append(select_accounts)
         self.link_tokens_for.append(access_token)

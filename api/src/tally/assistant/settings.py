@@ -9,6 +9,7 @@ from tally.assistant.providers import DEFAULT_ANTHROPIC_MODEL, Connection
 from tally.config import Settings
 from tally.models import AssistantAccount, AssistantSettings
 from tally.models.enums import AssistantProvider
+from tally.ownership import owner_of
 from tally.security import decrypt, encrypt, token_key
 
 
@@ -32,9 +33,9 @@ def encryption_key(settings: Settings) -> SecretStr:
 
 def load_settings(db: Session) -> AssistantSettings:
     """The saved settings, or a new row that the caller can commit."""
-    saved = db.get(AssistantSettings, 1)
+    saved = db.get(AssistantSettings, owner_of(db))
     if saved is None:
-        saved = AssistantSettings(id=1, provider=AssistantProvider.ANTHROPIC)
+        saved = AssistantSettings(user_id=owner_of(db), provider=AssistantProvider.ANTHROPIC)
         for area in Access.__slots__:
             setattr(saved, f"can_read_{area}", True)
         db.add(saved)
@@ -43,9 +44,9 @@ def load_settings(db: Session) -> AssistantSettings:
 
 def load_account(db: Session, provider: AssistantProvider) -> AssistantAccount:
     """The saved account, or a new row that the caller can commit."""
-    account = db.get(AssistantAccount, provider)
+    account = db.get(AssistantAccount, (owner_of(db), provider))
     if account is None:
-        account = AssistantAccount(provider=provider)
+        account = AssistantAccount(user_id=owner_of(db), provider=provider)
         if provider == AssistantProvider.ANTHROPIC:
             account.model = DEFAULT_ANTHROPIC_MODEL
         db.add(account)

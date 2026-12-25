@@ -122,19 +122,20 @@ def test_balances_keep_plaids_sign_because_debt_is_positive() -> None:
 
 def test_new_link_requests_two_years_of_transactions() -> None:
     server = Server({"link_token": "link-1"})
-    assert client_for(server).create_link_token() == "link-1"
+    assert client_for(server).create_link_token(7) == "link-1"
     assert server.sent["products"] == ["transactions"]
     assert server.sent["transactions"] == {"days_requested": 730}
     assert "redirect_uri" not in server.sent
+    assert server.sent["user"] == {"client_user_id": "tally-user-7"}
 
 
 def test_update_mode_sends_the_token_and_no_products() -> None:
     server = Server({"link_token": "link-1"})
-    client_for(server).create_link_token("token")
+    client_for(server).create_link_token(7, "token")
     assert server.sent["access_token"] == "token"
     assert "products" not in server.sent
     assert "update" not in server.sent
-    client_for(server).create_link_token("token", select_accounts=True)
+    client_for(server).create_link_token(7, "token", select_accounts=True)
     assert server.sent["update"] == {"account_selection_enabled": True}
 
 

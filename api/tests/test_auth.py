@@ -1,20 +1,23 @@
 import logging
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from typing import cast
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import SecretStr, ValidationError
-from sqlalchemy import select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from tally.clock import utc_now
-from tally.config import AppMode, Settings
+from tally.config import AppMode, Settings, get_settings
 from tally.main import create_app
 from tally.models import User, UserSession
 from tally.routes.deps import cookie_name
 from tally.services import auth
-from tally.services.auth import MAX_FAILURES, save_user
+from tally.services.auth import MAX_FAILURES
+from tally.services.default_categories import DEFAULTS
 
 
 def test_health_reports_ok(anonymous: TestClient) -> None:
@@ -24,10 +27,8 @@ def test_health_reports_ok(anonymous: TestClient) -> None:
 def test_login_sets_protected_cookie_and_stores_only_a_hash(
     anonymous: TestClient, db: Session
 ) -> None:
-    save_user(db, "Me@Example.com", "a long password")
-    db.commit()
     response = anonymous.post(
-        "/api/auth/login", json={"email": " me@example.com ", "password": "a long password"}
+        "/api/auth/login", json={"email": " Test@Example.com ", "password": "correct horse battery"}
     )
     cookie = response.headers["set-cookie"]
     assert response.status_code == 200
@@ -36,52 +37,78 @@ def test_login_sets_protected_cookie_and_stores_only_a_hash(
     assert stored.token_hash not in cookie
 
 
-SETUP = {"email": " Me@Example.com ", "password": "a long password"}
+NEW = {"email": " Me@Example.com ", "password": "a long password"}
 
 
-def test_setup_creates_the_account_once_and_logs_in(anonymous: TestClient, db: Session) -> None:
-    assert anonymous.get("/api/auth/setup").json() == {"needed": True}
-    response = anonymous.post("/api/auth/setup", json=SETUP)
+@pytest.fixture
+def nobody(db: Session) -> None:
+    """A Tally without any accounts yet."""
+    db.execute(delete(User))
+    db.commit()
+
+
+def test_signup_logs_in_with_the_default_categories(anonymous: TestClient, db: Session) -> None:
+    response = anonymous.post("/api/auth/signup", json=NEW)
     assert (response.status_code, response.json()["email"]) == (200, "me@example.com")
     cookie = response.headers["set-cookie"]
     assert all(flag in cookie for flag in ("HttpOnly", "Secure", "SameSite=strict"))
-    assert anonymous.get("/api/auth/session").status_code == 200
-    assert anonymous.get("/api/auth/setup").json() == {"needed": False}
-
-    other = {"email": "other@example.com", "password": "another password"}
-    refused = anonymous.post("/api/auth/setup", json=other)
-    assert (refused.status_code, "set-cookie" in refused.headers) == (409, False)
-    assert "already has an account" in refused.json()["detail"]
-    assert anonymous.post("/api/auth/login", json=other).status_code == 401
-    assert anonymous.post("/api/auth/login", json=SETUP).status_code == 200
+    assert len(anonymous.get("/api/categories").json()) == len(DEFAULTS)
+    assert anonymous.get("/api/accounts").json() == []
+    assert anonymous.post("/api/auth/login", json=NEW).status_code == 200
 
 
-def test_parallel_setups_create_one_account(anonymous: TestClient, db: Session) -> None:
-    def attempt(number: int) -> int:
-        body = {"email": f"{number}@example.com", "password": "a long password"}
-        return anonymous.post("/api/auth/setup", json=body).status_code
+def test_an_email_can_have_one_account(anonymous: TestClient, db: Session) -> None:
+    taken = {"email": "TEST@example.com", "password": "a different password"}
+    response = anonymous.post("/api/auth/signup", json=taken)
+    assert (response.status_code, "set-cookie" in response.headers) == (409, False)
+    assert "already has an account" in response.json()["detail"]
+    assert anonymous.post("/api/auth/login", json=taken).status_code == 401
 
+
+def test_parallel_signups_with_one_email_create_one_account(
+    anonymous: TestClient, db: Session
+) -> None:
     with ThreadPoolExecutor(6) as pool:
-        statuses = list(pool.map(attempt, range(6)))
-    assert sorted(statuses) == [200] + [409] * 5
-    assert len(db.scalars(select(User)).all()) == 1
-    assert len(db.scalars(select(UserSession)).all()) == 1
+        answers = pool.map(lambda _: anonymous.post("/api/auth/signup", json=NEW), range(6))
+        statuses = sorted(answer.status_code for answer in answers)
+    assert statuses == [200] + [409] * 5
+    assert db.scalar(select(func.count()).select_from(User)) == 2
 
 
 @pytest.mark.parametrize("change", [{"password": "too short"}, {"email": "not an email"}])
-def test_setup_checks_the_email_and_password(anonymous: TestClient, change: dict[str, str]) -> None:
-    assert anonymous.post("/api/auth/setup", json=SETUP | change).status_code == 422
-    assert anonymous.get("/api/auth/setup").json() == {"needed": True}
+def test_signup_checks_the_email_and_password(
+    anonymous: TestClient, db: Session, change: dict[str, str]
+) -> None:
+    assert anonymous.post("/api/auth/signup", json=NEW | change).status_code == 422
+    assert db.scalar(select(func.count()).select_from(User)) == 1
 
 
-def test_other_websites_cannot_send_the_setup_form(anonymous: TestClient) -> None:
+def test_other_websites_cannot_send_the_signup_form(anonymous: TestClient) -> None:
     """A page elsewhere can only post plain text without the browser asking Tally first."""
     body = '{"email": "x@example.com", "password": "a long password"}'
-    response = anonymous.post(
-        "/api/auth/setup", content=body, headers={"Content-Type": "text/plain"}
-    )
+    headers = {"Content-Type": "text/plain"}
+    response = anonymous.post("/api/auth/signup", content=body, headers=headers)
     assert response.status_code == 422
-    assert anonymous.get("/api/auth/setup").json() == {"needed": True}
+
+
+def test_signups_can_be_turned_off_after_the_first(anonymous: TestClient, nobody: None) -> None:
+    closed = get_settings().model_copy(update={"allow_signups": False})
+    cast(FastAPI, anonymous.app).dependency_overrides[get_settings] = lambda: closed
+    options = "/api/auth/options"
+    assert anonymous.get(options).json() == {"has_accounts": False, "can_sign_up": True}
+    assert anonymous.post("/api/auth/signup", json=NEW).status_code == 200
+    assert anonymous.get(options).json() == {"has_accounts": True, "can_sign_up": False}
+    other = NEW | {"email": "other@example.com"}
+    assert anonymous.post("/api/auth/signup", json=other).status_code == 403
+
+
+def test_failures_block_only_their_own_email(anonymous: TestClient) -> None:
+    anonymous.post("/api/auth/signup", json=NEW)
+    guess = {"email": "test@example.com", "password": "wrong"}
+    for _ in range(MAX_FAILURES):
+        anonymous.post("/api/auth/login", json=guess)
+    assert anonymous.post("/api/auth/login", json=guess).status_code == 429
+    assert anonymous.post("/api/auth/login", json=NEW).status_code == 200
 
 
 def test_session_requires_login(anonymous: TestClient) -> None:

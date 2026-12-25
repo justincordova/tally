@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from tally.clock import DEMO_TODAY
@@ -16,6 +16,15 @@ from tally.models import Category, RecurringSeries, Transaction, User
 from tally.models.enums import SeriesStatus
 from tally.services.scheduler import recurring_job
 from tally.services.setup import DEMO_EMAIL, DEMO_PASSWORD, prepare
+
+
+@pytest.fixture
+def db(db: Session) -> Session:
+    """A database nobody has used, as on the first start. The demo user becomes user 1."""
+    db.execute(text("TRUNCATE users RESTART IDENTITY CASCADE"))
+    db.commit()
+    db.expunge_all()
+    return db
 
 
 def count(db: Session, model: type) -> int:
@@ -37,13 +46,12 @@ def test_demo_setup_loads_once_and_keeps_later_edits(db: Session) -> None:
     assert count(db, RecurringSeries) >= 8
 
 
-def test_other_modes_get_categories_but_no_demo_data_or_user(db: Session) -> None:
+def test_other_modes_start_empty(db: Session) -> None:
     settings = get_settings().model_copy(update={"app_mode": AppMode.SANDBOX})
     assert isinstance(settings, Settings)
     prepare(db, settings)
     db.commit()
-    assert count(db, Category) > 0
-    assert count(db, User) == count(db, Transaction) == 0
+    assert count(db, Category) == count(db, User) == count(db, Transaction) == 0
 
 
 def test_demo_export_covers_every_month_and_transaction(anonymous: TestClient, db: Session) -> None:

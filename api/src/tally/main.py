@@ -12,7 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DataError, IntegrityError, SQLAlchemyError
 
 from tally.config import get_settings
-from tally.db import DbSession, get_session_factory, is_unavailable
+from tally.db import DbSession, is_unavailable, system_session
 from tally.errors import TallyError
 from tally.log import RequestLog, describe, failure_response, setup_logging
 from tally.routes import (
@@ -69,7 +69,7 @@ def show_database_error(_: Request, error: Exception) -> JSONResponse:
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     logger.info("Tally %s is starting in %s mode", version("tally"), settings.app_mode)
-    with get_session_factory()() as db:
+    with system_session() as db:
         fail_unfinished_runs(db)
         db.commit()
     scheduler = None

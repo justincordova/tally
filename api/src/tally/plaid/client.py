@@ -79,7 +79,7 @@ class PlaidClient(Protocol):
     """Every method raises PlaidError when the call fails."""
 
     def create_link_token(
-        self, access_token: str | None = None, select_accounts: bool = False
+        self, user_id: int, access_token: str | None = None, select_accounts: bool = False
     ) -> str:
         """Start Link for a new bank, or in update mode when given an access token.
 

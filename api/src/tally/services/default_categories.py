@@ -128,7 +128,7 @@ DEFAULTS: list[tuple[str, str, str, CategoryKind, list[str]]] = [
 
 
 def seed_categories(db: Session) -> dict[str, Category]:
-    """Add the default categories to an empty database. Later calls change nothing."""
+    """Give a new user the default categories. Later calls change nothing."""
     existing = db.scalars(select(Category)).all()
     if existing:
         return {category.name: category for category in existing}
