@@ -12,7 +12,7 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener)
 }
 
-function save(key: string, value: string | null) {
+export function savePreference(key: string, value: string | null) {
   try {
     if (value === null) localStorage.removeItem(key)
     else localStorage.setItem(key, value)
@@ -35,7 +35,7 @@ export function setTheme(theme: Theme) {
     const { light, dark, own } = tag.dataset
     tag.content = (theme === 'light' ? light : theme === 'dark' ? dark : own) ?? tag.content
   }
-  save(THEME_KEY, theme === 'system' ? null : theme)
+  savePreference(THEME_KEY, theme === 'system' ? null : theme)
 }
 
 export const useTheme = () => useSyncExternalStore(subscribe, readTheme)
@@ -45,7 +45,7 @@ const readFolded = () => document.documentElement.dataset.sidebar === 'mini'
 export function setSidebarFolded(folded: boolean) {
   if (folded) document.documentElement.dataset.sidebar = 'mini'
   else delete document.documentElement.dataset.sidebar
-  save(SIDEBAR_KEY, folded ? 'mini' : null)
+  savePreference(SIDEBAR_KEY, folded ? 'mini' : null)
 }
 
 export const toggleSidebar = () => setSidebarFolded(!readFolded())

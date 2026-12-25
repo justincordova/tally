@@ -6,13 +6,18 @@ import { Field, FormError } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { WelcomeForm } from '@/components/WelcomeForm'
 
-export function LoginPage() {
+/** `onSignUp` is missing when new accounts are turned off. */
+export function LoginPage({ onSignUp }: { onSignUp?: () => void }) {
   const login = useLogin()
   const client = useQueryClient()
   const [ended] = useState(() => client.getQueryData(sessionEndedKey) === true)
 
   return (
-    <WelcomeForm title="Log in to Tally" onSubmit={(values) => login.mutate(values)}>
+    <WelcomeForm
+      title="Log in to Tally"
+      onSubmit={(values) => login.mutate(values)}
+      other={onSignUp && { question: 'New here?', label: 'Create an account', onClick: onSignUp }}
+    >
       {ended && (
         <p role="status" className="text-sm text-muted">
           Your session ended. Log in again to continue.
