@@ -1,6 +1,6 @@
 # Tally
 
-A self-hosted personal finance app for one person. It pulls transactions from banks through [Plaid](https://plaid.com) or CSV files and answers three questions: where did my money go, am I on budget, and what is due next?
+A self-hosted personal finance app. Everyone who uses it gets their own account and private data. It pulls transactions from banks through [Plaid](https://plaid.com) or CSV files and answers three questions: where did my money go, am I on budget, and what is due next?
 
 **[Live demo](https://justincordova.github.io/tally/)**: browse the app with made-up data. To edit things too, run it yourself as below.
 
@@ -68,7 +68,8 @@ If anything fails, that bank stays exactly as it was and the others still update
 | Rollover is calculated, not stored | Fixing an old transaction fixes every later month. |
 | The scheduler checks what's overdue every 15 minutes | A laptop that slept through a sync catches up. No Celery or Redis is needed. |
 | The assistant can read but not write | A merchant name could contain instructions for the model. Its suggestions are only saved when you press Apply. |
-| Endpoints are synchronous | FastAPI runs them in threads, which is plenty for one user and simpler to debug. |
+| Each database session belongs to one user | Every query is limited to that user's rows, so forgetting a filter can't show someone else's data. |
+| Endpoints are synchronous | FastAPI runs them in threads, which is plenty for a household and simpler to debug. |
 | Tests use a real Postgres and a fake Plaid | Locks, constraints, and SQL are tested for real, without calling a bank. |
 
 [docs/SPEC.md](docs/SPEC.md) has the full rules, including pending transactions, refunds, and loans.
@@ -104,11 +105,13 @@ The steps below set up Plaid's Sandbox, which uses test banks. For CSV files alo
 3. Set `POSTGRES_PASSWORD` to letters and numbers only, for example from `openssl rand -hex 24`. Postgres keeps the first password it is given, so do this before the first start.
 4. Add `PLAID_CLIENT_ID` and your Sandbox `PLAID_SECRET` from the [Plaid dashboard](https://dashboard.plaid.com).
 5. On Linux, let the container write backups: `mkdir -p backups && sudo chown 1001 backups`
-6. Start Tally, then open <http://localhost:8080> and create your account. The page works only once, so nobody can sign up after you.
+6. Start Tally, then open <http://localhost:8080> and create your account. Anyone else who can open Tally can create their own, with separate data.
 
    ```sh
    docker compose up -d --build --wait
    ```
+
+To stop new sign-ups, set `ALLOW_SIGNUPS=false` in `.env` and run that command again.
 
 If you forget your password, set a new one with `docker compose exec api tally create-user you@example.com`.
 
@@ -138,9 +141,9 @@ docker volume create tally-production-postgres
 docker compose up -d --build --wait
 ```
 
-Then open Tally and create your account, before you share it with your other devices.
+Then open Tally and create your account.
 
-Linking real banks is off until you set `ALLOW_PRODUCTION_LINKING=true`. Plaid's Trial plan allows 10 connections in total, and removing one doesn't free its place.
+Linking real banks is off until you set `ALLOW_PRODUCTION_LINKING=true`. Plaid's Trial plan allows 10 connections in total for everyone on your Tally, and removing one doesn't free its place.
 
 ### Reach it from your phone
 

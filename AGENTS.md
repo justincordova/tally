@@ -1,6 +1,6 @@
 # Tally
 
-Self-hosted personal finance app for one user. `docs/SPEC.md` is the source of truth for behavior.
+Self-hosted personal finance app. Each user's data is private to them. `docs/SPEC.md` is the source of truth for behavior.
 
 ## Commands
 
@@ -27,7 +27,9 @@ All of these must pass before a commit. Use conventional commits with no AI attr
 - Totals come from `services/reporting.py`. Do not redefine what counts anywhere else.
 - Syncs write original and derived columns. User columns change only as SPEC.md allows.
 - Use `clock.today(settings)` for financial dates. Demo mode pins it.
-- Hold `services/locks.sync_lock()` for syncs, imports, and recurring refreshes.
+- Private tables inherit `Owned`. Outside a request, open `db.user_session(user_id)`; use
+  `system_session()` only for work that covers everyone. Statement inserts set `user_id` themselves.
+- Hold `services/locks.sync_lock(user_id)` for syncs, imports, and recurring refreshes.
 - Routes validate, call a service, commit, and respond. Services never commit unless their
   docstring says so.
 - Raise `TallyError` (or a subclass) for problems the user can fix.

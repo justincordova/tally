@@ -4,7 +4,7 @@
 
 ## Vision
 
-Tally is a self-hosted personal finance app for one person. It pulls transactions from banks through Plaid or CSV files and answers three questions: where did my money go, am I on budget, and what is due next?
+Tally is a self-hosted personal finance app. Several people can use one installation, each with an account and data that nobody else sees. It pulls transactions from banks through Plaid or CSV files and answers three questions: where did my money go, am I on budget, and what is due next?
 
 It is also a portfolio project that demonstrates Python backend work: correct money handling, reliable syncing, sound security, and meaningful tests.
 
@@ -19,7 +19,7 @@ It is also a portfolio project that demonstrates Python backend work: correct mo
 
 ### MVP features
 
-1. Single-user login
+1. Accounts with separate data, created and opened on the web
 2. Plaid Link, daily sync, and a "Sync now" button
 3. CSV import with column mapping, preview, and duplicate detection
 4. Transaction list: search, filter, edit category, notes, split, exclude
@@ -33,7 +33,7 @@ It is also a portfolio project that demonstrates Python backend work: correct mo
 
 ## Non-Goals
 
-- Investments, multiple users, a mobile app, shared budgets, savings goals, or moving money
+- Investments, a mobile app, sharing accounts or budgets between people, savings goals, or moving money
 - Currency conversion. Totals are USD only; accounts in other currencies are labeled and left out of totals.
 - Plaid webhooks. Tally polls instead.
 - Celery, Redis, LangChain, or microservices
@@ -100,7 +100,7 @@ tally/
 
 **Plaid sync**
 
-1. Take one app-wide Postgres advisory lock. If it is already held, report that a sync is running. The lock is transaction-level and lives on its own connection for the whole sync, so it always releases if the sync fails. CSV imports and recurring refreshes use the same lock. Rule edits, deleting a category, removing a bank, and importing or undoing a file wait up to 3 seconds for it first. An edit made during another edit's refresh is picked up as soon as that one ends.
+1. Take the user's Postgres advisory lock. If it is already held, report that a sync is running. The lock is transaction-level and lives on its own connection for the whole sync, so it always releases if the sync fails. CSV imports and recurring refreshes use the same lock. Rule edits, deleting a category, removing a bank, and importing or undoing a file wait up to 3 seconds for it first. An edit made during another edit's refresh is picked up as soon as that one ends.
 2. For each due Item, fetch every page from `/transactions/sync` before writing anything. On `TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION`, restart from the cursor this update began with.
 3. Fetch balances for all accounts from `/accounts/get`. The sync response can leave out accounts with no activity. Accounts the bank no longer shares are closed, and reopen if they come back.
 4. In one database transaction per Item, save transaction changes, apply rules, refresh recurring series, and save balances and the new cursor.
@@ -112,7 +112,7 @@ tally/
 
 ### Data model
 
-All money columns are `NUMERIC(14, 2)`. Timestamps are stored in UTC.
+Every table except `users` has a `user_id`, and names such as categories are unique per user. In `sync_runs` it is empty for backups, which cover everyone. All money columns are `NUMERIC(14, 2)`. Timestamps are stored in UTC.
 
 | Table | Purpose and notable columns |
 |-------|-----------------------------|
@@ -128,8 +128,8 @@ All money columns are `NUMERIC(14, 2)`. Timestamps are stored in UTC.
 | `category_rules` | Order, match field, match type, value, target category |
 | `budgets` | Category, starting month, amount. Unique by category and month. An amount applies until a later row replaces it; an empty amount means the budget stopped. |
 | `recurring_series` | Normalized merchant and cadence (unique together), expected amount, next date, confidence, previous amount, price change date, detected status, user-dismissed flag |
-| `assistant_settings` | One row: the chosen provider, and which data the assistant may read |
-| `assistant_accounts` | One row per provider: encrypted API key, model, and the address of a custom server |
+| `assistant_settings` | One row per user: the chosen provider, and which data the assistant may read |
+| `assistant_accounts` | One row per user and provider: encrypted API key, model, and the address of a custom server |
 | `sync_runs` | Kind (`plaid`, `csv`, `backup`), `plaid_item_id` when relevant, status, timings, counts, sanitized error |
 
 `transactions` columns are grouped by who owns them:
@@ -202,7 +202,7 @@ The displayed category is the first one present: user, rule, Plaid, then uncateg
 ### Plaid
 
 - Use Sandbox for all development and tests. Never call Production or link a real bank unless the developer explicitly asks.
-- The Trial plan allows 10 Production Items in total. Removing an Item does not free its slot, and duplicates count.
+- The Trial plan allows 10 Production Items in total, shared by every account on this Tally. Removing an Item does not free its slot, and duplicates count.
 - Creating a Production Item requires an explicit setting, and shows how many Items Tally has recorded. Plaid's dashboard is the authority on the count.
 - After Link succeeds and **before exchanging the public token**, compare the institution, account names, and masks with existing accounts. Exchange a likely duplicate only if the user confirms. At some banks, a second Item can break the first.
 - Request 730 days of history when first linking a bank. The default is 90, and it cannot be raised after Transactions is initialized for an Item.
@@ -223,7 +223,9 @@ The displayed category is the first one present: user, rule, Plaid, then uncateg
 ### Security
 
 - Encrypt Plaid access tokens with Fernet. Never log them or send them to the frontend.
-- Hash passwords with Argon2 and limit login attempts. Outside demo mode, the first visit shows a page that creates the only account and logs in. The server refuses it once an account exists, so nobody can sign up afterwards. Until then, anyone who can reach Tally could create the account, so do this before sharing it over Tailscale. `tally create-user` replaces a forgotten login.
+- Hash passwords with Argon2 and limit login attempts. Anyone who can reach Tally can create an account, unless `ALLOW_SIGNUPS=false`. That setting still lets the very first account be created. `tally create-user` creates an account, or sets a new password for a forgotten one.
+- Keep accounts apart in one place. Each database session is tied to one user, and every ORM query it runs is limited to that user's rows. A session tied to nobody gets an error instead of data. Someone else's ID behaves like one that doesn't exist. Tests try every route with another account's IDs.
+- The person who runs Tally holds the database and its keys, so accounts are for people who trust them.
 - Use HttpOnly, SameSite session cookies and a CSRF token on every request that changes data. Cookies are always marked Secure. On `http://localhost`, Safari needs version 27 or later; Chrome and Firefox also work.
 - Bind ports to localhost. Remote access uses `tailscale serve`, which provides HTTPS.
 - Commit only `.env.example`. `.gitignore` is the first file added, and `.dockerignore` keeps `.env` and backups out of images.
@@ -293,7 +295,7 @@ Example: $3,000 is available, $1,450 rent is due on the 28th, and $1,200 is spen
 
 **Navigation.** The sidebar folds to icons with a button or `[`, and the browser remembers it. The account button at its foot opens a menu with the profile, settings, theme, and logging out. Phones get a top bar and bottom tabs. Cmd+K on a Mac, or Ctrl+K elsewhere, opens a menu that jumps to a page, a category, or an account, or searches transactions. The month, filters, and open transaction live in the URL, so Back closes a transaction. A bad value in a link is ignored. A bank or backup problem is a plain line at the top of every page.
 
-**First visit.** A new Tally asks for an email and a password on a page styled like the login, then opens Accounts, where the first bank or CSV account is added.
+**Logging in.** The login page and the page for creating an account link to each other. A Tally without any accounts opens on the second one. A new account opens on Accounts, where its first bank or CSV account is added. When somebody else logs in, everything loaded for the last person is dropped, in every open tab.
 
 **Other pages.** Each one answers a question people open it for:
 
@@ -354,10 +356,10 @@ Example: $3,000 is available, $1,450 rent is due on the 28th, and $1,200 is spen
 | Decision | Choice | Rationale |
 |----------|--------|-----------|
 | Frontend base | `react-starter` | FastAPI is the backend, so Next.js would add an unneeded second server |
-| Python style | Plain `def` endpoints with sync SQLAlchemy | FastAPI runs these in a thread pool; easier to learn and debug, and ample for one user |
+| Python style | Plain `def` endpoints with sync SQLAlchemy | FastAPI runs these in a thread pool; easier to learn and debug, and ample for a household |
 | Edits and originals | Separate columns in one table | A sync cannot overwrite edits, and category priority stays a simple lookup |
 | Background jobs | APScheduler with overdue checks | Handles a sleeping Mac without Celery or Redis |
-| Sync lock | One app-wide Postgres advisory lock | Protects shared data such as recurring series, needs no extra service, and releases if the process dies |
+| Sync lock | One Postgres advisory lock per user | Protects shared data such as recurring series, needs no extra service, and releases if the process dies |
 | Rollover | Calculated, not stored | Old corrections flow through automatically |
 | Public demo | Static snapshot | Free hosting and real backend numbers, without rewriting budget logic in TypeScript |
 | Tests | Real Postgres and a fake Plaid client | Exercises real SQL and constraints without calling Plaid |
