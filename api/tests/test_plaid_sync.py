@@ -22,11 +22,12 @@ from tally.models import (
     Account,
     BalanceSnapshot,
     PlaidItem,
+    RecurringSeries,
     SyncRun,
     Transaction,
     TransactionSplit,
 )
-from tally.models.enums import ItemStatus, RunStatus
+from tally.models.enums import Cadence, ItemStatus, RunStatus
 from tally.plaid import sync
 from tally.plaid.client import LOGIN_REQUIRED, MUTATED_DURING_PAGINATION, PlaidError
 from tally.services.default_categories import seed_categories
@@ -384,6 +385,31 @@ def test_one_failing_bank_does_not_stop_the_others(db: Session, plaid: FakePlaid
 def test_removed_banks_are_not_synced(db: Session, plaid: FakePlaid) -> None:
     make_item(db, removed_at=REVIEWED, status=ItemStatus.REMOVED)
     assert run_sync(db, plaid) == []
+
+
+def test_a_posted_charge_stays_with_its_bill(db: Session, plaid: FakePlaid) -> None:
+    make_item(db)
+    plaid.add_page(None, "c1", added=[bank_transaction("p1", pending=True)])
+    run_sync(db, plaid)
+    pending = find(db, "p1")
+    series = RecurringSeries(
+        merchant_key=f"#{pending.id}",
+        merchant="Pending Name",
+        cadence=Cadence.MONTHLY,
+        expected_amount=pending.amount,
+        last_date=pending.bank_date,
+        next_date=pending.bank_date + timedelta(days=30),
+        confidence=1,
+        manual=True,
+    )
+    db.add(series)
+    db.flush()
+    pending.recurring_series_id = series.id
+    db.commit()
+    posted = bank_transaction("t1", pending_id="p1", merchant="Posted Name")
+    plaid.add_page("c1", "c2", added=[posted], removed=["p1"])
+    run_sync(db, plaid)
+    assert find(db, "t1").recurring_series_id == series.id
 
 
 def test_history_stays_complete_once_reported(db: Session, plaid: FakePlaid) -> None:

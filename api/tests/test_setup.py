@@ -77,7 +77,7 @@ def test_excluding_a_bill_updates_its_recurring_series(anonymous: TestClient, db
     for row in page["items"]:
         client.patch(f"/api/transactions/{row['id']}", json={"excluded": True}).raise_for_status()
     after = [row for row in client.get("/api/recurring").json() if "Maple" in row["merchant"]]
-    assert after[0]["status"] == SeriesStatus.ENDED
+    assert after == []
 
 
 def test_daily_refresh_finds_new_series(db: Session) -> None:

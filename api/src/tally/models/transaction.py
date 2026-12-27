@@ -58,6 +58,8 @@ class Transaction(Owned, Base):
     notes: Mapped[str] = mapped_column(default="")
     excluded: Mapped[bool] = mapped_column(default=False)
     reviewed_at: Mapped[datetime | None]
+    # History that arrived already reviewed, so the user hasn't looked at it.
+    auto_reviewed: Mapped[bool] = mapped_column(default=False)
     # Counts on this date instead of the bank's, such as rent paid a day early.
     counted_on: Mapped[date | None]
 

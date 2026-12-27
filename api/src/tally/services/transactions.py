@@ -60,6 +60,9 @@ class TransactionEdit(PatchModel):
     notes: Note | None = None
     excluded: bool | None = None
     reviewed: bool | None = None
+    auto_reviewed: bool = Field(
+        default=False, description="With `reviewed`, for undoing a review of older history."
+    )
     counted_on: date | None = Field(
         default=None, description="Count it on this date. Null goes back to the bank's date."
     )
@@ -243,10 +246,12 @@ def update_transaction(db: Session, transaction_id: int, edit: TransactionEdit) 
         same = edit.counted_on == transaction.bank_date
         transaction.counted_on = None if same else edit.counted_on
         transaction.set_effective_date()
-    if edit.reviewed is False:
-        transaction.reviewed_at = None
-    elif edit.reviewed and transaction.reviewed_at is None:
-        transaction.reviewed_at = utc_now()
+    if edit.reviewed is not None:
+        if not edit.reviewed:
+            transaction.reviewed_at = None
+        elif transaction.reviewed_at is None:
+            transaction.reviewed_at = utc_now()
+        transaction.auto_reviewed = edit.reviewed and edit.auto_reviewed
     db.flush()
     return transaction
 
@@ -333,7 +338,7 @@ def set_reviewed(db: Session, chosen: ColumnElement[bool], reviewed: bool) -> in
             Transaction.id.in_(shown),
             Transaction.reviewed_at.is_not(None) != reviewed,
         )
-        .values(reviewed_at=utc_now() if reviewed else None)
+        .values(reviewed_at=utc_now() if reviewed else None, auto_reviewed=False)
         .returning(Transaction.id)
         .execution_options(synchronize_session=False)
     )

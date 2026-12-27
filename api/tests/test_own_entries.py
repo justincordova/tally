@@ -160,7 +160,8 @@ def test_it_takes_over_what_tally_found_and_gives_it_back(client: TestClient, db
 
     assert client.delete(f"/api/recurring/{changed['id']}").status_code == 204
     [again] = client.get("/api/recurring").json()
-    assert (again["manual"], again["expected_amount"]) == (False, "-30.00")
+    assert (again["manual"], again["dismissed"]) == (False, True)
+    assert again["expected_amount"] == "-30.00"
     assert client.delete(f"/api/recurring/{again['id']}").status_code == 400
 
 
@@ -193,3 +194,86 @@ def test_transfers_and_income_cannot_be_bills(client: TestClient, db: Session) -
     ]
     db.commit()
     assert [repeat(client, row).status_code for row in rows] == [400, 400]
+
+
+def test_a_bill_removed_by_hand_stays_gone(client: TestClient, db: Session) -> None:
+    rows = monthly(db, make_account(db), "City Gym", *["-30"] * 5)
+    db.commit()
+    series = repeat(client, rows[-1], amount="-30.00").json()
+    client.delete(f"/api/recurring/{series['id']}")
+    [found] = client.get("/api/recurring").json()
+    assert (found["manual"], found["dismissed"]) == (False, True)
+
+
+def test_a_bill_set_from_an_older_charge_links_the_later_ones(
+    client: TestClient, db: Session
+) -> None:
+    rows = monthly(db, make_account(db), "Piano Lessons", "-80", "-80", "-80")
+    db.commit()
+    series = repeat(client, rows[0]).json()
+    assert (series["last_date"], series["next_date"]) == ("2026-12-05", "2027-01-05")
+    db.expire_all()
+    assert {row.recurring_series_id for row in rows} == {series["id"]}
+
+
+def test_a_bill_can_be_set_twice_from_one_transaction(client: TestClient, db: Session) -> None:
+    [row] = monthly(db, make_account(db), "Piano Lessons", "-80")
+    db.commit()
+    first = repeat(client, row).json()
+    second = repeat(client, row, cadence="weekly", next_date="2026-12-28")
+    assert (second.status_code, second.json()["id"]) == (201, first["id"])
+
+
+def test_a_weekly_bill_can_skip_a_week(client: TestClient, db: Session) -> None:
+    account = make_account(db)
+    row = make_transaction(db, account, "-20", date(2026, 12, 1), merchant="Farm Box")
+    db.commit()
+    repeat(client, row, cadence="weekly", amount="-20.00", next_date="2026-12-08")
+    later = make_transaction(db, account, "-20", date(2026, 12, 15), merchant="Farm Box")
+    refresh_recurring(db, TODAY)
+    saved = db.scalars(select(RecurringSeries)).one()
+    assert later.recurring_series_id == saved.id
+    assert (saved.last_date, saved.next_date) == (date(2026, 12, 15), date(2026, 12, 22))
+
+
+@pytest.mark.parametrize(("others", "linked"), [(0, True), (1, False)])
+def test_a_big_change_counts_only_when_there_is_no_doubt(
+    client: TestClient, db: Session, others: int, linked: bool
+) -> None:
+    account = make_account(db)
+    [row] = monthly(db, account, "Electric", "-80")
+    db.commit()
+    repeat(client, row)
+    bill = make_transaction(db, account, "-120", date(2027, 1, 6), merchant="Electric")
+    for _ in range(others):
+        make_transaction(db, account, "-118", date(2027, 1, 3), merchant="Electric")
+    refresh_recurring(db, date(2027, 1, 8))
+    assert (bill.recurring_series_id is not None) == linked
+
+
+def test_a_bill_on_the_31st_returns_to_it_after_short_months(
+    client: TestClient, db: Session
+) -> None:
+    account = make_account(db)
+    row = make_transaction(db, account, "-900", date(2026, 10, 31), merchant="Landlord")
+    db.commit()
+    repeat(client, row, amount="-900.00", next_date="2026-11-30")
+    make_transaction(db, account, "-900", date(2026, 11, 30), merchant="Landlord")
+    refresh_recurring(db, date(2026, 12, 1))
+    assert db.scalars(select(RecurringSeries)).one().next_date == date(2026, 12, 31)
+
+
+def test_a_bill_goes_with_its_only_transaction_but_not_while_that_is_excluded(
+    client: TestClient, db: Session
+) -> None:
+    account = make_account(db)
+    db.commit()
+    row_id = add(client, account, "-80").json()["id"]
+    row = db.get_one(Transaction, row_id)
+    repeat(client, row)
+    client.patch(f"{URL}/{row_id}", json={"excluded": True})
+    assert len(client.get("/api/recurring").json()) == 1
+    client.patch(f"{URL}/{row_id}", json={"excluded": False})
+    assert client.get(f"{URL}/{row_id}").json()["recurring_series_id"] is not None
+    client.delete(f"{URL}/{row_id}")
+    assert client.get("/api/recurring").json() == []

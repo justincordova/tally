@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, contains_eager
 
 from tally.models import Account, Category, PlaidCategoryMap, Transaction
@@ -31,13 +31,20 @@ def is_transfer(transaction: Transaction, categories: Mapping[int, Category]) ->
     return category_id is not None and categories[category_id].kind == CategoryKind.TRANSFER
 
 
+def is_decided(transaction: Transaction) -> bool:
+    """Whether the user reviewed it. History that arrived reviewed was never looked at."""
+    return transaction.reviewed_at is not None and not transaction.auto_reviewed
+
+
 def find_pairs(db: Session, categories: Mapping[int, Category]) -> list[TransferPair]:
     """Equal and opposite amounts in two accounts within a few days, newest first.
 
-    At least one half must still be in the inbox, and at least one must still count as spending or
+    At least one half must still be undecided, and at least one must still count as spending or
     income. Reviewing both halves is how the user says that they don't belong together.
     """
-    waiting = select(Transaction.id).where(Transaction.reviewed_at.is_(None))
+    waiting = select(Transaction.id).where(
+        or_(Transaction.reviewed_at.is_(None), Transaction.auto_reviewed)
+    )
     amounts = visible().where(Transaction.id.in_(waiting)).with_only_columns(Transaction.amount)
     opposite = db.scalars(amounts).all()
     rows = db.scalars(
@@ -55,23 +62,26 @@ def find_pairs(db: Session, categories: Mapping[int, Category]) -> list[Transfer
     for row in rows:
         if row.amount > 0:
             received[row.amount, row.account.currency].append(row)
+    near = [
+        (sent, match)
+        for sent in rows
+        if sent.amount < 0
+        for match in received.get((-sent.amount, sent.account.currency), [])
+        if match.account_id != sent.account_id and abs(match.bank_date - sent.bank_date) <= WINDOW
+    ]
+    # The closest dates choose first, so a transfer every day doesn't pair up with its neighbor.
+    near.sort(key=lambda pair: abs(pair[0].bank_date - pair[1].bank_date))
     mapping = select(PlaidCategoryMap.plaid_category, PlaidCategoryMap.category_id)
     mapped = dict(db.execute(mapping).all())
     pairs = []
-    for sent in rows:
-        candidates = received.get((-sent.amount, sent.account.currency), [])
-        near = [
-            row
-            for row in candidates
-            if row.account_id != sent.account_id and abs(row.bank_date - sent.bank_date) <= WINDOW
-        ]
-        if sent.amount > 0 or not near:
+    taken: set[int] = set()
+    for sent, match in near:
+        if sent.id in taken or match.id in taken:
             continue
-        match = min(near, key=lambda row: abs(row.bank_date - sent.bank_date))
-        candidates.remove(match)
+        taken |= {sent.id, match.id}
         halves = (sent, match)
         known = [row for row in halves if is_transfer(row, categories)]
-        if len(known) == 2 or all(row.reviewed_at for row in halves):
+        if len(known) == 2 or all(is_decided(row) for row in halves):
             continue
         to_card = match.account.type == AccountType.CREDIT
         category_id = (
@@ -81,4 +91,6 @@ def find_pairs(db: Session, categories: Mapping[int, Category]) -> list[Transfer
         )
         if category_id is not None and categories[category_id].kind == CategoryKind.TRANSFER:
             pairs.append(TransferPair(sent, match, category_id))
-    return pairs
+    return sorted(
+        pairs, key=lambda pair: (pair.money_out.effective_date, pair.money_out.id), reverse=True
+    )

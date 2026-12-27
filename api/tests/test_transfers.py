@@ -86,3 +86,34 @@ def test_a_pair_is_gone_once_it_is_marked_or_reviewed(
     for row in rows:
         row.reviewed_at = utc_now()
     assert pairs(client, db) == []
+
+
+def test_history_that_arrived_reviewed_is_still_suggested(
+    client: TestClient, db: Session, accounts: tuple[Account, Account]
+) -> None:
+    old = {"reviewed_at": utc_now(), "auto_reviewed": True}
+    sent = make_transaction(db, accounts[0], "-200", date(2026, 3, 1), **old)
+    received = make_transaction(db, accounts[1], "200", date(2026, 3, 1), **old)
+    assert len(pairs(client, db)) == 1
+
+    def review(**values: bool) -> None:
+        for row in (sent, received):
+            path = f"/api/transactions/{row.id}"
+            assert client.patch(path, json={"reviewed": True, **values}).status_code == 200
+
+    review()
+    assert pairs(client, db) == []
+    review(auto_reviewed=True)
+    assert len(pairs(client, db)) == 1
+
+
+def test_a_transfer_every_day_pairs_up_by_date(
+    client: TestClient, db: Session, accounts: tuple[Account, Account]
+) -> None:
+    days = [date(2026, 12, day) for day in (1, 2, 3)]
+    sent = [make_transaction(db, accounts[0], "-50", day) for day in days]
+    received = [make_transaction(db, accounts[1], "50", day) for day in days[:2]]
+    assert [pair[:2] for pair in pairs(client, db)] == [
+        (sent[1].id, received[1].id),
+        (sent[0].id, received[0].id),
+    ]

@@ -3,15 +3,13 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
-from sqlalchemy import Date, cast, func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from tally.clock import add_months, month_start
 from tally.errors import TallyError
 from tally.models import Category
-from tally.models.enums import CategoryKind
-from tally.services.budgets import ZERO, finished_months, load_spending
-from tally.services.reporting import reporting_lines
+from tally.services.budgets import ZERO, finished_months, load_income, load_spending
 
 MAX_MONTHS = 24
 
@@ -62,7 +60,7 @@ def spending_report(db: Session, first: date, last: date, today: date) -> Spendi
         for (category_id, month), total in load_spending(db, months[0], end).items():
             spent[category_id][month] = total
             everything[month] += total
-        received = income_by_month(db, months[0], end)
+        received = load_income(db, months[0], end)
     categories = {row.id: row for row in db.scalars(select(Category))}
     rows = [
         make_row(categories[id_] if id_ is not None else None, totals)
@@ -70,15 +68,3 @@ def spending_report(db: Session, first: date, last: date, today: date) -> Spendi
     ]
     rows.sort(key=lambda row: (-row.total, row.category.name if row.category else ""))
     return SpendingReport(months, rows, make_row(None, everything), make_row(None, received))
-
-
-def income_by_month(db: Session, start: date, end: date) -> dict[date, Decimal]:
-    """Income from `start` up to, but not including, `end`."""
-    lines = reporting_lines()
-    month = cast(func.date_trunc("month", lines.c.date), Date)
-    rows = db.execute(
-        select(month, func.sum(lines.c.amount))
-        .where(lines.c.kind == CategoryKind.INCOME, lines.c.date >= start, lines.c.date < end)
-        .group_by(month)
-    )
-    return {received_in: total for received_in, total in rows}

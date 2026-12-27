@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from tally.clock import add_months, month_start
 from tally.errors import NotFoundError, TallyError
-from tally.models import Budget, Category, Transaction
+from tally.models import Budget, Category
 from tally.models.enums import CategoryKind
 from tally.ownership import owner_of
 from tally.services.reporting import reporting_lines
@@ -41,6 +41,8 @@ class CategoryBudget:
     # The usual finished month before this one. None without any earlier spending.
     recent_average: Decimal | None = None
     budget: Decimal | None = None
+    # What applies next month, which differs after a change for this month only.
+    next_budget: Decimal | None = None
     # True if this month has its own saved amount, instead of an earlier month's.
     set_this_month: bool = False
     carry: Decimal | None = None
@@ -109,9 +111,7 @@ def carry_into(
 
 def finished_months(db: Session, end: date, count: int = LONG_AVERAGE_MONTHS) -> list[date]:
     """Up to `count` months before `end`, beginning with the user's first transaction."""
-    first = db.scalar(
-        select(func.min(Transaction.effective_date)).where(Transaction.removed_at.is_(None))
-    )
+    first = db.scalar(select(func.min(reporting_lines().c.date)))
     months = [add_months(end, -back) for back in range(count, 0, -1)]
     return [month for month in months if first and month >= month_start(first)]
 
@@ -164,9 +164,16 @@ def category_budget(
 ) -> CategoryBudget:
     net_spending = spending.get((category.id, month), ZERO)
     budget = budget_in(budgets, month)
-    set_this_month = bool(budgets) and budgets[-1].month == month
+    next_budget = budget_in(budgets, add_months(month, 1))
+    set_this_month = any(row.month == month for row in budgets)
     if budget is None:
-        return CategoryBudget(category, net_spending, average, set_this_month=set_this_month)
+        return CategoryBudget(
+            category,
+            net_spending,
+            average,
+            next_budget=next_budget,
+            set_this_month=set_this_month,
+        )
     carry = carry_into(category, budgets, spending, month)
     available = budget + carry
     return CategoryBudget(
@@ -174,6 +181,7 @@ def category_budget(
         net_spending,
         average,
         budget=budget,
+        next_budget=next_budget,
         set_this_month=set_this_month,
         carry=carry,
         available=available,
@@ -191,7 +199,7 @@ def read_month(db: Session, month: date, today: date) -> BudgetMonth:
         .where(Category.kind == CategoryKind.EXPENSE)
         .order_by(Category.group, Category.name)
     ).all()
-    budgets = load_budgets(db, month)
+    budgets = load_budgets(db, add_months(month, 1))
     carry_months = [first_carry_month(row, budgets.get(row.id, [])) for row in categories]
     start = min(
         [
@@ -220,27 +228,28 @@ def read_month(db: Session, month: date, today: date) -> BudgetMonth:
     return BudgetMonth(month, rows, unbudgeted + uncategorized)
 
 
+def load_income(db: Session, start: date, end: date) -> dict[date, Decimal]:
+    """Income by month from `start` up to, but not including, `end`."""
+    lines = reporting_lines()
+    month = cast(func.date_trunc("month", lines.c.date), Date)
+    rows = db.execute(
+        select(month, func.sum(lines.c.amount))
+        .where(lines.c.kind == CategoryKind.INCOME, lines.c.date >= start, lines.c.date < end)
+        .group_by(month)
+    )
+    return {received_in: total for received_in, total in rows}
+
+
 def average_income(db: Session, month: date, today: date) -> Decimal | None:
     """What a usual month brings in, worked out like usual spending."""
     end = min(month, month_start(today))
-    lines = reporting_lines()
-    received = cast(func.date_trunc("month", lines.c.date), Date)
-    rows = db.execute(
-        select(received, func.sum(lines.c.amount))
-        .where(
-            lines.c.kind == CategoryKind.INCOME,
-            lines.c.date >= add_months(end, -LONG_AVERAGE_MONTHS),
-            lines.c.date < end,
-        )
-        .group_by(received)
-    )
-    return usual_month(
-        {received_in: total for received_in, total in rows}, finished_months(db, end)
-    )
+    received = load_income(db, add_months(end, -LONG_AVERAGE_MONTHS), end)
+    return usual_month(received, finished_months(db, end))
 
 
-def set_budget(db: Session, category_id: int, month: date, amount: Decimal | None) -> None:
-    """Apply an amount from this month until the next saved change. None stops the budget."""
+def save_budget(
+    db: Session, category_id: int, month: date, amount: Decimal | None, *, restores: bool = False
+) -> None:
     category = db.get(Category, category_id)
     if category is None:
         raise NotFoundError("That category no longer exists.")
@@ -250,20 +259,54 @@ def set_budget(db: Session, category_id: int, month: date, amount: Decimal | Non
         raise TallyError("A budget cannot be negative.")
     db.execute(
         insert(Budget)
-        .values(user_id=owner_of(db), category_id=category_id, month=month, amount=amount)
+        .values(
+            user_id=owner_of(db),
+            category_id=category_id,
+            month=month,
+            amount=amount,
+            restores=restores,
+        )
         .on_conflict_do_update(
-            index_elements=[Budget.category_id, Budget.month], set_={"amount": amount}
+            index_elements=[Budget.category_id, Budget.month],
+            set_={"amount": amount, "restores": restores},
         )
     )
+
+
+def update_restored(db: Session, category_id: int, month: date, amount: Decimal | None) -> None:
+    """After a lasting change, make the end of a later one-month change return to the new amount."""
+    later = db.scalars(
+        select(Budget)
+        .where(Budget.category_id == category_id, Budget.month > month)
+        .order_by(Budget.month)
+    ).all()
+    following = add_months(month, 1)
+    if later and later[0].restores and later[0].month == following:
+        db.delete(later[0])
+        db.flush()
+        return
+    for index, row in enumerate(later):
+        if index and row.month != add_months(later[index - 1].month, 1):
+            return
+        if row.restores:
+            row.amount = amount
+            db.flush()
+            return
+
+
+def set_budget(db: Session, category_id: int, month: date, amount: Decimal | None) -> None:
+    """Apply an amount from this month until the next saved change. None stops the budget."""
+    save_budget(db, category_id, month, amount)
+    update_restored(db, category_id, month, amount)
 
 
 def set_budget_once(db: Session, category_id: int, month: date, amount: Decimal | None) -> None:
     """Apply an amount to this month only. The next month goes on as it was."""
     following = add_months(month, 1)
     rows = load_budgets(db, following).get(category_id, [])
-    set_budget(db, category_id, month, amount)
+    save_budget(db, category_id, month, amount)
     if not rows or rows[-1].month != following:
-        set_budget(db, category_id, following, budget_in(rows, following))
+        save_budget(db, category_id, following, budget_in(rows, following), restores=True)
 
 
 def clear_budget(db: Session, category_id: int, month: date) -> None:
@@ -271,3 +314,5 @@ def clear_budget(db: Session, category_id: int, month: date) -> None:
     if db.get(Category, category_id) is None:
         raise NotFoundError("That category no longer exists.")
     db.execute(delete(Budget).where(Budget.category_id == category_id, Budget.month == month))
+    rows = load_budgets(db, month).get(category_id, [])
+    update_restored(db, category_id, month, budget_in(rows, month))

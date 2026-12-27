@@ -108,7 +108,7 @@ def test_csv_account_type_and_currency_can_be_corrected(client: TestClient, db: 
     assert len(client.get("/api/recurring").json()) == 1
 
     client.patch(url, json={"type": "loan"})
-    assert client.get("/api/recurring").json()[0]["status"] == "ended"
+    assert client.get("/api/recurring").json() == []
     assert client.patch(url, json={"currency": "usd"}).status_code == 422
     assert client.patch(url, json={"type": None}).status_code == 422
 

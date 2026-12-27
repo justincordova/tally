@@ -1,6 +1,5 @@
 import logging
 from collections import Counter
-from collections.abc import Collection
 from datetime import date, timedelta
 from decimal import Decimal
 from functools import lru_cache
@@ -12,9 +11,8 @@ from tally.errors import BusyError, NotFoundError, TallyError
 from tally.models import RecurringSeries, Transaction
 from tally.models.enums import Cadence, CategoryKind, SeriesStatus
 from tally.ownership import owner_of
-from tally.recurring.detect import MAX_PRICE_CHANGE, RULES, detect_recurring
-from tally.recurring.merchants import group_by_merchant
-from tally.recurring.schedule import advance, on_day, step_back
+from tally.recurring.detect import RULES, detect_recurring
+from tally.recurring.manual import follow_manual
 from tally.recurring.types import Charge, DetectedSeries
 from tally.services.locks import sync_lock
 from tally.services.reporting import reporting_lines
@@ -29,7 +27,6 @@ refresh_missed: set[int] = set()
 
 # Longer cadences take so long to recognize that finding one says nothing about when it began.
 NEW_CADENCES = (Cadence.WEEKLY, Cadence.BIWEEKLY, Cadence.MONTHLY)
-TOLERANCE = {rule.cadence: rule.tolerance for rule in RULES}
 CHARGES_NEEDED = {rule.cadence: rule.min_charges for rule in RULES}
 # A charge that was already there when an account's history begins is old, not new.
 HISTORY_BEFORE_NEW = timedelta(days=45)
@@ -76,64 +73,6 @@ def update_series(series: RecurringSeries, found: DetectedSeries) -> None:
     series.status = SeriesStatus.ACTIVE if found.active else SeriesStatus.ENDED
 
 
-def find_charge(
-    charges: list[Charge], due: date, amount: Decimal, cadence: Cadence
-) -> Charge | None:
-    """The charge closest to a due date, if one is near it and costs about the same."""
-    tolerance = TOLERANCE[cadence]
-    similar = [
-        charge
-        for charge in charges
-        if abs((charge.date - due).days) <= tolerance
-        and abs(charge.amount - amount) <= abs(amount) * MAX_PRICE_CHANGE
-    ]
-    return min(similar, key=lambda charge: (abs((charge.date - due).days), charge.id), default=None)
-
-
-def follow_manual(
-    manual: list[RecurringSeries],
-    charges: list[Charge],
-    linked_to: dict[int, int | None],
-    today: date,
-) -> dict[int, int]:
-    """Link new charges to the series the user set up, and move their next dates along."""
-    if not manual:
-        return {}
-    taken = {
-        charge.id: series.id
-        for charge in charges
-        for series in manual
-        if linked_to.get(charge.id) == series.id
-    }
-    groups = group_by_merchant(charges).values()
-    for series in manual:
-        same_merchant = [
-            charge
-            for group in groups
-            if any(taken.get(charge.id) == series.id for charge in group)
-            for charge in group
-        ]
-        while True:
-            later = [
-                charge
-                for charge in same_merchant
-                if charge.id not in taken and charge.date > series.last_date
-            ]
-            found = find_charge(later, series.next_date, series.expected_amount, series.cadence)
-            if found is not None:
-                taken[found.id] = series.id
-                series.last_date = found.date
-                series.expected_amount = found.amount
-            elif today <= max(
-                series.next_date + timedelta(days=TOLERANCE[series.cadence]),
-                on_day(series.next_date, 31),
-            ):
-                break
-            # Either it was paid, or its month is over and the next one is what matters.
-            series.next_date = advance(series.next_date, series.cadence)
-    return taken
-
-
 def set_repeating(
     db: Session,
     transaction_id: int,
@@ -153,15 +92,17 @@ def set_repeating(
         raise TallyError("Enter the amount as money out.")
     if next_date <= transaction.bank_date:
         raise TallyError("Choose a next date after this transaction.")
-    series = None
-    if transaction.recurring_series_id is not None:
+    # Two bills can come from one merchant, so the key belongs to the transaction.
+    key = f"#{transaction_id}"
+    series = db.scalar(select(RecurringSeries).where(RecurringSeries.merchant_key == key))
+    if series is None and transaction.recurring_series_id is not None:
         series = db.get(RecurringSeries, transaction.recurring_series_id)
     if series is None:
-        series = RecurringSeries(last_date=transaction.bank_date, confidence=1)
+        series = RecurringSeries(confidence=1)
         db.add(series)
     series.manual = True
-    # Two bills can come from one merchant, so the key belongs to the transaction.
-    series.merchant_key = f"#{transaction_id}"
+    series.merchant_key = key
+    series.last_date = transaction.bank_date
     series.merchant = transaction.merchant or transaction.description
     series.cadence = cadence
     series.expected_amount = amount
@@ -171,32 +112,8 @@ def set_repeating(
     series.dismissed = False
     db.flush()
     transaction.recurring_series_id = series.id
-    link_earlier(db, series, transaction, charges)
     refresh_recurring(db, today)
     return series
-
-
-def link_earlier(
-    db: Session, series: RecurringSeries, transaction: Transaction, charges: list[Charge]
-) -> None:
-    """Link the same bill's past charges, so that detection doesn't list it a second time."""
-    group = next(
-        group
-        for group in group_by_merchant(charges).values()
-        if any(charge.id == transaction.id for charge in group)
-    )
-    ids = []
-    day = transaction.bank_date
-    while found := find_charge(
-        [charge for charge in group if charge.date < day],
-        step_back(day, series.cadence),
-        transaction.amount,
-        series.cadence,
-    ):
-        ids.append(found.id)
-        day = found.date
-    for row in db.scalars(select(Transaction).where(Transaction.id.in_(ids))):
-        row.recurring_series_id = series.id
 
 
 def stop_repeating(db: Session, series_id: int, today: date) -> None:
@@ -206,8 +123,16 @@ def stop_repeating(db: Session, series_id: int, today: date) -> None:
         raise NotFoundError("That recurring charge no longer exists.")
     if not series.manual:
         raise TallyError("Tally found this one itself. Mark it as not recurring instead.")
+    former = db.scalars(
+        select(Transaction.id).where(Transaction.recurring_series_id == series_id)
+    ).all()
     db.delete(series)
     refresh_recurring(db, today)
+    # Tally may find the same bill itself. The user just said that it doesn't repeat.
+    found_again = select(Transaction.recurring_series_id).where(Transaction.id.in_(former))
+    for found in db.scalars(select(RecurringSeries).where(RecurringSeries.id.in_(found_again))):
+        found.dismissed = True
+    db.flush()
 
 
 def take_renamed(
@@ -234,11 +159,17 @@ def take_renamed(
     return series
 
 
-def refresh_recurring(db: Session, today: date, orphans: Collection[int] = ()) -> None:
+def is_abandoned(db: Session, series: RecurringSeries) -> bool:
+    """Whether the transaction a manual series was made from is gone. Its id is in the key."""
+    transaction = db.get(Transaction, int(series.merchant_key.removeprefix("#")))
+    return transaction is None or transaction.removed_at is not None
+
+
+def refresh_recurring(db: Session, today: date) -> None:
     """Recalculate all series from full history. The caller holds the sync lock and commits.
 
-    `orphans` are series whose charges were just deleted. They go too if no longer found, unless
-    the user dismissed them.
+    A series that is no longer found is deleted, because its charges turned out to be something
+    else. One the user dismissed is kept, so that it stays dismissed if it is ever found again.
     """
     db.flush()
     every_series = db.scalars(select(RecurringSeries).order_by(RecurringSeries.id)).all()
@@ -256,6 +187,10 @@ def refresh_recurring(db: Session, today: date, orphans: Collection[int] = ()) -
     series_of_charge = follow_manual(
         [series for series in every_series if series.manual], charges, linked_to, today
     )
+    followed = set(series_of_charge.values())
+    for own in every_series:
+        if own.manual and own.id not in followed and is_abandoned(db, own):
+            db.delete(own)
     left = tuple(charge for charge in charges if charge.id not in series_of_charge)
     detected = detect_unless_unchanged(left, today)
     matched = [
@@ -283,7 +218,7 @@ def refresh_recurring(db: Session, today: date, orphans: Collection[int] = ()) -
         transaction.recurring_series_id = series_of_charge.get(transaction.id)
     db.flush()
     for vanished in existing.values():
-        if vanished.id in orphans and not vanished.dismissed:
+        if not vanished.dismissed:
             db.delete(vanished)
     db.flush()
 

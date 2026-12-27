@@ -66,6 +66,7 @@ class TransactionOut(BaseModel):
     notes: str
     excluded: bool
     reviewed: bool
+    auto_reviewed: bool
     recurring_series_id: int | None
 
 
@@ -156,6 +157,7 @@ def to_out(transaction: Transaction, categories: Mapping[int, Category]) -> Tran
         notes=transaction.notes,
         excluded=transaction.excluded,
         reviewed=transaction.reviewed_at is not None,
+        auto_reviewed=transaction.auto_reviewed,
         recurring_series_id=transaction.recurring_series_id,
     )
 

@@ -4,10 +4,12 @@ import csv
 from collections.abc import Iterator, Mapping
 from io import StringIO
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session, contains_eager, selectinload
 
 from tally.models import Category, Transaction
-from tally.services.reporting import visible
+from tally.models.enums import CategoryKind
+from tally.services.reporting import reporting_lines, visible
 from tally.services.transactions import TransactionQuery, displayed_category, filter_conditions
 
 HEADERS = (
@@ -38,6 +40,15 @@ def export_rows(
         .options(contains_eager(Transaction.account), selectinload(Transaction.splits))
         .order_by(Transaction.effective_date.desc(), Transaction.id.desc())
     ).all()
+    lines = reporting_lines()
+    counted = {
+        (id_, category_id)
+        for id_, category_id in db.execute(
+            select(lines.c.transaction_id, lines.c.category_id).where(
+                lines.c.kind != CategoryKind.TRANSFER
+            )
+        )
+    }
     # The mark tells Excel that the file is UTF-8.
     yield "\ufeff" + write_line(HEADERS)
     for row in rows:
@@ -56,7 +67,7 @@ def export_rows(
                     row.account.currency,
                     safe_text(row.account.name),
                     safe_text("; ".join(text for text in (row.notes, note) if text)),
-                    "no" if row.excluded else "yes",
+                    "yes" if (row.id, category_id) in counted else "no",
                 )
             )
 

@@ -125,6 +125,8 @@ def carry_over(pending: Transaction, posted: Transaction) -> None:
     posted.notes = pending.notes
     posted.excluded = pending.excluded
     posted.reviewed_at = pending.reviewed_at
+    posted.auto_reviewed = pending.auto_reviewed
+    posted.recurring_series_id = pending.recurring_series_id
     posted.counted_on = pending.counted_on
     posted.set_effective_date()
     posted.splits = [

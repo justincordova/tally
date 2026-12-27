@@ -25,6 +25,9 @@ class CategoryBudgetOut(BaseModel):
         description="What a usual month costs, from up to a year of finished months."
     )
     budget: Money | None
+    next_budget: Money | None = Field(
+        description="Next month's amount. It differs after a change for this month only."
+    )
     set_this_month: bool = Field(
         description="True if this month has its own saved amount, not an earlier month's."
     )
@@ -97,6 +100,7 @@ def category_out(row: CategoryBudget) -> CategoryBudgetOut:
         net_spending=row.net_spending,
         recent_average=row.recent_average,
         budget=row.budget,
+        next_budget=row.next_budget,
         set_this_month=row.set_this_month,
         carry=row.carry,
         available=row.available,

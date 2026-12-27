@@ -35,7 +35,12 @@ TRANSFERS = {
 
 def upgrade() -> None:
     op.add_column("transactions", sa.Column("counted_on", sa.Date(), nullable=True))
-    for table, column in (("transactions", "moved_balance"), ("recurring_series", "manual")):
+    for table, column in (
+        ("transactions", "moved_balance"),
+        ("transactions", "auto_reviewed"),
+        ("recurring_series", "manual"),
+        ("budgets", "restores"),
+    ):
         op.add_column(
             table, sa.Column(column, sa.Boolean(), nullable=False, server_default=sa.false())
         )
@@ -76,6 +81,13 @@ def upgrade() -> None:
         "AND transactions.plaid_category LIKE 'LOAN\\_PAYMENTS%'"
     )
 
+    # These were transfers when they were reviewed, so finding their other half is a new question.
+    op.execute(
+        "UPDATE transactions SET auto_reviewed = true "
+        "WHERE plaid_category LIKE 'TRANSFER\\_%' AND reviewed_at IS NOT NULL "
+        "AND plaid_category_id IS NULL AND user_category_id IS NULL AND rule_category_id IS NULL"
+    )
+
     # A bank keeps its row when its user deletes their account.
     op.alter_column("plaid_items", "user_id", existing_type=sa.Integer(), nullable=True)
 
@@ -90,7 +102,9 @@ def downgrade() -> None:
         "UPDATE transactions SET effective_date = coalesce(authorized_date, posted_date) "
         "WHERE counted_on IS NOT NULL"
     )
+    op.drop_column("budgets", "restores")
     op.drop_column("recurring_series", "manual")
+    op.drop_column("transactions", "auto_reviewed")
     op.drop_column("transactions", "moved_balance")
     op.drop_column("transactions", "counted_on")
     # The Cash category stays, because it can have budgets and rules by now.

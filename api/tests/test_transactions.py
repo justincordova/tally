@@ -106,6 +106,7 @@ def test_row_shows_account_category_and_original_values(client: TestClient, db: 
             "notes": "",
             "excluded": False,
             "reviewed": False,
+            "auto_reviewed": False,
             "recurring_series_id": None,
         }
     ]

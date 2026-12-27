@@ -78,3 +78,16 @@ def test_report_ranges_have_a_limit(client: TestClient) -> None:
     assert client.get(path, params={"from": "x", "to": "2026-12"}).status_code == 422
     empty = client.get(path, params={"from": "2027-01", "to": "2027-02"}).json()
     assert (empty["months"], empty["rows"]) == ([], [])
+
+
+def test_export_says_what_counts(client: TestClient, db: Session) -> None:
+    categories = seed_categories(db)
+    account = make_account(db)
+    make_transaction(db, account, "-1", merchant="Counts")
+    make_transaction(db, account, "-2", merchant="Excluded", excluded=True)
+    transfer = categories["Transfer"].id
+    make_transaction(db, account, "-3", merchant="Moved", user_category_id=transfer)
+    make_transaction(db, make_account(db, name="Euros", currency="EUR"), "-4", merchant="Abroad")
+    db.commit()
+    counted = {row["Name"]: row["Counts toward totals"] for row in export(client)}
+    assert counted == {"Counts": "yes", "Excluded": "no", "Moved": "no", "Abroad": "no"}

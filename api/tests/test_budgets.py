@@ -321,3 +321,35 @@ def test_planned_bills_belong_to_a_category(client: TestClient, db: Session) -> 
     [bill] = client.get("/api/budgets", params={"month": "2027-01"}).json()["bills"]
     assert (bill["category_id"], bill["merchant"]) == (insurance.id, "Insurer")
     assert (bill["date"], bill["amount"]) == ("2027-01-05", "-120.00")
+
+
+def test_a_lasting_change_ends_an_earlier_one_month_change(client: TestClient, db: Session) -> None:
+    dining = seed_categories(db)["Dining"]
+    db.commit()
+    path = f"/api/budgets/{dining.id}"
+
+    def save(month: str, amount: str | None, once: bool = False) -> None:
+        body = {"month": month, "amount": amount, "only_this_month": once}
+        assert client.put(path, json=body).status_code == 200
+
+    def read(month: str) -> tuple[str | None, str | None]:
+        rows = client.get("/api/budgets", params={"month": month}).json()["categories"]
+        row = next(row for row in rows if row["category_id"] == dining.id)
+        return row["budget"], row["next_budget"]
+
+    save("2026-10", "300")
+    save("2026-12", "500", once=True)
+    assert read("2026-12") == ("500.00", "300.00")
+    # A new amount from before it also applies again after it.
+    save("2026-11", "350")
+    assert (read("2026-12"), read("2027-01")[0]) == (("500.00", "350.00"), "350.00")
+    # Stopping lasts, and so does a new amount.
+    save("2026-12", None)
+    assert (read("2026-12"), read("2027-02")[0]) == ((None, None), None)
+    save("2026-12", "500", once=True)
+    save("2026-12", "600")
+    assert read("2026-12") == ("600.00", "600.00")
+    # Taking the month's own amount away leaves nothing behind.
+    save("2026-12", "500", once=True)
+    client.delete(path, params={"month": "2026-12"})
+    assert (read("2026-12"), read("2027-03")[0]) == (("350.00", "350.00"), "350.00")

@@ -73,6 +73,14 @@ def next_charge_date(dates: Sequence[date], cadence: Cadence) -> date:
     return on_day(add_months(intended, months), day)
 
 
+def due_after(due: date, dates: Sequence[date], cadence: Cadence) -> date:
+    """The due date after this one. A bill for the 31st returns to it after a shorter month."""
+    following = advance(due, cadence)
+    if cadence in MONTHS_BETWEEN and dates and due == on_day(due, 31):
+        return on_day(following, max(due.day, billing_day(dates)))
+    return following
+
+
 def monthly_cost(amount: Decimal, cadence: Cadence) -> Decimal:
     """What a charge comes to in an average month."""
     match cadence:

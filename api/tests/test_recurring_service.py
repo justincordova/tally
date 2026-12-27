@@ -57,15 +57,24 @@ def test_refresh_keeps_a_dismissal_and_records_a_price_change(db: Session) -> No
     assert series.price_changed_on == date(2027, 1, 5)
 
 
-def test_vanished_series_ends_and_releases_its_charges(db: Session) -> None:
+def test_vanished_series_is_deleted_unless_dismissed(db: Session) -> None:
     rows = add_monthly(db, make_account(db))
     refresh_recurring(db, TODAY)
     for row in rows[1:]:
         row.excluded = True
     refresh_recurring(db, TODAY)
-    [series] = all_series(db)
-    assert series.status == SeriesStatus.ENDED
+    assert all_series(db) == []
     assert {row.recurring_series_id for row in rows} == {None}
+
+    for row in rows:
+        row.excluded = False
+    refresh_recurring(db, TODAY)
+    all_series(db)[0].dismissed = True
+    for row in rows[1:]:
+        row.excluded = True
+    refresh_recurring(db, TODAY)
+    [series] = all_series(db)
+    assert (series.dismissed, series.status) == (True, SeriesStatus.ENDED)
 
 
 def test_overdue_series_ends_and_can_become_active_again(db: Session) -> None:
@@ -163,23 +172,22 @@ def test_category_changes_update_recurring_charges(client: TestClient, db: Sessi
     refresh_recurring(db, TODAY)
     db.commit()
 
-    def status() -> str:
-        [series] = client.get("/api/recurring").json()
-        return str(series["status"])
+    def count() -> int:
+        return len(client.get("/api/recurring").json())
 
     rule = {"field": "merchant", "match": "equals", "value": "Broker", "category_id": transfer.id}
     created = client.post("/api/rules", json=rule).json()
-    assert status() == "ended"
+    assert count() == 0
     client.patch(f"/api/rules/{created['id']}", json={"category_id": shopping.id})
-    assert status() == "active"
+    assert count() == 1
     client.patch(f"/api/categories/{shopping.id}", json={"kind": "transfer"})
-    assert status() == "ended"
+    assert count() == 0
     client.delete(f"/api/rules/{created['id']}")
-    assert status() == "active"
+    assert count() == 1
     for row in rows:
         halves = [{"category_id": transfer.id, "amount": "-15"}] * 2
         client.put(f"/api/transactions/{row.id}/splits", json={"splits": halves})
-    assert status() == "ended"
+    assert count() == 0
 
 
 def test_an_edit_during_another_refresh_is_picked_up_when_it_ends(
@@ -215,8 +223,7 @@ def test_edit_during_a_sync_is_caught_up_by_the_scheduler(client: TestClient, db
     [before] = client.get("/api/recurring").json()
     assert before["status"] == "active"
     job()
-    [after] = client.get("/api/recurring").json()
-    assert after["status"] == "ended"
+    assert client.get("/api/recurring").json() == []
 
 
 def test_long_cadences_are_saved_and_spread_over_months(client: TestClient, db: Session) -> None:

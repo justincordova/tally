@@ -265,12 +265,10 @@ def undo_import(db: Session, run_id: int, today: date) -> int:
     if run is None or run.kind != RunKind.CSV:
         raise NotFoundError("That import does not exist.")
     deleted = db.scalars(
-        delete(Transaction)
-        .where(Transaction.import_run_id == run_id)
-        .returning(Transaction.recurring_series_id)
+        delete(Transaction).where(Transaction.import_run_id == run_id).returning(Transaction.id)
     ).all()
     if not deleted:
         raise ConflictError("This import has no transactions left to remove.")
     run.removed = len(deleted)
-    refresh_recurring(db, today, orphans={series_id for series_id in deleted if series_id})
+    refresh_recurring(db, today)
     return len(deleted)

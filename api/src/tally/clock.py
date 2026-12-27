@@ -10,11 +10,15 @@ def utc_now() -> datetime:
     return datetime.now(UTC)
 
 
+def local_date(moment: datetime, settings: Settings) -> date:
+    return moment.astimezone(ZoneInfo(settings.timezone)).date()
+
+
 def today(settings: Settings) -> date:
     """Return the date all financial logic treats as today. Demo data is pinned to one date."""
     if settings.is_demo:
         return DEMO_TODAY
-    return datetime.now(ZoneInfo(settings.timezone)).date()
+    return local_date(utc_now(), settings)
 
 
 def month_start(day: date) -> date:

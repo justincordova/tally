@@ -59,3 +59,5 @@ class Budget(Owned, Base):
     category_id: Mapped[int] = mapped_column(ForeignKey("categories.id"))
     month: Mapped[date]
     amount: Mapped[Money | None]
+    # Ends a change that was for one month only, by bringing back the amount from before it.
+    restores: Mapped[bool] = mapped_column(default=False)

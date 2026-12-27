@@ -7,7 +7,8 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, joinedload
 
-from tally.clock import month_start, utc_now
+from tally.clock import local_date, month_start, utc_now
+from tally.config import get_settings
 from tally.errors import NotFoundError, TallyError
 from tally.models import Account, BalanceSnapshot, Transaction
 from tally.models.enums import AccountType
@@ -53,8 +54,10 @@ def review_history(transaction: Transaction, account: Account) -> None:
 
     Otherwise a new bank would put years of history in the inbox.
     """
-    if transaction.effective_date < month_start(account.created_at.date()):
+    added_on = local_date(account.created_at, get_settings())
+    if transaction.effective_date < month_start(added_on):
         transaction.reviewed_at = utc_now()
+        transaction.auto_reviewed = True
 
 
 def create_csv_account(

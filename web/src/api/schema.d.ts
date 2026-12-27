@@ -1187,6 +1187,11 @@ export interface components {
       /** Budget */
       budget: string | null
       /**
+       * Next Budget
+       * @description Next month's amount. It differs after a change for this month only.
+       */
+      next_budget: string | null
+      /**
        * Set This Month
        * @description True if this month has its own saved amount, not an earlier month's.
        */
@@ -2233,6 +2238,12 @@ export interface components {
       /** Reviewed */
       reviewed?: boolean | null
       /**
+       * Auto Reviewed
+       * @description With `reviewed`, for undoing a review of older history.
+       * @default false
+       */
+      auto_reviewed?: boolean
+      /**
        * Counted On
        * @description Count it on this date. Null goes back to the bank's date.
        */
@@ -2299,6 +2310,8 @@ export interface components {
       excluded: boolean
       /** Reviewed */
       reviewed: boolean
+      /** Auto Reviewed */
+      auto_reviewed: boolean
       /** Recurring Series Id */
       recurring_series_id: number | null
     }
