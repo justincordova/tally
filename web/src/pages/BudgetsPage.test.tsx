@@ -244,8 +244,8 @@ it('starts several budgets from usual spending', async () => {
   expect(api.callsTo('POST /budgets')[0]?.body).toEqual({
     month: '2026-12',
     budgets: [
-      { category_id: 1, amount: '413.00' },
       { category_id: 3, amount: '1500' },
+      { category_id: 1, amount: '413.00' },
     ],
   })
 })

@@ -18,7 +18,9 @@ interface StartBudgetsProps {
 
 /** Sets a budget for every category with usual spending, all at once. */
 export function StartBudgets({ data, onClose }: StartBudgetsProps) {
-  const rows = data.categories.filter(({ recent_average }) => isUsual(recent_average))
+  const rows = data.categories
+    .filter(({ recent_average }) => isUsual(recent_average))
+    .sort((a, b) => toCents(b.recent_average ?? '0') - toCents(a.recent_average ?? '0'))
   const save = useStartBudgets()
   const [amounts, setAmounts] = useState(
     () => new Map(rows.map((row) => [row.category_id, roundUp(row.recent_average ?? '0')])),

@@ -7,6 +7,7 @@ import { PlaidConnect } from '@/components/accounts/LazyPlaidConnect'
 import { QueryState } from '@/components/QueryState'
 import { Section } from '@/components/Section'
 import { SyncButton } from '@/components/SyncButton'
+import { IS_STATIC_DEMO } from '@/lib/demo'
 import { Button } from '@/components/ui/button'
 import { ConfirmButton } from '@/components/ui/confirm-button'
 import { Dialog } from '@/components/ui/dialog'
@@ -114,7 +115,7 @@ function RemoveBank({ item, onClose }: { item: PlaidItem; onClose: () => void })
         <p className="text-sm text-muted">
           Hide the history if you plan to connect this bank again, so nothing counts twice.
         </p>
-        {!item.readable && (
+        {!IS_STATIC_DEMO && !item.readable && (
           <p className="text-sm text-muted">
             To end the access itself, use your bank's website or{' '}
             <a href="https://my.plaid.com" target="_blank" rel="noreferrer" className="text-link">

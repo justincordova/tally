@@ -10,7 +10,7 @@ import { Empty, QueryState } from '@/components/QueryState'
 import { Select } from '@/components/ui/select'
 import { cn } from '@/lib/cn'
 import { formatMonth, formatShortMonth, monthOf, monthRange } from '@/lib/dates'
-import { formatDollars, formatMoney } from '@/lib/money'
+import { formatDollars, formatMoney, isZero } from '@/lib/money'
 import { monthsIn, readSpendingRange, type SpendingRange } from '@/lib/spending'
 
 const route = getRouteApi('/spending')
@@ -60,6 +60,10 @@ export function SpendingPage() {
 }
 
 const nameOf = ({ category }: SpendingRow) => category?.name ?? 'No category'
+
+/** A category first used in the current month has no average worth showing. */
+const hasAverage = (row: SpendingRow): row is SpendingRow & { average: string } =>
+  row.average !== null && !isZero(row.average)
 
 /** The transactions behind a row, over one month or all of them. */
 const searchFor = ({ category }: SpendingRow, first: string, last = first) => ({
@@ -160,7 +164,7 @@ function MonthTable({ report }: { report: SpendingReport }) {
               })}
               <td className={cn(cell, 'font-medium')}>{formatDollars(row.total)}</td>
               <td className={cn(cell, 'pr-0 text-muted')}>
-                {row.average === null ? '' : formatDollars(row.average)}
+                {hasAverage(row) && formatDollars(row.average)}
               </td>
             </tr>
           ))}
@@ -180,7 +184,7 @@ function MonthList({ report }: { report: SpendingReport }) {
   const figures = (row: SpendingRow) => (
     <span className="figures text-right">
       <span className="block font-medium">{formatDollars(row.total)}</span>
-      {row.average !== null && (
+      {hasAverage(row) && (
         <span className="block text-muted">{formatDollars(row.average)} a month</span>
       )}
     </span>

@@ -11,9 +11,15 @@ export function SyncButton({
   const sync = useSync()
   const syncing = useIsSyncing()
   return (
-    <Button variant="outline" size={size} pending={syncing} onClick={() => sync.mutate()}>
+    <Button
+      variant="outline"
+      size={size}
+      className={className}
+      pending={syncing}
+      onClick={() => sync.mutate()}
+    >
       <ArrowsClockwise className={cn(syncing && 'animate-spin')} />
-      <span className={className}>{syncing ? 'Syncing' : 'Sync now'}</span>
+      {syncing ? 'Syncing' : 'Sync now'}
     </Button>
   )
 }

@@ -50,7 +50,7 @@ export function OverviewPage() {
   return (
     <>
       <PageHeader title="Overview">
-        {banks && banks.items.length > 0 && <SyncButton className="max-sm:sr-only" />}
+        {banks && banks.items.length > 0 && <SyncButton className="max-sm:hidden" />}
         <MonthNav
           month={month}
           latest={latest}
