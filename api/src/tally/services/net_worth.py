@@ -4,6 +4,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
 from tally.models import Account, BalanceSnapshot
@@ -60,3 +61,23 @@ def net_worth_history(db: Session, start: date, end: date) -> list[NetWorthPoint
 def is_open(account: Account, day: date) -> bool:
     """A closed account leaves net worth on the day it closes."""
     return account.closed_at is None or day < account.closed_at
+
+
+def added_worth(db: Session, start: date, end: date) -> Decimal:
+    """How much of the change in net worth is only from accounts added after the history began."""
+    rows = db.execute(
+        select(Account, BalanceSnapshot.date, BalanceSnapshot.balance)
+        .join(BalanceSnapshot, BalanceSnapshot.account_id == Account.id)
+        .where(Account.hidden.is_(False), Account.currency == "USD", BalanceSnapshot.date <= end)
+        .ext(distinct_on(Account.id))
+        .order_by(Account.id, BalanceSnapshot.date)
+    ).all()
+    history_began = max(start, min((day for _, day, _ in rows), default=start))
+    return sum(
+        (
+            signed_balance(account, balance)
+            for account, day, balance in rows
+            if day > history_began and is_open(account, end)
+        ),
+        Decimal(0),
+    )

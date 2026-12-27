@@ -191,6 +191,8 @@ class CompatibleClient:
 
     def __init__(self, name: str, base_url: str, api_key: str, http_client: Any = None) -> None:
         self.name = name
+        # A redirect could lead to an address that isn't allowed.
+        http_client = http_client or openai.DefaultHttpxClient(follow_redirects=False)
         self._client = openai.OpenAI(
             api_key=api_key, base_url=base_url, timeout=TIMEOUT_SECONDS, http_client=http_client
         )

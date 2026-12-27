@@ -5,7 +5,7 @@ from psycopg.errors import LockNotAvailable
 from sqlalchemy import Connection, text
 from sqlalchemy.exc import OperationalError
 
-from tally.db import get_engine
+from tally.db import get_lock_engine
 from tally.errors import BusyError
 
 _SYNC_LOCK_ID = 7_425_501
@@ -39,7 +39,7 @@ def sync_lock(user_id: int, *, wait: bool = False) -> Iterator[None]:
     transaction ends, even if the work fails or the process dies. Quick edits `wait` a few seconds
     for a short job to finish. Everything else fails at once.
     """
-    with get_engine().begin() as connection:
+    with get_lock_engine().begin() as connection:
         if not take_lock(connection, user_id, wait):
             raise BusyError("A sync or import is already running. Try again in a moment.")
         yield

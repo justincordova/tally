@@ -1,5 +1,5 @@
 import json
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -600,3 +600,23 @@ def test_header_is_guessed_when_no_row_looks_like_data(client: TestClient, db: S
         "Description",
         "Amount",
     ]
+
+
+def test_a_row_the_file_repeats_is_not_another_rows_duplicate(
+    client: TestClient, db: Session
+) -> None:
+    account = make_account(db)
+    db.commit()
+    first = rows("2026-12-10,Bus,-2.50")
+    send(client, "", account.id, first, MAPPING)
+    longer = rows("2026-12-10,Bus,-2.50", "2026-12-11,Bus,-2.50")
+    preview = send(client, "/preview", account.id, longer, MAPPING).json()
+    assert [row["status"] for row in preview["rows"]] == ["duplicate", "new"]
+
+
+def test_rows_older_than_the_account_arrive_reviewed(client: TestClient, db: Session) -> None:
+    account = make_account(db, created_at=datetime(2026, 12, 20, tzinfo=UTC))
+    db.commit()
+    send(client, "", account.id, rows("2026-11-30,old,-1", "2026-12-01,new,-1"), MAPPING)
+    waiting = select(Transaction.description).where(Transaction.reviewed_at.is_(None))
+    assert db.scalars(waiting).all() == ["new"]

@@ -16,6 +16,10 @@ class PlaidItem(Owned, Base):
     __tablename__ = "plaid_items"
 
     id: Mapped[PrimaryKey]
+    # Empty once its user deleted their account.
+    user_id: Mapped[int | None] = mapped_column(  # type: ignore[assignment]
+        ForeignKey("users.id"), index=True
+    )
     provider_item_id: Mapped[str] = mapped_column(unique=True)
     encrypted_access_token: Mapped[str]
     institution_id: Mapped[str | None]

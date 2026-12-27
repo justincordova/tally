@@ -75,6 +75,8 @@ def _limit_to_owner(state: ORMExecuteState) -> None:
         if not state.session.info.get(_SYSTEM) and _uses_owned_table(state.statement):
             raise RuntimeError("This query reads private data, but its session has no user.")
         return
+    if not state.is_orm_statement and _uses_owned_table(state.statement):
+        raise RuntimeError("Query the model instead of its table, so that it can be limited.")
     state.statement = state.statement.options(
         with_loader_criteria(Owned, lambda cls: cls.user_id == user_id, include_aliases=True),
         with_loader_criteria(

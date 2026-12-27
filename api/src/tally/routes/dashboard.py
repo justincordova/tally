@@ -106,6 +106,9 @@ class DashboardOut(BaseModel):
     cash_flow: list[MonthFlowOut]
     net_worth: Money | None
     net_worth_history: list[NetWorthPointOut]
+    net_worth_added: Money = Field(
+        description="The part of its change that is only from accounts added since it began."
+    )
 
 
 @router.get("")

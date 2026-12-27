@@ -2,20 +2,25 @@ from collections.abc import Mapping
 from datetime import date
 from typing import Annotated, Self
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy.orm import Session
 
 from tally.clock import today
 from tally.db import DbSession
 from tally.models import Category, Transaction, TransactionSplit
-from tally.models.enums import AccountType, CategoryKind
+from tally.models.enums import AccountType, CategoryKind, TransactionSource
 from tally.recurring.service import refresh_unless_syncing
 from tally.routes.deps import AppSettings
 from tally.schemas import Money, Note
-from tally.services import transactions
+from tally.services import export, transactions, transfers
 from tally.services.category_admin import list_categories
-from tally.services.transactions import CategorySource, TransactionEdit, TransactionQuery
+from tally.services.transactions import (
+    CategorySource,
+    NewTransaction,
+    TransactionEdit,
+    TransactionQuery,
+)
 
 router = APIRouter(prefix="/transactions", tags=["transactions"])
 
@@ -47,6 +52,9 @@ class TransactionOut(BaseModel):
     currency: str
     effective_date: date
     posted_date: date
+    bank_date: date = Field(description="When it happened, according to the bank or file.")
+    counted_on: date | None = Field(description="The user's own date for it, if they set one.")
+    source: TransactionSource
     amount: Money
     merchant: str | None
     description: str = Field(description="The original text from the bank or CSV file.")
@@ -107,6 +115,12 @@ class ReviewResult(BaseModel):
     remaining: int
 
 
+class TransferPairOut(BaseModel):
+    money_out: TransactionOut
+    money_in: TransactionOut
+    category: CategoryRef = Field(description="The transfer category that fits both halves.")
+
+
 class ReviewCount(BaseModel):
     count: int
 
@@ -120,6 +134,9 @@ def to_out(transaction: Transaction, categories: Mapping[int, Category]) -> Tran
         currency=transaction.account.currency,
         effective_date=transaction.effective_date,
         posted_date=transaction.posted_date,
+        bank_date=transaction.bank_date,
+        counted_on=transaction.counted_on,
+        source=transaction.source,
         amount=transaction.amount,
         merchant=transaction.merchant,
         description=transaction.description,
@@ -163,6 +180,35 @@ def summarize_transactions(
     return SummaryOut.model_validate(transactions.summarize(db, query))
 
 
+@router.get("/export", response_class=Response, responses={200: {"content": {"text/csv": {}}}})
+def export_transactions(query: Annotated[TransactionQuery, Query()], db: DbSession) -> Response:
+    """Every match as a CSV file. Paging is ignored."""
+    contents = "".join(export.export_rows(db, query, categories_by_id(db)))
+    return Response(contents, media_type="text/csv; charset=utf-8")
+
+
+@router.get("/transfer-pairs")
+def list_transfer_pairs(db: DbSession) -> list[TransferPairOut]:
+    """Pairs that look like one transfer between the user's own accounts."""
+    categories = categories_by_id(db)
+    return [
+        TransferPairOut(
+            money_out=to_out(pair.money_out, categories),
+            money_in=to_out(pair.money_in, categories),
+            category=CategoryRef.model_validate(categories[pair.category_id]),
+        )
+        for pair in transfers.find_pairs(db, categories)
+    ]
+
+
+@router.post("", status_code=201)
+def add_transaction(body: NewTransaction, db: DbSession, settings: AppSettings) -> TransactionOut:
+    transaction = transactions.add_transaction(db, body, today(settings))
+    db.commit()
+    refresh_unless_syncing(db, today(settings))
+    return to_out(transaction, categories_by_id(db))
+
+
 @router.get("/review-count")
 def read_review_count(db: DbSession) -> ReviewCount:
     return ReviewCount(count=transactions.count_unreviewed(db))
@@ -192,6 +238,14 @@ def update_transaction(
     if body.model_fields_set & {"excluded", "category_id"}:
         refresh_unless_syncing(db, today(settings))
     return to_out(transaction, categories_by_id(db))
+
+
+@router.delete("/{transaction_id}", status_code=204)
+def delete_transaction(transaction_id: int, db: DbSession, settings: AppSettings) -> None:
+    """Delete a transaction the user added by hand."""
+    transactions.delete_transaction(db, transaction_id, today(settings))
+    db.commit()
+    refresh_unless_syncing(db, today(settings))
 
 
 @router.put("/{transaction_id}/splits")

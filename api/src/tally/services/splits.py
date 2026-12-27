@@ -20,13 +20,21 @@ def set_splits(transaction: Transaction, splits: Sequence[TransactionSplit]) -> 
     transaction.splits = list(splits)
 
 
+# A tip or a currency rate can move an amount a little. More than this deserves another look.
+NOTABLE_CHANGE = Decimal(5)
+NOTABLE_CHANGE_RATE = Decimal("0.25")
+
+
 def change_amount(transaction: Transaction, amount: Decimal) -> None:
     """Apply a new amount from the bank while keeping splits exact.
 
     The largest split absorbs the difference and the transaction returns to review. If that would
-    make the split zero or flip its sign, the splits are dropped instead.
+    make the split zero or flip its sign, the splits are dropped instead. Without splits, only a
+    large change returns the transaction to review.
     """
     difference = amount - transaction.amount
+    if abs(difference) > max(NOTABLE_CHANGE, abs(transaction.amount) * NOTABLE_CHANGE_RATE):
+        transaction.reviewed_at = None
     transaction.amount = amount
     if difference == 0 or not transaction.splits:
         return

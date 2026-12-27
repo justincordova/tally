@@ -29,6 +29,7 @@ SINGLE_PATHS = (
     "/rules",
     "/sync/runs",
     "/transactions/review-count",
+    "/transactions/transfer-pairs",
 )
 
 
@@ -58,6 +59,9 @@ def collect(client: TestClient) -> dict[str, Any]:
         month = f"{add_months(month_start(DEMO_TODAY), -index):%Y-%m}"
         files[f"dashboard-{month}"] = fetch(client, "/dashboard", month=month)
         files[f"budgets-{month}"] = fetch(client, "/budgets", month=month)
+    now = month_start(DEMO_TODAY)
+    span = {"from": f"{add_months(now, 1 - MONTHS):%Y-%m}", "to": f"{now:%Y-%m}"}
+    files["reports-spending"] = fetch(client, "/reports/spending", **span)
     # The Budgets page can plan one month ahead.
     ahead = f"{add_months(month_start(DEMO_TODAY), 1):%Y-%m}"
     files[f"budgets-{ahead}"] = fetch(client, "/budgets", month=ahead)

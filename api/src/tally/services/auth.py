@@ -1,14 +1,17 @@
+import logging
 import secrets
 import threading
 import time
 from collections import deque
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 from sqlalchemy.orm import Session
 
 from tally.clock import utc_now
-from tally.errors import ConflictError
+from tally.errors import ConflictError, TallyError
 from tally.models import User, UserSession
 from tally.ownership import act_as
 from tally.security import hash_password, hash_token, new_token, verify_password
@@ -16,6 +19,14 @@ from tally.services.default_categories import seed_categories
 
 MAX_FAILURES = 5
 FAILURE_WINDOW_SECONDS = 300
+ATTEMPT_WAIT_SECONDS = 3
+_SIGNUP_LOCK_ID = 7_425_502
+
+logger = logging.getLogger(__name__)
+
+
+class TooManyAttemptsError(TallyError):
+    status_code = 429
 
 
 class LoginLimiter:
@@ -28,7 +39,29 @@ class LoginLimiter:
         self._failures: dict[str, deque[float]] = {}
         self._lock = threading.Lock()
         # Held for a whole attempt, so parallel guesses cannot all pass the check at once.
-        self.one_attempt = threading.Lock()
+        self._attempt = threading.Lock()
+
+    @contextmanager
+    def one_attempt(self) -> Iterator[None]:
+        # Without a limit, a flood of logins would leave no threads for anything else.
+        if not self._attempt.acquire(timeout=ATTEMPT_WAIT_SECONDS):
+            raise TooManyAttemptsError("Too many logins at once. Try again in a moment.")
+        try:
+            yield
+        finally:
+            self._attempt.release()
+
+    def check_password(self, user: User, password: str) -> None:
+        """Ask for the password again before a change that can't be taken back."""
+        with self.one_attempt():
+            if not self.allowed(user.email):
+                logger.warning("Password check refused after too many wrong ones")
+                raise TooManyAttemptsError("Too many wrong passwords. Wait five minutes.")
+            if not verify_password(password, user.password_hash):
+                self.record_failure(user.email)
+                logger.warning("Password check failed")
+                raise TallyError("Your current password isn't right.")
+            self.reset(user.email)
 
     def allowed(self, email: str) -> bool:
         with self._lock:
@@ -60,6 +93,12 @@ def find_user(db: Session, email: str) -> User | None:
 
 def has_users(db: Session) -> bool:
     return db.scalar(select(User.id).limit(1)) is not None
+
+
+def is_first_user(db: Session) -> bool:
+    """Whether nobody has an account yet. Two first sign-ups at once wait for each other."""
+    db.execute(text("SELECT pg_advisory_xact_lock(:id)"), {"id": _SIGNUP_LOCK_ID})
+    return not has_users(db)
 
 
 def check_email_is_free(db: Session, email: str, user_id: int | None = None) -> None:

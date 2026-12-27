@@ -71,6 +71,9 @@ class PlaidItemResponse(BaseModel):
     history_complete: bool
     last_synced_at: datetime | None
     created_at: datetime
+    readable: bool = Field(
+        default=True, description="False if TOKEN_ENCRYPTION_KEY no longer opens the connection."
+    )
 
 
 class PlaidItemList(BaseModel):
@@ -138,10 +141,15 @@ def link_item(
 
 
 @router.get("/plaid/items")
-def list_items(db: DbSession) -> PlaidItemList:
+def list_items(db: DbSession, settings: AppSettings) -> PlaidItemList:
     """List linked banks. The count includes removed ones, which still use a Trial slot."""
     return PlaidItemList(
-        items=[PlaidItemResponse.model_validate(item) for item in items.list_items(db)],
+        items=[
+            PlaidItemResponse.model_validate(item).model_copy(
+                update={"readable": settings.is_demo or items.has_readable_token(item, settings)}
+            )
+            for item in items.list_items(db)
+        ],
         recorded_count=items.count_recorded_items(db),
         limit=items.ITEM_LIMIT,
     )
@@ -159,11 +167,17 @@ def mark_repaired(item_id: int, db: DbSession) -> PlaidItemResponse:
 
 @router.delete("/plaid/items/{item_id}", status_code=204)
 def remove_item(
-    item_id: int, keep_history: bool, db: DbSession, settings: AppSettings, client: Plaid
+    item_id: int,
+    keep_history: bool,
+    db: DbSession,
+    settings: AppSettings,
+    client: Plaid,
+    only_here: bool = False,
 ) -> None:
+    """Disconnect a bank. `only_here` also works when its saved connection can't be read."""
     with sync_lock(owner_of(db), wait=True):
         item = items.find_item(db, item_id)
-        items.remove_item(db, client, settings, item, today(settings), keep_history)
+        items.remove_item(db, client, settings, item, today(settings), keep_history, only_here)
         refresh_recurring(db, today(settings))
         db.commit()
     logger.info("Bank %d removed, history %s", item_id, "kept" if keep_history else "hidden")
@@ -180,7 +194,7 @@ def sync_now(db: DbSession, settings: AppSettings, client: Plaid) -> list[SyncRu
 
 @router.get("/sync/runs")
 def list_runs(db: DbSession, kind: RunKind | None = None) -> list[SyncRunResponse]:
-    """The latest runs, newest first."""
+    """The latest runs of one kind, newest first. Without a kind, all but backups."""
     recent = runs.recent_runs(db, RECENT_RUNS, kind)
     undoable = runs.undoable_run_ids(db, [run.id for run in recent])
     return [

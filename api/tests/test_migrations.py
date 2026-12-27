@@ -9,11 +9,13 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from tally.db import get_engine, system_session
+from tally.models.enums import AccountType
 from tally.services.auth import create_user
 from tally.services.default_categories import seed_categories
 
 BEFORE_PROVIDERS = "8d24b6c1e05f"
 BEFORE_ACCOUNTS = "c7a92e4b6d18"
+BEFORE_HIDDEN_SPENDING = "e19c5d70ab42"
 
 
 @pytest.fixture
@@ -52,8 +54,9 @@ def test_older_versions_drop_the_cadences_they_do_not_know(config: Config) -> No
         connection.execute(
             text(
                 "INSERT INTO recurring_series (user_id, merchant_key, merchant, cadence, "
-                "expected_amount, last_date, next_date, confidence, status, dismissed) "
-                "SELECT 1, cadence, 'Gym', cadence, -1, now(), now(), 1, 'active', false "
+                "expected_amount, last_date, next_date, confidence, status, dismissed, "
+                "manual) "
+                "SELECT 1, cadence, 'Gym', cadence, -1, now(), now(), 1, 'active', false, false "
                 "FROM unnest(ARRAY['monthly', 'half_yearly']) AS cadence"
             )
         )
@@ -104,3 +107,45 @@ def test_a_second_account_blocks_going_back(config: Config, db: Session) -> None
     db.commit()
     with pytest.raises(RuntimeError, match="allow one account"):
         command.downgrade(config, BEFORE_ACCOUNTS)
+
+
+def test_hidden_spending_comes_out_of_transfers(config: Config, db: Session) -> None:
+    categories = seed_categories(db)
+    checking, card = make_account(db), make_account(db, type=AccountType.CREDIT)
+    transfer = categories["Transfer"].id
+    rows = {
+        name: make_transaction(db, account, "-5", plaid_category=name, plaid_category_id=before).id
+        for name, account, before in (
+            ("TRANSFER_OUT_WITHDRAWAL", checking, transfer),
+            ("TRANSFER_OUT_SAVINGS", checking, transfer),
+            ("TRANSFER_OUT_ACCOUNT_TRANSFER", checking, transfer),
+            ("TRANSFER_OUT_OTHER_TRANSFER_OUT", checking, transfer),
+            ("LOAN_PAYMENTS_OTHER_PAYMENT", card, categories["Loan payment"].id),
+            ("LOAN_PAYMENTS_CAR_PAYMENT", checking, categories["Loan payment"].id),
+        )
+    }
+    db.commit()
+    db.close()
+    command.downgrade(config, BEFORE_HIDDEN_SPENDING)
+    with get_engine().begin() as connection:
+        # Older versions had no Cash category.
+        connection.execute(text("DELETE FROM plaid_category_map WHERE plaid_category ~ 'WITHDR'"))
+        connection.execute(text("DELETE FROM categories WHERE name = 'Cash'"))
+    command.upgrade(config, "head")
+    with get_engine().connect() as connection:
+        found = dict(
+            connection.execute(
+                text(
+                    "SELECT t.id, c.name FROM transactions t "
+                    "LEFT JOIN categories c ON c.id = t.plaid_category_id"
+                )
+            ).all()
+        )
+    assert {name: found[id] for name, id in rows.items()} == {
+        "TRANSFER_OUT_WITHDRAWAL": "Cash",
+        "TRANSFER_OUT_SAVINGS": "Transfer",
+        "TRANSFER_OUT_ACCOUNT_TRANSFER": "Transfer",
+        "TRANSFER_OUT_OTHER_TRANSFER_OUT": None,
+        "LOAN_PAYMENTS_OTHER_PAYMENT": "Credit card payment",
+        "LOAN_PAYMENTS_CAR_PAYMENT": "Loan payment",
+    }

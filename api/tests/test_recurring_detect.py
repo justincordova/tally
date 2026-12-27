@@ -126,11 +126,14 @@ def test_varying_bill_needs_punctual_dates() -> None:
     assert detect_recurring(irregular, TODAY) == []
 
 
-def test_series_ends_only_after_the_grace_period() -> None:
+def test_series_ends_after_the_grace_period_and_its_month() -> None:
     rows = monthly("Gym", *["-30"] * 6)
-    due = date(2027, 1, 12)
-    assert only(detect_recurring(rows, due + timedelta(days=10))).active
-    assert not only(detect_recurring(rows, due + timedelta(days=11))).active
+    assert only(detect_recurring(rows, date(2027, 1, 31))).active
+    assert not only(detect_recurring(rows, date(2027, 2, 1))).active
+    # A bill due at the end of a month still gets its days of grace in the next one.
+    late = charges("Rent", *((date(2026, month, 30), "-900") for month in range(7, 12)))
+    assert only(detect_recurring(late, date(2027, 1, 9))).active
+    assert not only(detect_recurring(late, date(2027, 1, 10))).active
 
 
 def test_one_missed_month_is_allowed() -> None:
@@ -322,3 +325,15 @@ def test_varying_quarterly_bill_is_found() -> None:
     days = [add_months(date(2025, 12, 1), 3 * index).replace(day=4) for index in range(5)]
     series = only(detect_recurring(charges("Water", *zip(days, amounts, strict=True)), TODAY))
     assert (series.cadence, series.expected_amount) == (Cadence.QUARTERLY, Decimal("-93"))
+
+
+def test_a_bill_can_come_every_two_weeks() -> None:
+    days = [date(2026, 10, 7) + timedelta(days=14 * step) for step in range(6)]
+    series = only(detect_recurring(charges("Cleaner", *((day, "-60") for day in days)), TODAY))
+    assert (series.cadence, series.next_date) == (Cadence.BIWEEKLY, date(2026, 12, 30))
+
+
+def test_a_plan_that_renews_every_28_days_keeps_its_rhythm() -> None:
+    days = [date(2026, 8, 25) + timedelta(days=28 * step) for step in range(5)]
+    series = only(detect_recurring(charges("Phone", *((day, "-25") for day in days)), TODAY))
+    assert (series.cadence, series.next_date) == (Cadence.MONTHLY, date(2027, 1, 12))

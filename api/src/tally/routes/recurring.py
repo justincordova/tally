@@ -7,10 +7,12 @@ from tally.clock import today
 from tally.db import DbSession
 from tally.models import RecurringSeries
 from tally.models.enums import Cadence, SeriesStatus
+from tally.ownership import owner_of
 from tally.recurring import service
 from tally.recurring.schedule import monthly_cost
 from tally.routes.deps import AppSettings
 from tally.schemas import Money
+from tally.services.locks import sync_lock
 
 router = APIRouter(prefix="/recurring", tags=["recurring"])
 
@@ -26,9 +28,9 @@ class SeriesOut(BaseModel):
     price_changed_on: date | None
     last_date: date
     next_date: date
-    confidence: float
     status: SeriesStatus
     dismissed: bool
+    manual: bool = Field(description="Set up by the user instead of found by Tally.")
     is_new: bool = Field(
         default=False, description="True for a month after a new charge starts to repeat."
     )
@@ -37,6 +39,17 @@ class SeriesOut(BaseModel):
     @property
     def monthly_amount(self) -> Money:
         return monthly_cost(self.expected_amount, self.cadence)
+
+
+class SeriesCreate(BaseModel):
+    """How a transaction repeats. This replaces what Tally found or an earlier choice."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    transaction_id: int
+    cadence: Cadence
+    amount: Money = Field(description="What each charge costs, below zero.")
+    next_date: date
 
 
 class SeriesEdit(BaseModel):
@@ -62,3 +75,22 @@ def update_recurring(
     series = service.set_dismissed(db, series_id, body.dismissed)
     db.commit()
     return series_out(series, service.find_new(db, today(settings)))
+
+
+@router.post("", status_code=201)
+def set_repeating(body: SeriesCreate, db: DbSession, settings: AppSettings) -> SeriesOut:
+    now = today(settings)
+    with sync_lock(owner_of(db), wait=True):
+        series = service.set_repeating(
+            db, body.transaction_id, body.cadence, body.amount, body.next_date, now
+        )
+        db.commit()
+    return series_out(series, service.find_new(db, now))
+
+
+@router.delete("/{series_id}", status_code=204)
+def stop_repeating(series_id: int, db: DbSession, settings: AppSettings) -> None:
+    """Remove a series the user set up. Tally may then find the charge by itself again."""
+    with sync_lock(owner_of(db), wait=True):
+        service.stop_repeating(db, series_id, today(settings))
+        db.commit()

@@ -6,6 +6,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
+from tally.clock import utc_now
 from tally.db import get_engine
 from tally.errors import ConflictError, TallyError
 from tally.models import CategoryRule, PlaidCategoryMap, TransactionSplit
@@ -143,3 +144,22 @@ def test_waiting_for_the_lock_hides_no_other_database_error() -> None:
         connection.execute(text("SET LOCAL statement_timeout = 50"))
         with sync_lock(1), pytest.raises(OperationalError, match="statement timeout"):
             take_lock(connection, 1, wait=True)
+
+
+def test_uncategorized_money_into_a_card_is_a_payment(db: Session) -> None:
+    card = make_account(db, type=AccountType.CREDIT)
+    make_transaction(db, card, "200")
+    make_transaction(db, card, "-30")
+    assert totals(db) == {"transfer": Decimal(200), "expense": Decimal(-30)}
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "reviewed"),
+    [("-10", "-14", True), ("-10", "-16", False), ("-100", "-120", True), ("-100", "-130", False)],
+)
+def test_only_a_large_change_goes_back_to_review(
+    db: Session, before: str, after: str, reviewed: bool
+) -> None:
+    row = make_transaction(db, make_account(db), before, reviewed_at=utc_now())
+    change_amount(row, Decimal(after))
+    assert (row.reviewed_at is not None) == reviewed

@@ -6,18 +6,22 @@ from pathlib import Path
 
 from cryptography.fernet import Fernet
 from pydantic import ValidationError
+from sqlalchemy import select
 from sqlalchemy.exc import OperationalError, ProgrammingError
 
 from tally.config import get_settings
-from tally.db import system_session
-from tally.errors import TallyError
+from tally.db import system_session, user_session
+from tally.errors import NotFoundError, TallyError
 from tally.log import setup_logging
+from tally.models import User
+from tally.plaid.client import get_client
 from tally.recurring import evaluate
 from tally.security import MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH
 from tally.services.auth import create_user as create_account
 from tally.services.auth import find_user, reset_password
 from tally.services.backup import restore_backup, run_backup
 from tally.services.setup import prepare
+from tally.services.users import delete_user as delete_account
 
 MAX_EMAIL_LENGTH = 254
 
@@ -59,6 +63,28 @@ def create_user(email: str) -> None:
         say(f"Created {email.lower()}.")
     else:
         say(f"Changed the password for {user.email}, and logged it out everywhere.")
+
+
+def list_users() -> None:
+    with system_session() as db:
+        for user in db.scalars(select(User).order_by(User.id)):
+            say(f"{user.email}  since {user.created_at:%Y-%m-%d}")
+
+
+def delete_user(email: str) -> None:
+    settings = get_settings()
+    setup_logging(settings.log_level)
+    with system_session() as db:
+        user = find_user(db, email)
+        user_id = user.id if user else None
+    if user_id is None:
+        raise NotFoundError("There is no account with that email.")
+    say("This disconnects their banks and deletes everything in the account. There is no undo.")
+    if input("Type the email again to delete it: ").strip().lower() != email.strip().lower():
+        raise TallyError("The emails don't match, so nothing was deleted.")
+    with user_session(user_id) as db:
+        delete_account(db, user_id, settings, get_client)
+    say(f"Deleted {email.strip().lower()}.")
 
 
 def prepare_database() -> None:
@@ -104,6 +130,9 @@ def build_parser() -> argparse.ArgumentParser:
         "create-user", help="create an account, or set a new password for one"
     )
     user.add_argument("email")
+    commands.add_parser("list-users", help="show every account")
+    delete_parser = commands.add_parser("delete-user", help="delete an account and its data")
+    delete_parser.add_argument("email")
     commands.add_parser("backup", help="save an encrypted backup now")
     restore_parser = commands.add_parser("restore", help="load a backup into an empty database")
     restore_parser.add_argument("file", type=Path)
@@ -118,6 +147,10 @@ def run_command(arguments: argparse.Namespace) -> None:
             prepare_database()
         case "create-user":
             create_user(arguments.email)
+        case "list-users":
+            list_users()
+        case "delete-user":
+            delete_user(arguments.email)
         case "backup":
             back_up()
         case "restore":

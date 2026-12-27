@@ -195,3 +195,7 @@ def restore_backup(path: Path, settings: Settings) -> None:
     command = ["pg_restore", "--no-owner", "--no-privileges", "--single-transaction"]
     logger.info("Restoring a backup into the empty database")
     run_tool([*command, f"--dbname={database}"], settings, dump)
+    # Someone may have logged out, or changed a password, since the backup was made.
+    engine = create_engine(settings.database_url.get_secret_value(), poolclass=NullPool)
+    with engine.begin() as connection:
+        connection.execute(text("DELETE FROM sessions"))

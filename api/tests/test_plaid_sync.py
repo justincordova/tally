@@ -1,5 +1,5 @@
 from concurrent.futures import Future, ThreadPoolExecutor
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from io import StringIO
 
@@ -15,6 +15,7 @@ from fake_plaid import (
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
+from tally.clock import utc_now
 from tally.db import get_engine, user_session
 from tally.errors import ConflictError
 from tally.models import (
@@ -439,3 +440,28 @@ def test_another_failure_does_not_hide_that_a_login_is_needed(
     assert item.status == ItemStatus.LOGIN_REQUIRED
     run_sync(db, plaid)
     assert item.status == ItemStatus.ACTIVE
+
+
+def test_rows_the_bank_sends_again_unchanged_are_not_counted(db: Session, plaid: FakePlaid) -> None:
+    make_item(db)
+    plaid.add_page(None, "c1", added=[bank_transaction("a"), bank_transaction("b")])
+    run_sync(db, plaid)
+    plaid.add_page("c1", "c2", modified=[bank_transaction("a"), bank_transaction("b", "-11")])
+    [run] = run_sync(db, plaid)
+    assert (run.added, run.modified) == (0, 1)
+
+
+def test_history_from_a_new_bank_arrives_reviewed(db: Session, plaid: FakePlaid) -> None:
+    make_item(db)
+    this_month = utc_now().date().replace(day=1)
+    plaid.add_page(
+        None,
+        "c1",
+        added=[
+            bank_transaction("old", posted_date=this_month - timedelta(days=1)),
+            bank_transaction("new", posted_date=this_month),
+        ],
+    )
+    run_sync(db, plaid)
+    assert find(db, "old").reviewed_at is not None
+    assert find(db, "new").reviewed_at is None

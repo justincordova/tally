@@ -25,6 +25,8 @@ class RecurringSeries(Owned, Base):
     confidence: Mapped[float]
     status: Mapped[SeriesStatus] = mapped_column(String(10), default=SeriesStatus.ACTIVE)
     dismissed: Mapped[bool] = mapped_column(default=False)
+    # Set up by the user. Detection leaves it and its charges alone.
+    manual: Mapped[bool] = mapped_column(default=False)
 
 
 class Transaction(Owned, Base):
@@ -56,6 +58,8 @@ class Transaction(Owned, Base):
     notes: Mapped[str] = mapped_column(default="")
     excluded: Mapped[bool] = mapped_column(default=False)
     reviewed_at: Mapped[datetime | None]
+    # Counts on this date instead of the bank's, such as rent paid a day early.
+    counted_on: Mapped[date | None]
 
     # Derived: safe to recalculate at any time.
     plaid_category_id: Mapped[int | None] = mapped_column(ForeignKey("categories.id"), index=True)
@@ -67,6 +71,8 @@ class Transaction(Owned, Base):
 
     csv_fingerprint: Mapped[str | None]
     import_run_id: Mapped[int | None] = mapped_column(ForeignKey("sync_runs.id"), index=True)
+    # Added by hand together with a change to the account's balance.
+    moved_balance: Mapped[bool] = mapped_column(default=False)
     removed_at: Mapped[datetime | None]
     created_at: Mapped[CreatedAt]
 
@@ -76,6 +82,13 @@ class Transaction(Owned, Base):
         cascade="all, delete-orphan",
         order_by="TransactionSplit.id",
     )
+
+    @property
+    def bank_date(self) -> date:
+        return self.authorized_date or self.posted_date
+
+    def set_effective_date(self) -> None:
+        self.effective_date = self.counted_on or self.bank_date
 
 
 class TransactionSplit(Owned, Base):

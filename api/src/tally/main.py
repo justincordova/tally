@@ -25,6 +25,7 @@ from tally.routes import (
     imports,
     plaid,
     recurring,
+    reports,
     rules,
     transactions,
 )
@@ -106,6 +107,7 @@ def create_app() -> FastAPI:
         imports,
         plaid,
         recurring,
+        reports,
         rules,
         transactions,
     ):

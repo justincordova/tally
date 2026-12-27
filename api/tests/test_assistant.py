@@ -20,6 +20,7 @@ from tally.assistant.client import AssistantError, Reply, ToolCall
 from tally.assistant.providers import Connection, get_client
 from tally.assistant.settings import Access
 from tally.assistant.tools import TOOLS, Context, allowed_tools, definitions
+from tally.config import get_settings
 from tally.errors import TallyError
 from tally.models import (
     AssistantAccount,
@@ -87,6 +88,13 @@ def model(client: TestClient) -> FakeModel:
     fake = FakeModel()
     client.app.dependency_overrides[get_client_factory] = lambda: fake.connect  # type: ignore[attr-defined]
     return fake
+
+
+@pytest.fixture
+def servers(client: TestClient) -> None:
+    allowed = "http://localhost:11434/v1, http://one/v1/,http://two/v1"
+    settings = get_settings().model_copy(update={"assistant_servers": allowed})
+    client.app.dependency_overrides[get_settings] = lambda: settings  # type: ignore[attr-defined]
 
 
 @pytest.fixture
@@ -167,7 +175,9 @@ def test_each_provider_keeps_its_own_key_and_model(client: TestClient, ready: Fa
     assert ready.connections[-1].api_key == KEY
 
 
-def test_custom_server_needs_an_address_but_no_key(client: TestClient, model: FakeModel) -> None:
+def test_custom_server_needs_an_address_but_no_key(
+    client: TestClient, model: FakeModel, servers: None
+) -> None:
     custom = "/api/assistant/accounts/custom"
     model.models = ["llama"]
     client.patch("/api/assistant/settings", json={"provider": "custom"})
@@ -182,7 +192,9 @@ def test_custom_server_needs_an_address_but_no_key(client: TestClient, model: Fa
     }
 
 
-def test_a_key_is_never_sent_to_a_new_address(client: TestClient, model: FakeModel) -> None:
+def test_a_key_is_never_sent_to_a_new_address(
+    client: TestClient, model: FakeModel, servers: None
+) -> None:
     custom = "/api/assistant/accounts/custom"
     client.patch(custom, json={"base_url": "http://one/v1", "api_key": "secret-key-1"})
     client.patch(custom, json={"model": "model-a"})
@@ -195,19 +207,32 @@ def test_a_key_is_never_sent_to_a_new_address(client: TestClient, model: FakeMod
 @pytest.mark.parametrize(
     ("provider", "url"),
     [
-        ("custom", "localhost:11434"),
-        ("custom", "file:///etc/passwd"),
-        ("custom", "http://user:pass@host/v1"),
-        ("custom", "http://host:port/v1"),
-        ("openai", "http://localhost/v1"),
+        ("custom", "http://localhost:11434/v1/admin"),
+        ("custom", "http://localhost:11434@evil/v1"),
+        ("custom", "http://postgres:5432"),
+        ("custom", ""),
+        ("openai", "http://localhost:11434/v1"),
     ],
 )
-def test_bad_addresses_are_refused(
-    client: TestClient, model: FakeModel, provider: str, url: str
+def test_only_listed_servers_can_be_used(
+    client: TestClient, model: FakeModel, servers: None, provider: str, url: str
 ) -> None:
     response = client.patch(f"/api/assistant/accounts/{provider}", json={"base_url": url})
     assert response.status_code == 400
     assert model.connections == []
+
+
+def test_a_server_taken_off_the_list_is_no_longer_called(
+    client: TestClient, model: FakeModel, servers: None
+) -> None:
+    custom = "/api/assistant/accounts/custom"
+    model.models = ["llama"]
+    assert client.patch(custom, json={"base_url": "http://one/v1"}).status_code == 200
+    client.app.dependency_overrides.pop(get_settings)  # type: ignore[attr-defined]
+    saved = client.get("/api/assistant/settings").json()
+    assert saved["custom_servers"] == []
+    assert account_of(saved, "custom")["connected"] is False
+    assert client.get(f"{custom}/models").status_code == 400
 
 
 def test_models_need_a_connected_provider(client: TestClient, model: FakeModel) -> None:

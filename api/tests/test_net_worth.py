@@ -6,7 +6,8 @@ from sqlalchemy.orm import Session
 
 from tally.models import Account, BalanceSnapshot
 from tally.models.enums import AccountType
-from tally.services.net_worth import net_worth_history
+from tally.services.accounts import record_balance
+from tally.services.net_worth import added_worth, net_worth_history
 
 
 def snapshot(db: Session, account: Account, day: int, balance: str) -> None:
@@ -48,3 +49,18 @@ def test_range_uses_older_snapshots_and_starts_with_the_first(db: Session) -> No
     snapshot(db, account, 5, "100")
     assert history(db, 1, 6) == {5: 100, 6: 100}
     assert history(db, 8, 9) == {8: 100, 9: 100}
+
+
+def test_a_new_account_is_told_apart_from_a_gain(db: Session) -> None:
+    start, later, end = date(2026, 11, 1), date(2026, 12, 1), date(2026, 12, 23)
+    first, card, closed = (
+        make_account(db),
+        make_account(db, type=AccountType.CREDIT),
+        make_account(db, closed_at=date(2026, 12, 10)),
+    )
+    record_balance(db, first, Decimal(100), start)
+    record_balance(db, first, Decimal(150), later)
+    record_balance(db, card, Decimal(30), later)
+    record_balance(db, card, Decimal(80), end)
+    record_balance(db, closed, Decimal(999), later)
+    assert added_worth(db, start, end) == -30

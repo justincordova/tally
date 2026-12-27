@@ -4,6 +4,8 @@ services:
   postgres:
     image: postgres:18-alpine
     restart: unless-stopped
+    # Keeps queries and the private values in them out of the logs.
+    command: ["postgres", "-c", "log_error_verbosity=terse", "-c", "log_min_error_statement=panic"]
     environment:
       POSTGRES_USER: tally
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tally-demo-only}
@@ -28,6 +30,7 @@ services:
       TIMEZONE: ${TIMEZONE:-America/New_York}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       ALLOW_SIGNUPS: ${ALLOW_SIGNUPS:-true}
+      ASSISTANT_SERVERS: ${ASSISTANT_SERVERS:-}
       PLAID_CLIENT_ID: ${PLAID_CLIENT_ID:-}
       PLAID_SECRET: ${PLAID_SECRET:-}
       TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:-}

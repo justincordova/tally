@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from tally.assistant.openai_sdk import CompatibleClient
 from tally.assistant.providers import Connection
-from tally.config import LogLevel, Settings
+from tally.config import LogLevel, Settings, get_settings
 from tally.log import HANDLER_NAME, SafeFormatter, setup_logging
 from tally.main import create_app
 from tally.plaid import sync
@@ -118,8 +118,9 @@ def test_login_changes_are_noted_without_values(client: TestClient, logs: String
     edit = {"email": "new@example.com", "new_password": "a better password"}
     client.patch("/api/auth/profile", json=edit | {"current_password": "wrong"})
     client.patch("/api/auth/profile", json=edit | {"current_password": PASSWORD})
-    refused, email, password = lines(logs, "tally.routes.auth")
-    assert "wrong password" in refused
+    [refused] = lines(logs, "tally.services.auth")
+    email, password = lines(logs, "tally.routes.auth")
+    assert "Password check failed" in refused
     assert "Email changed" in email
     assert "Password changed" in password
     assert "new@example.com" not in logs.getvalue()
@@ -213,6 +214,8 @@ def test_a_failed_answer_logs_no_question_key_or_data(
         return httpx2.Response(500, json={"error": {"message": "Private Clinic 4321.09"}})
 
     use_model(client, httpx2.MockTransport(reply))
+    settings = get_settings().model_copy(update={"assistant_servers": "http://local"})
+    client.app.dependency_overrides[get_settings] = lambda: settings  # type: ignore[attr-defined]
     edit = {"api_key": "sk-private-key", "base_url": "http://local"}
     assert client.patch("/api/assistant/accounts/custom", json=edit).status_code == 200
     client.patch("/api/assistant/settings", json={"provider": "custom"})

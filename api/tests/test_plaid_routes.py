@@ -260,3 +260,27 @@ def test_a_plaid_failure_is_logged_by_its_code(
     assert "PlaidError: Plaid could not complete the request (INTERNAL_SERVER_ERROR)" in (
         logs.getvalue()
     )
+
+
+def test_a_bank_with_an_unreadable_connection_can_still_be_removed(
+    client: TestClient, db: Session, plaid: FakePlaid
+) -> None:
+    item = linked_bank(db)
+    assert client.get("/api/plaid/items").json()["items"][0]["readable"] is True
+    lost = SecretStr(Fernet.generate_key().decode())
+    use_settings(client, make_settings(token_encryption_key=lost))
+    assert client.get("/api/plaid/items").json()["items"][0]["readable"] is False
+    url = f"/api/plaid/items/{item.id}?keep_history=true"
+    assert client.delete(url).status_code == 409
+    assert client.delete(f"{url}&only_here=true").status_code == 204
+    assert plaid.removed == []
+    assert client.get("/api/plaid/items").json()["recorded_count"] == 1
+
+
+def test_plaid_is_always_told_while_the_connection_can_be_read(
+    client: TestClient, db: Session, plaid: FakePlaid
+) -> None:
+    item = linked_bank(db)
+    url = f"/api/plaid/items/{item.id}?keep_history=true&only_here=true"
+    assert client.delete(url).status_code == 204
+    assert len(plaid.removed) == 1

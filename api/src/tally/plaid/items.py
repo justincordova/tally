@@ -50,6 +50,17 @@ def read_access_token(item: PlaidItem, settings: Settings) -> str:
         ) from None
 
 
+def has_readable_token(item: PlaidItem, settings: Settings) -> bool:
+    """False after TOKEN_ENCRYPTION_KEY was changed or lost."""
+    if settings.token_encryption_key is None:
+        return False
+    try:
+        read_access_token(item, settings)
+    except ConflictError:
+        return False
+    return True
+
+
 def find_item(db: Session, item_id: int) -> PlaidItem:
     item = db.get(PlaidItem, item_id)
     if item is None or item.removed_at is not None:
@@ -135,10 +146,16 @@ def remove_item(
     item: PlaidItem,
     today: date,
     keep_history: bool,
+    only_here: bool = False,
 ) -> None:
-    """Disconnect a bank and close its accounts. The caller holds the sync lock and commits."""
+    """Disconnect a bank and close its accounts. The caller holds the sync lock and commits.
+
+    `only_here` gives up on telling Plaid if the token can't be read. The user then has to end
+    the access at the bank.
+    """
     try:
-        client.remove_item(read_access_token(item, settings))
+        if not only_here or has_readable_token(item, settings):
+            client.remove_item(read_access_token(item, settings))
     except PlaidError as error:
         if error.code not in ALREADY_REMOVED:
             raise

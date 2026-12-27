@@ -17,6 +17,7 @@ from tally.models.enums import AccountType, RunKind, TransactionSource
 from tally.ownership import owner_of
 from tally.recurring.service import refresh_recurring
 from tally.services import runs
+from tally.services.accounts import review_history
 from tally.services.categorize import categorize
 from tally.services.csv_file import (
     CsvMapping,
@@ -112,13 +113,16 @@ def mark_duplicates(db: Session, account: Account, rows: Sequence[ParsedRow]) ->
             )
         )
     )
+    in_file = {row.fingerprint for row in rows}
     existing: dict[Decimal, list[Transaction]] = {}
     for transaction in db.scalars(
         select(Transaction)
         .where(Transaction.account_id == account.id, Transaction.removed_at.is_(None))
         .order_by(Transaction.posted_date, Transaction.id)
     ):
-        existing.setdefault(transaction.amount, []).append(transaction)
+        # A saved row that this file repeats exactly can't also be a different row's duplicate.
+        if transaction.csv_fingerprint not in in_file:
+            existing.setdefault(transaction.amount, []).append(transaction)
     for row in rows:
         if row.fingerprint in imported:
             row.status = RowStatus.DUPLICATE
@@ -193,8 +197,10 @@ def save_rows(
         for row in chosen
     ]
     categorize(db, transactions)
-    db.add_all(transactions)
     account = get_csv_account(db, account_id)
+    for transaction in transactions:
+        review_history(transaction, account)
+    db.add_all(transactions)
     account.csv_mapping = mapping.model_dump(mode="json")
     db.flush()
     refresh_recurring(db, today)

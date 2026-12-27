@@ -71,7 +71,7 @@ def test_vanished_series_ends_and_releases_its_charges(db: Session) -> None:
 def test_overdue_series_ends_and_can_become_active_again(db: Session) -> None:
     account = make_account(db)
     add_monthly(db, account)
-    refresh_recurring(db, date(2027, 1, 16))
+    refresh_recurring(db, date(2027, 2, 1))
     assert all_series(db)[0].status == SeriesStatus.ENDED
     make_transaction(db, account, "-30", date(2027, 1, 8), merchant="Gym")
     refresh_recurring(db, date(2027, 1, 16))

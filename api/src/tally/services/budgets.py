@@ -1,3 +1,4 @@
+from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -10,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from tally.clock import add_months, month_start
 from tally.errors import NotFoundError, TallyError
-from tally.models import Budget, Category
+from tally.models import Budget, Category, Transaction
 from tally.models.enums import CategoryKind
 from tally.ownership import owner_of
 from tally.services.reporting import reporting_lines
@@ -18,6 +19,8 @@ from tally.services.reporting import reporting_lines
 ZERO = Decimal(0)
 CLOSE_TO_LIMIT = Decimal("0.9")
 AVERAGE_MONTHS = 3
+# Used instead when most recent months are empty, so a trip or a yearly bill is spread out.
+LONG_AVERAGE_MONTHS = 12
 
 # Net spending by category and month. None is uncategorized spending.
 Spending = Mapping[tuple[int | None, date], Decimal]
@@ -104,15 +107,24 @@ def carry_into(
     return carry
 
 
-def recent_average(category: Category, spending: Spending, end: date) -> Decimal | None:
-    """Average the three months before `end`, or fewer if the first spending is more recent."""
-    months = [add_months(end, -back) for back in range(AVERAGE_MONTHS, 0, -1)]
-    spent = [spending.get((category.id, earlier)) for earlier in months]
-    first = next((index for index, total in enumerate(spent) if total is not None), None)
-    if first is None:
+def finished_months(db: Session, end: date, count: int = LONG_AVERAGE_MONTHS) -> list[date]:
+    """Up to `count` months before `end`, beginning with the user's first transaction."""
+    first = db.scalar(
+        select(func.min(Transaction.effective_date)).where(Transaction.removed_at.is_(None))
+    )
+    months = [add_months(end, -back) for back in range(count, 0, -1)]
+    return [month for month in months if first and month >= month_start(first)]
+
+
+def usual_month(totals: Mapping[date, Decimal], months: Sequence[date]) -> Decimal | None:
+    """Average the last three of these months, or all of them if it doesn't happen most months."""
+    counted = months[-AVERAGE_MONTHS:]
+    if 2 * sum(month in totals for month in counted) <= len(counted):
+        counted = months
+    if not any(month in totals for month in counted):
         return None
-    counted = [total or ZERO for total in spent[first:]]
-    return (sum(counted, ZERO) / len(counted)).quantize(Decimal("0.01"), ROUND_HALF_UP)
+    total = sum((totals.get(month, ZERO) for month in counted), ZERO)
+    return (total / len(counted)).quantize(Decimal("0.01"), ROUND_HALF_UP)
 
 
 def budget_status(available: Decimal, net_spending: Decimal) -> BudgetStatus:
@@ -171,7 +183,7 @@ def category_budget(
 
 
 def read_month(db: Session, month: date, today: date) -> BudgetMonth:
-    """Build one month from history. Always three queries, however long the history is."""
+    """Build one month from history. Always four queries, however long the history is."""
     # The current month isn't over, so it says nothing about a usual one.
     average_end = min(month, month_start(today))
     categories = db.scalars(
@@ -183,11 +195,15 @@ def read_month(db: Session, month: date, today: date) -> BudgetMonth:
     carry_months = [first_carry_month(row, budgets.get(row.id, [])) for row in categories]
     start = min(
         [
-            add_months(average_end, -AVERAGE_MONTHS),
+            add_months(average_end, -LONG_AVERAGE_MONTHS),
             *(first for first in carry_months if first is not None),
         ]
     )
     spending = load_spending(db, start, add_months(month, 1))
+    by_category: dict[int | None, dict[date, Decimal]] = defaultdict(dict)
+    for (category_id, spent_in), total in spending.items():
+        by_category[category_id][spent_in] = total
+    finished = finished_months(db, average_end)
 
     rows = [
         category_budget(
@@ -195,7 +211,7 @@ def read_month(db: Session, month: date, today: date) -> BudgetMonth:
             budgets.get(row.id, []),
             spending,
             month,
-            recent_average(row, spending, average_end),
+            usual_month(by_category[row.id], finished),
         )
         for row in categories
     ]
@@ -205,7 +221,7 @@ def read_month(db: Session, month: date, today: date) -> BudgetMonth:
 
 
 def average_income(db: Session, month: date, today: date) -> Decimal | None:
-    """Average the finished months `recent_average` uses, counting from the first with income."""
+    """What a usual month brings in, worked out like usual spending."""
     end = min(month, month_start(today))
     lines = reporting_lines()
     received = cast(func.date_trunc("month", lines.c.date), Date)
@@ -213,16 +229,14 @@ def average_income(db: Session, month: date, today: date) -> Decimal | None:
         select(received, func.sum(lines.c.amount))
         .where(
             lines.c.kind == CategoryKind.INCOME,
-            lines.c.date >= add_months(end, -AVERAGE_MONTHS),
+            lines.c.date >= add_months(end, -LONG_AVERAGE_MONTHS),
             lines.c.date < end,
         )
         .group_by(received)
     )
-    totals = {received_in: total for received_in, total in rows}
-    if not totals:
-        return None
-    months = sum(add_months(end, -back) >= min(totals) for back in range(1, AVERAGE_MONTHS + 1))
-    return (sum(totals.values(), ZERO) / months).quantize(Decimal("0.01"), ROUND_HALF_UP)
+    return usual_month(
+        {received_in: total for received_in, total in rows}, finished_months(db, end)
+    )
 
 
 def set_budget(db: Session, category_id: int, month: date, amount: Decimal | None) -> None:
@@ -241,6 +255,15 @@ def set_budget(db: Session, category_id: int, month: date, amount: Decimal | Non
             index_elements=[Budget.category_id, Budget.month], set_={"amount": amount}
         )
     )
+
+
+def set_budget_once(db: Session, category_id: int, month: date, amount: Decimal | None) -> None:
+    """Apply an amount to this month only. The next month goes on as it was."""
+    following = add_months(month, 1)
+    rows = load_budgets(db, following).get(category_id, [])
+    set_budget(db, category_id, month, amount)
+    if not rows or rows[-1].month != following:
+        set_budget(db, category_id, following, budget_in(rows, following))
 
 
 def clear_budget(db: Session, category_id: int, month: date) -> None:

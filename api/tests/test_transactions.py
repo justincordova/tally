@@ -87,6 +87,9 @@ def test_row_shows_account_category_and_original_values(client: TestClient, db: 
             "currency": "USD",
             "effective_date": "2026-12-01",
             "posted_date": "2026-12-01",
+            "bank_date": "2026-12-01",
+            "counted_on": None,
+            "source": "demo",
             "amount": "-12.50",
             "merchant": "Cafe",
             "description": "CAFE 0042 NYC",
@@ -447,3 +450,12 @@ def test_splits_need_known_categories_and_a_visible_transaction(
     parts = [{"amount": "-2", "category_id": 999}, {"amount": "-3"}]
     assert client.put(f"{URL}/1/splits", json={"splits": parts}).status_code == 404
     assert client.put(f"{URL}/2/splits", json={"splits": []}).status_code == 404
+
+
+def test_an_amount_range_can_ignore_the_direction(client: TestClient, db: Session) -> None:
+    account = make_account(db)
+    out, back = make_transaction(db, account, "-20"), make_transaction(db, account, "25")
+    make_transaction(db, account, "-90")
+    db.commit()
+    found = ids(client, amount_min="10", amount_max="50", either_direction=True)
+    assert sorted(found) == [out.id, back.id]

@@ -29,6 +29,7 @@ class TransactionSource(StrEnum):
     PLAID = "plaid"
     CSV = "csv"
     DEMO = "demo"
+    MANUAL = "manual"
 
 
 class RuleField(StrEnum):
@@ -44,6 +45,7 @@ class RuleMatch(StrEnum):
 
 class Cadence(StrEnum):
     WEEKLY = "weekly"
+    BIWEEKLY = "biweekly"
     MONTHLY = "monthly"
     QUARTERLY = "quarterly"
     HALF_YEARLY = "half_yearly"

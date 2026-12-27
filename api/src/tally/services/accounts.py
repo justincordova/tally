@@ -7,8 +7,9 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, joinedload
 
+from tally.clock import month_start, utc_now
 from tally.errors import NotFoundError, TallyError
-from tally.models import Account, BalanceSnapshot
+from tally.models import Account, BalanceSnapshot, Transaction
 from tally.models.enums import AccountType
 from tally.ownership import owner_of
 from tally.schemas import Currency, Money, Name, PatchModel
@@ -45,6 +46,15 @@ def record_balance(db: Session, account: Account, balance: Decimal, today: date)
         .values(user_id=owner_of(db), account_id=account.id, date=today, balance=balance)
         .on_conflict_do_update(index_elements=["account_id", "date"], set_={"balance": balance})
     )
+
+
+def review_history(transaction: Transaction, account: Account) -> None:
+    """Mark a new transaction reviewed if it is older than the month its account was added.
+
+    Otherwise a new bank would put years of history in the inbox.
+    """
+    if transaction.effective_date < month_start(account.created_at.date()):
+        transaction.reviewed_at = utc_now()
 
 
 def create_csv_account(

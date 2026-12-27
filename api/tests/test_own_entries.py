@@ -1,0 +1,195 @@
+"""What the user adds or sets by hand: transactions, dates, and bills."""
+
+from datetime import date
+from decimal import Decimal
+from typing import Any
+
+import pytest
+from factories import make_account, make_transaction
+from fake_plaid import make_item
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from tally.clock import add_months
+from tally.models import Account, RecurringSeries, Transaction
+from tally.models.enums import AccountType
+from tally.recurring.service import refresh_recurring
+from tally.services.default_categories import seed_categories
+
+URL = "/api/transactions"
+TODAY = date(2026, 12, 23)
+
+
+def add(client: TestClient, account: Account, amount: str = "-1", **values: Any) -> Any:
+    body = {
+        "account_id": account.id,
+        "amount": amount,
+        "description": "Lunch",
+        "date": "2026-12-20",
+    }
+    return client.post(URL, json=body | values)
+
+
+def balance(db: Session, account: Account) -> Decimal | None:
+    db.expire_all()
+    return account.current_balance
+
+
+@pytest.mark.parametrize(
+    ("kind", "before", "after"),
+    [(AccountType.DEPOSITORY, 100, 88), (AccountType.CREDIT, 100, 112)],
+)
+def test_an_added_transaction_moves_the_balance_until_it_is_deleted(
+    client: TestClient, db: Session, kind: AccountType, before: int, after: int
+) -> None:
+    dining = seed_categories(db)["Dining"]
+    account = make_account(db, type=kind, current_balance=before)
+    db.commit()
+    response = add(client, account, "-12", category_id=dining.id, notes="with Sam")
+    assert response.status_code == 201
+    row = response.json()
+    assert (row["source"], row["reviewed"], row["notes"]) == ("manual", True, "with Sam")
+    assert row["category"]["name"] == "Dining"
+    assert balance(db, account) == after
+
+    assert client.delete(f"{URL}/{row['id']}").status_code == 204
+    assert balance(db, account) == before
+    assert client.get(URL).json()["items"] == []
+
+
+def test_the_balance_can_be_left_alone(client: TestClient, db: Session) -> None:
+    account = make_account(db, current_balance=100)
+    db.commit()
+    row = add(client, account, "-12", change_balance=False).json()
+    assert balance(db, account) == 100
+    client.delete(f"{URL}/{row['id']}")
+    assert balance(db, account) == 100
+
+
+@pytest.mark.parametrize("values", [{"amount": "0"}, {"date": "2026-12-24"}, {"description": ""}])
+def test_impossible_transactions_are_refused(
+    client: TestClient, db: Session, values: dict[str, Any]
+) -> None:
+    account = make_account(db)
+    db.commit()
+    assert add(client, account, **values).status_code in (400, 422)
+    assert db.scalars(select(Transaction)).all() == []
+
+
+def test_bank_accounts_and_rows_are_left_to_the_bank(client: TestClient, db: Session) -> None:
+    bank = make_account(db, plaid_item_id=make_item(db).id)
+    row = make_transaction(db, bank, "-5")
+    db.commit()
+    assert add(client, bank, "-1").status_code == 400
+    assert client.delete(f"{URL}/{row.id}").status_code == 400
+    assert len(db.scalars(select(Transaction)).all()) == 1
+
+
+def test_counting_in_another_month_moves_the_budget_but_not_the_bank_date(
+    client: TestClient, db: Session
+) -> None:
+    dining = seed_categories(db)["Dining"]
+    row = make_transaction(
+        db, make_account(db), "-40", date(2026, 12, 1), user_category_id=dining.id
+    )
+    db.commit()
+
+    def spent(month: str) -> str:
+        body = client.get("/api/budgets", params={"month": month}).json()
+        [found] = [item for item in body["categories"] if item["category_id"] == dining.id]
+        return str(found["net_spending"])
+
+    moved = client.patch(f"{URL}/{row.id}", json={"counted_on": "2026-11-30"}).json()
+    assert (moved["effective_date"], moved["bank_date"]) == ("2026-11-30", "2026-12-01")
+    assert (spent("2026-11"), spent("2026-12")) == ("40.00", "0.00")
+    back = client.patch(f"{URL}/{row.id}", json={"counted_on": None}).json()
+    assert (back["effective_date"], back["counted_on"]) == ("2026-12-01", None)
+    assert (spent("2026-11"), spent("2026-12")) == ("0.00", "40.00")
+
+
+def monthly(db: Session, account: Account, merchant: str, *amounts: str) -> list[Transaction]:
+    """One charge on the 5th of each month, the last one in December."""
+    return [
+        make_transaction(
+            db, account, amount, add_months(TODAY, -back).replace(day=5), merchant=merchant
+        )
+        for back, amount in zip(range(len(amounts) - 1, -1, -1), amounts, strict=True)
+    ]
+
+
+def repeat(client: TestClient, row: Transaction, **values: Any) -> Any:
+    body = {
+        "transaction_id": row.id,
+        "cadence": "monthly",
+        "amount": "-80.00",
+        "next_date": "2027-01-05",
+    }
+    return client.post("/api/recurring", json=body | values)
+
+
+def test_a_bill_set_by_hand_follows_its_next_charges(client: TestClient, db: Session) -> None:
+    account = make_account(db)
+    [row] = monthly(db, account, "Piano Lessons", "-80")
+    db.commit()
+    response = repeat(client, row)
+    assert response.status_code == 201
+    series = response.json()
+    assert (series["manual"], series["status"]) == (True, "active")
+
+    paid = make_transaction(db, account, "-85", date(2027, 1, 6), merchant="Piano Lessons")
+    refresh_recurring(db, date(2027, 1, 7))
+    saved = db.get_one(RecurringSeries, series["id"])
+    assert (paid.recurring_series_id, saved.expected_amount) == (saved.id, -85)
+    assert (saved.next_date.month, saved.status) == (2, "active")
+
+    # Nothing arrives, and it keeps going instead of ending.
+    refresh_recurring(db, date(2027, 6, 1))
+    assert saved.next_date >= date(2027, 5, 5)
+    assert saved.status == "active"
+
+
+def test_it_takes_over_what_tally_found_and_gives_it_back(client: TestClient, db: Session) -> None:
+    rows = monthly(db, make_account(db), "City Gym", *["-30"] * 5)
+    refresh_recurring(db, TODAY)
+    db.commit()
+    [found] = client.get("/api/recurring").json()
+    changed = repeat(client, rows[-1], amount="-35.00", next_date="2027-01-08").json()
+    assert (changed["id"], changed["expected_amount"]) == (found["id"], "-35.00")
+    assert len(client.get("/api/recurring").json()) == 1
+
+    assert client.delete(f"/api/recurring/{changed['id']}").status_code == 204
+    [again] = client.get("/api/recurring").json()
+    assert (again["manual"], again["expected_amount"]) == (False, "-30.00")
+    assert client.delete(f"/api/recurring/{again['id']}").status_code == 400
+
+
+def test_one_charge_of_a_varying_bill_does_not_list_it_twice(
+    client: TestClient, db: Session
+) -> None:
+    rows = monthly(db, make_account(db), "Electric", "-80", "-88", "-83", "-90", "-84", "-86")
+    refresh_recurring(db, TODAY)
+    db.commit()
+    assert repeat(client, rows[-1]).status_code == 201
+    assert len(client.get("/api/recurring").json()) == 1
+
+
+@pytest.mark.parametrize("values", [{"amount": "80.00"}, {"next_date": "2026-12-05"}])
+def test_impossible_bills_are_refused(
+    client: TestClient, db: Session, values: dict[str, Any]
+) -> None:
+    [row] = monthly(db, make_account(db), "Piano Lessons", "-80")
+    db.commit()
+    assert repeat(client, row, **values).status_code == 400
+    assert client.get("/api/recurring").json() == []
+
+
+def test_transfers_and_income_cannot_be_bills(client: TestClient, db: Session) -> None:
+    transfer = seed_categories(db)["Transfer"]
+    account = make_account(db)
+    rows = [
+        make_transaction(db, account, "-80", user_category_id=transfer.id),
+        make_transaction(db, account, "80"),
+    ]
+    db.commit()
+    assert [repeat(client, row).status_code for row in rows] == [400, 400]

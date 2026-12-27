@@ -44,6 +44,8 @@ class Settings(BaseSettings):
     token_encryption_key: SecretStr | None = None
     allow_production_linking: bool = False
     allow_signups: bool = True
+    # Anyone with an account can make Tally call these, so only the owner's .env can add one.
+    assistant_servers: str = ""
 
     backup_encryption_key: SecretStr | None = None
     backup_dir: Path = Path("backups")
@@ -87,6 +89,11 @@ class Settings(BaseSettings):
                 "COMPOSE_FILE=compose.yml:compose.production.yml in .env"
             )
         return self
+
+    @property
+    def custom_servers(self) -> list[str]:
+        addresses = (address.strip().rstrip("/") for address in self.assistant_servers.split(","))
+        return [address for address in addresses if address]
 
     @property
     def is_demo(self) -> bool:

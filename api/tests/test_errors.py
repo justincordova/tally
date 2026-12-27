@@ -9,7 +9,7 @@ from factories import make_account, make_transaction
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
-from sqlalchemy import create_engine, func, select, text
+from sqlalchemy import create_engine, func, make_url, select, text
 from sqlalchemy.exc import OperationalError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -28,7 +28,7 @@ def crash(*_: object, **__: object) -> None:
 
 
 def test_a_database_that_is_down_gives_a_503(client: TestClient, logs: StringIO) -> None:
-    address = get_settings().database_url.get_secret_value().replace(":55432", ":1")
+    address = make_url(get_settings().database_url.get_secret_value()).set(port=1)
     offline = create_engine(address)
 
     def broken_db() -> Iterator[Session]:

@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from tally.assistant.chat import ChatEvent, answer
 from tally.assistant.client import AssistantClient, AssistantError
-from tally.assistant.providers import Connection, clean_base_url, get_client
+from tally.assistant.providers import Connection, check_base_url, get_client
 from tally.assistant.settings import (
     access_of,
     load_account,
@@ -48,6 +48,7 @@ class AssistantSettingsOut(BaseModel):
     ready: bool = Field(description="True if the chosen provider is connected and has a model.")
     key_is_temporary: bool = Field(description="True if a restart forgets the keys.")
     accounts: list[AssistantAccountOut]
+    custom_servers: list[str] = Field(description="The addresses a custom server can have.")
     can_read_transactions: bool
     can_read_budgets: bool
     can_read_accounts: bool
@@ -109,6 +110,7 @@ def settings_out(db: Session, settings: Settings) -> AssistantSettingsOut:
         ),
         key_is_temporary=settings.token_encryption_key is None,
         accounts=accounts,
+        custom_servers=settings.custom_servers,
         can_read_transactions=saved.can_read_transactions,
         can_read_budgets=saved.can_read_budgets,
         can_read_accounts=saved.can_read_accounts,
@@ -150,7 +152,7 @@ def edit_account(
     if "base_url" in edit and provider != AssistantProvider.CUSTOM:
         raise TallyError("Only a custom server has an address.")
     if body.base_url is not None:
-        edit["base_url"] = clean_base_url(body.base_url)
+        edit["base_url"] = check_base_url(body.base_url, settings.custom_servers)
     account = load_account(db, provider)
     if "base_url" in edit and edit["base_url"] != account.base_url:
         # A key saved for one server is never sent to another, which has its own models too.

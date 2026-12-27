@@ -14,7 +14,7 @@ from tally.models.enums import Cadence, CategoryKind, SeriesStatus
 from tally.recurring.schedule import due_dates, monthly_cost
 from tally.recurring.service import found_dates
 from tally.services.budgets import ZERO, BudgetMonth, BudgetStatus, CategoryBudget, read_month
-from tally.services.net_worth import NetWorthPoint, net_worth_history
+from tally.services.net_worth import NetWorthPoint, added_worth, net_worth_history
 from tally.services.reporting import reporting_lines
 from tally.services.transactions import count_unreviewed
 
@@ -58,6 +58,15 @@ class DueBill:
     date: date
     amount: Decimal
     overdue: bool
+
+
+@dataclass(frozen=True, slots=True)
+class PlannedBill:
+    series_id: int
+    category_id: int
+    merchant: str
+    date: date
+    amount: Decimal
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,6 +135,7 @@ class Dashboard:
     cash_flow: list[MonthFlow]
     net_worth: Decimal | None
     net_worth_history: list[NetWorthPoint]
+    net_worth_added: Decimal
 
 
 def month_end(month: date) -> date:
@@ -227,6 +237,30 @@ def due_bills(bills: dict[int, RecurringSeries], today: date) -> list[DueBill]:
     return sorted(due, key=lambda bill: (bill.date, bill.expected_on, bill.merchant))
 
 
+def planned_bills(db: Session, month: date, today: date) -> list[PlannedBill]:
+    """Bills still to come in a month, under the category of their latest charge."""
+    if month < month_start(today):
+        return []
+    bills = load_bills(db)
+    lines = reporting_lines()
+    category_of = {
+        series_id: category_id
+        for series_id, category_id in db.execute(
+            select(lines.c.recurring_series_id, lines.c.category_id)
+            .where(lines.c.recurring_series_id.in_(bills), lines.c.kind == CategoryKind.EXPENSE)
+            .order_by(lines.c.date, lines.c.transaction_id, lines.c.amount.desc())
+        )
+    }
+    planned = [
+        PlannedBill(series.id, category_id, series.merchant, day, series.expected_amount)
+        for series in bills.values()
+        if (category_id := category_of.get(series.id)) is not None
+        for day in due_dates(series.next_date, series.cadence, today, month_end(month))
+        if day >= month
+    ]
+    return sorted(planned, key=lambda bill: (bill.date, bill.merchant))
+
+
 def budgeted_shares(
     db: Session, series_ids: Sequence[int], budgeted: frozenset[int]
 ) -> dict[int, Decimal]:
@@ -294,7 +328,11 @@ def categories_ahead(
     end, last_end = month_end(month), month_end(last_month)
     if month == month_start(today):
         end, last_end = today, min(last_end, last_month + (today - month))
-    earlier = load_lines(db, last_month, last_end)
+    whole_month = load_lines(db, last_month, month_end(last_month))
+    if not whole_month:
+        # Nothing is known about last month, so everything would look like an increase.
+        return []
+    earlier = [line for line in whole_month if line.date <= last_end]
 
     def totals(rows: Sequence[Line]) -> dict[int, Decimal]:
         spent: dict[int, Decimal] = defaultdict(Decimal)
@@ -408,7 +446,8 @@ def read_dashboard(db: Session, month: date, today: date) -> Dashboard:
         paces = read_pace(budget, lines, bills, still_due, today)
         pace = paces[today.day - 1]
         left_after_bills = (budget.left - sum(still_due.values(), ZERO)).quantize(CENT)
-    worth = net_worth_history(db, today - timedelta(days=NET_WORTH_DAYS - 1), today)
+    worth_start = today - timedelta(days=NET_WORTH_DAYS - 1)
+    worth = net_worth_history(db, worth_start, today)
     return Dashboard(
         month=month,
         today=today,
@@ -433,4 +472,5 @@ def read_dashboard(db: Session, month: date, today: date) -> Dashboard:
         cash_flow=cash_flow(db, month),
         net_worth=worth[-1].amount if worth else None,
         net_worth_history=worth,
+        net_worth_added=added_worth(db, worth_start, today),
     )

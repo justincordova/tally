@@ -4,6 +4,7 @@ from datetime import timedelta
 from typing import cast
 
 import pytest
+from conftest import EMAIL, PASSWORD
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import SecretStr, ValidationError
@@ -254,3 +255,22 @@ def test_login_works_again_after_the_waiting_time(
 def log_in(client: TestClient) -> int:
     body = {"email": "test@example.com", "password": "correct horse battery"}
     return client.post("/api/auth/login", json=body).status_code
+
+
+def test_parallel_first_signups_create_one_account(anonymous: TestClient, nobody: None) -> None:
+    closed = get_settings().model_copy(update={"allow_signups": False})
+    cast(FastAPI, anonymous.app).dependency_overrides[get_settings] = lambda: closed
+    bodies = [NEW | {"email": f"person{number}@example.com"} for number in range(4)]
+    with ThreadPoolExecutor(4) as pool:
+        replies = list(pool.map(lambda body: anonymous.post("/api/auth/signup", json=body), bodies))
+    assert sorted(reply.status_code for reply in replies) == [200, 403, 403, 403]
+
+
+def test_a_flood_of_logins_is_turned_away(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("tally.services.auth.ATTEMPT_WAIT_SECONDS", 0.01)
+    limiter = cast(FastAPI, client.app).state.login_limiter
+    with limiter.one_attempt():
+        response = client.post("/api/auth/login", json={"email": EMAIL, "password": PASSWORD})
+    assert response.status_code == 429

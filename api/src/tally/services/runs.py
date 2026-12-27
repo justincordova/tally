@@ -71,9 +71,8 @@ def latest_run(db: Session, kind: RunKind, plaid_item_id: int | None = None) -> 
 
 
 def recent_runs(db: Session, limit: int, kind: RunKind | None = None) -> Sequence[SyncRun]:
-    query = select(SyncRun).order_by(SyncRun.id.desc()).limit(limit)
-    if kind is not None:
-        query = query.where(SyncRun.kind == kind)
+    chosen = SyncRun.kind == kind if kind is not None else SyncRun.kind != RunKind.BACKUP
+    query = select(SyncRun).where(chosen).order_by(SyncRun.id.desc()).limit(limit)
     return db.scalars(query).all()
 
 

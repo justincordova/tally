@@ -326,6 +326,7 @@ def test_a_bill_does_not_hide_other_spending_in_its_category(
     db: Session, account: Account, categories: dict[str, Category]
 ) -> None:
     dining = categories["Dining"]
+    make_transaction(db, account, "-1", NOV, **REVIEWED)
     series = make_series(db, date(2027, 1, 4), expected_amount=Decimal(-12))
     for amount, series_id in (("-12", series.id), ("-900", None)):
         make_transaction(
@@ -370,6 +371,7 @@ def test_items_to_review_only_take_a_space_left_over(
     db: Session, account: Account, categories: dict[str, Category]
 ) -> None:
     names = ("Dining", "Gas", "Travel")
+    make_transaction(db, account, "-1", NOV, **REVIEWED)
     for name, amount in zip(names, ("-90", "-80", "-70"), strict=True):
         make_transaction(db, account, amount, user_category_id=categories[name].id)
     changes = december(db).changes

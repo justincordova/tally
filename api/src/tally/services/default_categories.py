@@ -108,14 +108,26 @@ DEFAULTS: list[tuple[str, str, str, CategoryKind, list[str]]] = [
     ("Loan payment", "Money", "hand-coins", EXPENSE, ["LOAN_PAYMENTS"]),
     ("Taxes", "Money", "landmark", EXPENSE, ["GOVERNMENT_AND_NON_PROFIT"]),
     ("Fees", "Money", "receipt", EXPENSE, ["BANK_FEES"]),
+    ("Cash", "Money", "banknote", EXPENSE, ["TRANSFER_OUT_WITHDRAWAL"]),
     ("Services", "Other", "wrench", EXPENSE, ["GENERAL_SERVICES"]),
     (
         "Transfer",
         "Transfers",
         "arrow-left-right",
         TRANSFER,
-        # Borrowed money arriving in an account is not income.
-        ["TRANSFER_IN", "TRANSFER_OUT", "LOAN_DISBURSEMENTS"],
+        # Payment apps, wires, and deposits are left out: they can be rent or a gift, so the user
+        # decides. Borrowed money arriving in an account is not income.
+        [
+            "TRANSFER_IN_ACCOUNT_TRANSFER",
+            "TRANSFER_IN_SAVINGS",
+            "TRANSFER_IN_INVESTMENT_AND_RETIREMENT_FUNDS",
+            "TRANSFER_IN_CASH_ADVANCES_AND_LOANS",
+            "TRANSFER_OUT_ACCOUNT_TRANSFER",
+            "TRANSFER_OUT_SAVINGS",
+            "TRANSFER_OUT_INVESTMENT_AND_RETIREMENT_FUNDS",
+            "TRANSFER_OUT_CRYPTO",
+            "LOAN_DISBURSEMENTS",
+        ],
     ),
     (
         "Credit card payment",

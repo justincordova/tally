@@ -17,6 +17,7 @@ services:
     environment:
       APP_MODE: production
       PRODUCTION_VOLUME: "true"
+      ALLOW_SIGNUPS: ${ALLOW_SIGNUPS:-false}
       DATABASE_URL: postgresql+psycopg://tally:${POSTGRES_PASSWORD}@postgres:5432/tally_production
       TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:?Set TOKEN_ENCRYPTION_KEY in .env}
       BACKUP_ENCRYPTION_KEY: ${BACKUP_ENCRYPTION_KEY:?Set BACKUP_ENCRYPTION_KEY in .env}

@@ -3,8 +3,10 @@ from collections.abc import Iterable, Mapping, Sequence
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from tally.models import CategoryRule, PlaidCategoryMap, Transaction
-from tally.models.enums import RuleField, RuleMatch
+from tally.models import Account, CategoryRule, PlaidCategoryMap, Transaction
+from tally.models.enums import AccountType, RuleField, RuleMatch
+
+CARD_PAYMENT = "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT"
 
 
 def load_rules(db: Session) -> Sequence[CategoryRule]:
@@ -46,8 +48,13 @@ def categorize(db: Session, transactions: Iterable[Transaction]) -> None:
         for rule in load_rules(db)
     ]
     mapping = {row.plaid_category: row.category_id for row in db.scalars(select(PlaidCategoryMap))}
+    cards = set(db.scalars(select(Account.id).where(Account.type == AccountType.CREDIT)))
     for transaction in transactions:
-        transaction.plaid_category_id = map_plaid_category(transaction.plaid_category, mapping)
+        detailed = transaction.plaid_category
+        # Seen from the card, every loan payment pays off the card, however the bank labels it.
+        if transaction.account_id in cards and detailed and detailed.startswith("LOAN_PAYMENTS"):
+            detailed = CARD_PAYMENT
+        transaction.plaid_category_id = map_plaid_category(detailed, mapping)
         texts = fold_texts(transaction)
         transaction.rule_category_id = next(
             (

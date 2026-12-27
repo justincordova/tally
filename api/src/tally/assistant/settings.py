@@ -72,8 +72,10 @@ def read_api_key(account: AssistantAccount, settings: Settings) -> str | None:
 def read_connection(account: AssistantAccount, settings: Settings) -> Connection | None:
     """How to reach the provider, or None if its key or address is missing."""
     api_key = read_api_key(account, settings)
-    needed = account.base_url if account.provider == AssistantProvider.CUSTOM else api_key
-    if needed is None:
+    if account.provider == AssistantProvider.CUSTOM:
+        if account.base_url not in settings.custom_servers:
+            return None
+    elif api_key is None:
         return None
     return Connection(account.provider, api_key, account.base_url)
 

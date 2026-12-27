@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from tally.db import get_engine
 from tally.models import Account, Budget, Category, TransactionSplit
 from tally.models.enums import CategoryKind
+from tally.recurring.service import refresh_recurring
 from tally.services.budgets import (
     BudgetStatus,
     CategoryBudget,
@@ -189,7 +190,7 @@ def test_query_count_does_not_grow_with_history(db: Session, account: Account) -
         assert read(db, categories["Dining"], DEC).carry == Decimal(50 * 35)
     finally:
         event.remove(get_engine(), "before_cursor_execute", count)
-    assert len(statements) == 3
+    assert len(statements) == 4
 
 
 def test_empty_database_has_empty_month(client: TestClient) -> None:
@@ -201,6 +202,7 @@ def test_empty_database_has_empty_month(client: TestClient) -> None:
         "left": "0.00",
         "unbudgeted_spending": "0.00",
         "average_income": None,
+        "bills": [],
         "categories": [],
     }
 
@@ -250,3 +252,72 @@ def test_clearing_a_month_brings_back_the_earlier_amount(client: TestClient, db:
     assert row("2027-02") == ("360.00", False)
     client.put(path, json={"month": "2026-12", "amount": "420"})
     assert row("2027-02") == ("420.00", False)
+
+
+def test_an_occasional_expense_is_spread_over_the_year(
+    db: Session, account: Account, dining: Category
+) -> None:
+    make_transaction(db, account, "-1", date(2025, 6, 1))
+    spend(db, account, dining, "-1200", NOV)
+    assert read(db, dining, DEC).recent_average == 100
+    # Spending in most recent months is a habit, so only those months count.
+    spend(db, account, dining, "-300", OCT)
+    assert read(db, dining, DEC).recent_average == 500
+
+
+def test_an_amount_can_apply_to_one_month(client: TestClient, db: Session) -> None:
+    dining = seed_categories(db)["Dining"]
+    db.commit()
+    path = f"/api/budgets/{dining.id}"
+
+    def amounts() -> list[str | None]:
+        return [
+            next(
+                row["budget"]
+                for row in client.get("/api/budgets", params={"month": month}).json()["categories"]
+                if row["category_id"] == dining.id
+            )
+            for month in ("2026-11", "2026-12", "2027-01")
+        ]
+
+    client.put(path, json={"month": "2026-11", "amount": "300"})
+    client.put(path, json={"month": "2026-12", "amount": "500", "only_this_month": True})
+    assert amounts() == ["300.00", "500.00", "300.00"]
+    # A next month with its own amount keeps it.
+    client.put(path, json={"month": "2027-01", "amount": "350"})
+    client.put(path, json={"month": "2026-12", "amount": "450", "only_this_month": True})
+    assert amounts() == ["300.00", "450.00", "350.00"]
+
+
+def test_several_budgets_start_together_or_not_at_all(client: TestClient, db: Session) -> None:
+    categories = seed_categories(db)
+    db.commit()
+
+    def start(*names: str) -> int:
+        budgets = [{"category_id": categories[name].id, "amount": "100"} for name in names]
+        body = {"month": "2026-12", "budgets": budgets}
+        return client.post("/api/budgets", json=body).status_code
+
+    assert start("Dining", "Transfer") == 400
+    assert client.get("/api/budgets").json()["available"] == "0.00"
+    assert start("Dining", "Groceries") == 200
+    assert client.get("/api/budgets").json()["available"] == "200.00"
+
+
+def test_planned_bills_belong_to_a_category(client: TestClient, db: Session) -> None:
+    insurance = seed_categories(db)["Insurance"]
+    account = make_account(db)
+    for month in (9, 10, 11, 12):
+        make_transaction(
+            db,
+            account,
+            "-120",
+            date(2026, month, 5),
+            merchant="Insurer",
+            user_category_id=insurance.id,
+        )
+    refresh_recurring(db, date(2026, 12, 23))
+    db.commit()
+    [bill] = client.get("/api/budgets", params={"month": "2027-01"}).json()["bills"]
+    assert (bill["category_id"], bill["merchant"]) == (insurance.id, "Insurer")
+    assert (bill["date"], bill["amount"]) == ("2027-01-05", "-120.00")

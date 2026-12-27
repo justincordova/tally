@@ -27,7 +27,7 @@ from tally.plaid.client import (
 from tally.plaid.items import read_access_token
 from tally.recurring.service import refresh_recurring
 from tally.services import runs
-from tally.services.accounts import record_balance
+from tally.services.accounts import record_balance, review_history
 from tally.services.categorize import categorize
 from tally.services.locks import sync_lock
 from tally.services.splits import change_amount
@@ -125,6 +125,8 @@ def carry_over(pending: Transaction, posted: Transaction) -> None:
     posted.notes = pending.notes
     posted.excluded = pending.excluded
     posted.reviewed_at = pending.reviewed_at
+    posted.counted_on = pending.counted_on
+    posted.set_effective_date()
     posted.splits = [
         TransactionSplit(category_id=split.category_id, amount=split.amount, note=split.note)
         for split in pending.splits
@@ -139,7 +141,7 @@ def write_original(transaction: Transaction, bank: BankTransaction) -> None:
     transaction.pending_transaction_id = bank.pending_id
     transaction.posted_date = bank.posted_date
     transaction.authorized_date = bank.authorized_date
-    transaction.effective_date = bank.authorized_date or bank.posted_date
+    transaction.set_effective_date()
     transaction.description = bank.description
     transaction.merchant = bank.merchant
     transaction.plaid_category = bank.category
@@ -198,14 +200,19 @@ def save_transactions(db: Session, update: Update, accounts: Mapping[str, Accoun
             pending = transactions.get(bank.pending_id) if bank.pending_id else None
             if pending is not None:
                 carry_over(pending, transaction)
+            else:
+                review_history(transaction, account)
             db.add(transaction)
             transactions[bank.id] = transaction
             counts.added += 1
         else:
             write_original(transaction, bank)
+            # Banks often send a transaction again without any change.
+            changed = db.is_modified(transaction) or transaction.amount != bank.amount
+            changed = changed or transaction.removed_at is not None
             change_amount(transaction, bank.amount)
             transaction.removed_at = None
-            counts.modified += 1
+            counts.modified += changed
     for transaction_id in update.removed:
         transaction = transactions.get(transaction_id)
         if transaction is not None and transaction.removed_at is None:

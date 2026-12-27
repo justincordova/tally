@@ -17,7 +17,7 @@ from statistics import mean, median_low
 
 from tally.models.enums import Cadence
 from tally.recurring.merchants import group_by_merchant
-from tally.recurring.schedule import next_charge_date
+from tally.recurring.schedule import next_charge_date, on_day
 from tally.recurring.types import Charge, DetectedSeries, PriceChange
 
 
@@ -32,6 +32,7 @@ class CadenceRule:
 
 RULES = (
     CadenceRule(Cadence.WEEKLY, days=7, tolerance=2, min_charges=4, grace_days=5),
+    CadenceRule(Cadence.BIWEEKLY, days=14, tolerance=3, min_charges=4, grace_days=7),
     CadenceRule(Cadence.MONTHLY, days=30.44, tolerance=5, min_charges=3, grace_days=10),
     CadenceRule(Cadence.QUARTERLY, days=91.31, tolerance=7, min_charges=3, grace_days=15),
     CadenceRule(Cadence.HALF_YEARLY, days=182.62, tolerance=8, min_charges=3, grace_days=20),
@@ -315,7 +316,9 @@ def build_series(key: str, match: Match, today: date) -> DetectedSeries:
         last_date=dates[-1],
         next_date=next_date,
         confidence=confidence(match),
-        active=today <= next_date + timedelta(days=match.rule.grace_days),
+        # An unpaid bill stays at least until its month ends, so it can't quietly disappear.
+        active=today
+        <= max(next_date + timedelta(days=match.rule.grace_days), on_day(next_date, 31)),
         price_changes=match.price_changes,
         charge_ids=tuple(charge.id for charge in match.charges),
     )

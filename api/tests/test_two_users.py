@@ -114,9 +114,11 @@ def first(db: Session, model: type[Any]) -> int:
 def read_everything(client: TestClient) -> dict[str, Any]:
     pages = {}
     for path in READS:
-        response = client.get(path)
+        months = {"from": "2026-01", "to": "2026-12"} if path.startswith("/api/reports") else None
+        response = client.get(path, params=months)
         assert response.status_code == 200, path
-        pages[path] = response.json()
+        is_json = response.headers["content-type"] == "application/json"
+        pages[path] = response.json() if is_json else response.text
     # The number of banks is shared on purpose, because Plaid limits the whole installation.
     del pages["/api/plaid/items"]["recorded_count"]
     return pages
@@ -172,6 +174,11 @@ def test_every_id_of_someone_else_is_refused(
     upload = {"files": {"file": ("a.csv", b"Date,Name,Amount\n2026-12-01,x,-1.00\n")}}
     form = {"account_id": str(account), "mapping": json.dumps(MAPPING)}
 
+    bill = {"cadence": "monthly", "amount": "-5", "next_date": "2027-01-01"}
+    new = {"amount": "-5", "description": "x", "date": "2026-12-01"}
+    named = {"category_id": theirs}
+    budgets = [{"category_id": category.id, "amount": "5"}, {"category_id": theirs, "amount": "5"}]
+
     requests: list[tuple[str, str, dict[str, Any]]] = [
         # Their rows, by path.
         ("get", f"/transactions/{transaction}", {}),
@@ -186,6 +193,8 @@ def test_every_id_of_someone_else_is_refused(
         ("patch", f"/rules/{their_rule}", {"json": {**pattern, "category_id": category.id}}),
         ("delete", f"/rules/{their_rule}", {}),
         ("patch", f"/recurring/{series}", {"json": {"dismissed": True}}),
+        ("delete", f"/recurring/{series}", {}),
+        ("delete", f"/transactions/{transaction}", {}),
         ("delete", f"/imports/{run}", {}),
         ("post", f"/plaid/items/{item}/repaired", {}),
         ("delete", f"/plaid/items/{item}?keep_history=false", {}),
@@ -196,6 +205,10 @@ def test_every_id_of_someone_else_is_refused(
         ("post", "/rules", {"json": {**pattern, "category_id": theirs}}),
         ("patch", f"/rules/{rule.id}", {"json": {**pattern, "category_id": theirs}}),
         ("put", "/rules/order", {"json": {"ids": [rule.id, their_rule]}}),
+        ("post", "/recurring", {"json": {**bill, "transaction_id": transaction}}),
+        ("post", "/transactions", {"json": {**new, "account_id": account}}),
+        ("post", "/transactions", {"json": {**new, "account_id": mine.account_id, **named}}),
+        ("post", "/budgets", {"json": {"month": "2026-12", "budgets": budgets}}),
         ("post", "/plaid/link-token", {"json": {"item_id": item}}),
         ("post", "/imports/inspect", {**upload, "data": {"account_id": str(account)}}),
         ("post", "/imports/preview", {**upload, "data": form}),
@@ -304,5 +317,10 @@ def test_everyone_sees_backups(client: TestClient, other: Session) -> None:
     with system_session() as system:
         system.add(SyncRun(kind=RunKind.BACKUP, status=RunStatus.SUCCEEDED))
         system.commit()
-    runs = client.get("/api/sync/runs").json()
+    runs = client.get("/api/sync/runs", params={"kind": "backup"}).json()
     assert [run["kind"] for run in runs] == ["backup"]
+
+
+def test_a_table_cannot_be_read_around_the_limit(db: Session, other: Session) -> None:
+    with pytest.raises(RuntimeError, match="Query the model"):
+        db.execute(Transaction.__table__.select())

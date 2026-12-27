@@ -83,7 +83,7 @@ Detection is a [pure function](api/src/tally/recurring/detect.py): transactions 
 3. **Check the price.** It must stay within 2% or $0.25, apart from occasional lasting changes. Those become price increases. Bills that vary, such as electricity, need at least five charges and tighter timing.
 4. **Predict the next date**, and score how confident the match is.
 
-On 44 labeled examples it scores **93.3% precision and 90.3% recall**: 28 found, 2 false alarms, and 3 missed. The false alarms are the same coffee every Saturday and a yearly birthday dinner. The misses include a subscription with only two charges so far. The examples are made up, so expect real statements to score somewhat lower. To run it yourself:
+On 44 labeled examples it scores **93.5% precision and 90.6% recall**: 29 found, 2 false alarms, and 3 missed. The false alarms are the same coffee every Saturday and a yearly birthday dinner. The misses include a subscription with only two charges so far. The examples are made up, so expect real statements to score somewhat lower. To run it yourself:
 
 ```sh
 cd api && uv run tally evaluate-recurring
@@ -113,7 +113,7 @@ The steps below set up Plaid's Sandbox, which uses test banks. For CSV files alo
 
 To stop new sign-ups, set `ALLOW_SIGNUPS=false` in `.env` and run that command again.
 
-If you forget your password, set a new one with `docker compose exec api tally create-user you@example.com`.
+If you forget your password, set a new one with `docker compose exec api tally create-user you@example.com`. The same command adds an account while sign-ups are off. `tally list-users` shows every account, and `tally delete-user` removes one with all its data.
 
 If port 8080 is still taken, the demo is running. Stop it with `docker compose -p tally-demo down`.
 
@@ -123,7 +123,7 @@ In Plaid's Sandbox, log in to any bank with `user_good` and `pass_good`.
 
 The assistant is off until you connect a provider in Settings, under Assistant. It works with your own key for Anthropic, OpenAI, Google Gemini, or OpenRouter. There you also choose the model and whether it can see your transactions, budgets, accounts, and bills. What a question needs is sent to that provider, which bills you for what you use. In demo mode, Tally forgets keys when it restarts.
 
-To keep everything on your computer, choose "Your own server" and enter the address of one that copies OpenAI's API. For [Ollama](https://ollama.com), that is `http://host.docker.internal:11434/v1`. Pick a model that supports tools.
+To keep everything on your computer, use a model server of your own that copies OpenAI's API. For [Ollama](https://ollama.com), set `ASSISTANT_SERVERS=http://host.docker.internal:11434/v1` in `.env` and start Tally again. Then choose "Your own server" in Settings, enter the same address, and pick a model that supports tools. Only addresses in that list work, so nobody with an account can make Tally call other machines on your network.
 
 ### Real accounts
 
@@ -141,7 +141,7 @@ docker volume create tally-production-postgres
 docker compose up -d --build --wait
 ```
 
-Then open Tally and create your account.
+Then open Tally and create your account. In Production, only the first account can be created on the web. Set `ALLOW_SIGNUPS=true` in `.env` to let others sign up too.
 
 Linking real banks is off until you set `ALLOW_PRODUCTION_LINKING=true`. Plaid's Trial plan allows 10 connections in total for everyone on your Tally, and removing one doesn't free its place.
 
@@ -171,7 +171,17 @@ docker compose run --rm api tally restore /backups/<file>
 docker compose up -d --wait
 ```
 
-Check that the backup file is safe before you delete anything.
+Check that the backup file is safe before you delete anything. Restoring logs everyone out.
+
+### Updating
+
+Save a backup first, because an update can change the database:
+
+```sh
+docker compose exec api tally backup
+git pull
+docker compose up -d --build --wait
+```
 
 ### When something goes wrong
 

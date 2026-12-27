@@ -1,7 +1,6 @@
 """The companies and servers that can answer, and how to reach each one."""
 
 from dataclasses import dataclass
-from urllib.parse import urlsplit
 
 from tally.assistant import openai_sdk, sdk
 from tally.assistant.client import AssistantClient
@@ -37,16 +36,9 @@ def get_client(connection: Connection) -> AssistantClient:
             return openai_sdk.CompatibleClient(openai_sdk.CUSTOM_NAME, connection.base_url, key)
 
 
-def clean_base_url(value: str) -> str:
-    problem = TallyError("Enter a full address, such as http://host.docker.internal:11434/v1.")
+def check_base_url(value: str, allowed: list[str]) -> str:
+    """Only servers listed in .env, because Tally can reach addresses its users can't."""
     url = value.strip().rstrip("/")
-    try:
-        parts = urlsplit(url)
-        _ = parts.port
-    except ValueError as error:
-        raise problem from error
-    if parts.scheme not in ("http", "https") or not parts.hostname or " " in url:
-        raise problem
-    if parts.username or parts.password or parts.query or parts.fragment:
-        raise TallyError("Leave passwords and anything after ? or # out of the address.")
+    if url not in allowed:
+        raise TallyError("Add this server to ASSISTANT_SERVERS in .env and restart Tally first.")
     return url

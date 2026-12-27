@@ -1,4 +1,5 @@
 import logging
+from collections.abc import Callable
 from datetime import date
 from typing import Annotated, Self
 
@@ -8,17 +9,16 @@ from pydantic import BaseModel, Field, StringConstraints, model_validator
 from tally.clock import today
 from tally.config import AppMode, Settings
 from tally.db import DbSession
-from tally.errors import TallyError
 from tally.models import UserSession
+from tally.plaid.client import PlaidClient, get_client
 from tally.routes.deps import AppSettings, CurrentSession, cookie_name
 from tally.schemas import PatchModel
 from tally.security import (
     MAX_PASSWORD_LENGTH,
     MIN_PASSWORD_LENGTH,
     hash_password,
-    verify_password,
 )
-from tally.services import auth
+from tally.services import auth, users
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 logger = logging.getLogger(__name__)
@@ -69,6 +69,10 @@ class ProfileEdit(PatchModel):
         return self
 
 
+class DeleteAccount(BaseModel):
+    current_password: str = Field(max_length=1024)
+
+
 class SessionInfo(BaseModel):
     user_id: int
     email: str
@@ -82,6 +86,11 @@ class SessionInfo(BaseModel):
 def get_limiter(request: Request) -> auth.LoginLimiter:
     limiter: auth.LoginLimiter = request.app.state.login_limiter
     return limiter
+
+
+def get_client_factory() -> Callable[[], PlaidClient]:
+    """Demo mode has no client, and only accounts with a linked bank need one."""
+    return get_client
 
 
 def session_info(session: UserSession, settings: Settings) -> SessionInfo:
@@ -120,7 +129,7 @@ def sign_up(
     body: SignupRequest, response: Response, db: DbSession, settings: AppSettings
 ) -> SessionInfo:
     """Create an account and log in to it. The first account can always be created."""
-    if not settings.allow_signups and auth.has_users(db):
+    if not settings.allow_signups and not auth.is_first_user(db):
         raise HTTPException(403, "New accounts are turned off on this Tally.")
     user = auth.create_user(db, body.email, body.password)
     token, session = auth.start_session(db, user, settings.session_days)
@@ -138,7 +147,7 @@ def log_in(
     settings: AppSettings,
     limiter: Annotated[auth.LoginLimiter, Depends(get_limiter)],
 ) -> SessionInfo:
-    with limiter.one_attempt:
+    with limiter.one_attempt():
         if not limiter.allowed(body.email):
             logger.warning("Login refused after too many failures")
             raise HTTPException(429, "Too many failed logins. Wait five minutes and try again.")
@@ -180,15 +189,7 @@ def edit_profile(
     """Change the display name, or the login after checking the current password."""
     user = session.user
     if body.changes_login:
-        with limiter.one_attempt:
-            if not limiter.allowed(user.email):
-                logger.warning("Login change refused after too many wrong passwords")
-                raise HTTPException(429, "Too many wrong passwords. Wait five minutes.")
-            if not verify_password(body.current_password or "", user.password_hash):
-                limiter.record_failure(user.email)
-                logger.warning("Login change refused because of a wrong password")
-                raise TallyError("Your current password isn't right.")
-            limiter.reset(user.email)
+        limiter.check_password(user, body.current_password or "")
     if body.name is not None:
         user.name = body.name
     if body.email is not None:
@@ -209,3 +210,19 @@ def edit_profile(
 def log_out_others(db: DbSession, session: CurrentSession) -> None:
     auth.end_other_sessions(db, session)
     db.commit()
+
+
+@router.post("/delete-account", status_code=204)
+def delete_account(
+    body: DeleteAccount,
+    response: Response,
+    db: DbSession,
+    session: CurrentSession,
+    settings: AppSettings,
+    limiter: Annotated[auth.LoginLimiter, Depends(get_limiter)],
+    connect: Annotated[Callable[[], PlaidClient], Depends(get_client_factory)],
+) -> None:
+    """Disconnect every bank, then delete the account and everything in it."""
+    limiter.check_password(session.user, body.current_password)
+    users.delete_user(db, session.user_id, settings, connect)
+    response.delete_cookie(cookie_name(settings), httponly=True, secure=True, samesite="strict")

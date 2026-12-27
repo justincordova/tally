@@ -31,7 +31,8 @@ def reporting_lines() -> Subquery:
     """One row per transaction, or one per split, with the total each row belongs to.
 
     `kind` is always set. Loan-account rows are transfers, and uncategorized rows count as
-    spending or income depending on direction.
+    spending or income depending on direction. Uncategorized money into a card is a transfer,
+    because it is nearly always a payment, and that is not income.
     """
     category_id = case(
         (Account.type == AccountType.LOAN, None),
@@ -48,6 +49,7 @@ def reporting_lines() -> Subquery:
             category_id.label("category_id"),
             amount.label("amount"),
             (Account.type == AccountType.LOAN).label("on_loan"),
+            (Account.type == AccountType.CREDIT).label("on_card"),
         )
         .join(Account, Transaction.account_id == Account.id)
         .outerjoin(TransactionSplit, TransactionSplit.transaction_id == Transaction.id)
@@ -63,6 +65,7 @@ def reporting_lines() -> Subquery:
         (lines.c.on_loan, literal(CategoryKind.TRANSFER.value)),
         (Category.kind.is_not(None), Category.kind),
         (lines.c.amount < 0, literal(CategoryKind.EXPENSE.value)),
+        (lines.c.on_card, literal(CategoryKind.TRANSFER.value)),
         else_=literal(CategoryKind.INCOME.value),
     )
     return (
