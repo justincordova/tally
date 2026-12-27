@@ -34,13 +34,16 @@ function SeriesLists({ series }: { series: Series[] }) {
   const saving = dismiss.isPending ? dismiss.variables.id : null
 
   function toggle({ id, merchant, dismissed }: Series) {
-    const offerUndo = () =>
+    const offerUndo = () => {
+      if (dismissed) return
       showNotice({
         message: `${merchant} no longer counts as a bill.`,
         tone: 'info',
         action: { label: 'Undo', run: () => dismiss.mutate({ id, dismissed: false }) },
       })
-    dismiss.mutate({ id, dismissed: !dismissed }, { onSuccess: dismissed ? undefined : offerUndo })
+    }
+    // A `mutate` callback would be dropped when the page is left first.
+    dismiss.mutateAsync({ id, dismissed: !dismissed }).then(offerUndo, () => {})
   }
   const list = { saving, onToggle: toggle }
   const active = series

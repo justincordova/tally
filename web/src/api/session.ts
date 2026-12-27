@@ -20,6 +20,18 @@ const tellOtherTabs = () => savePreference(SESSION_CHANGED, String(Date.now()))
 let lastUser: number | null = null
 let leavePage = () => {}
 
+let visit = 0
+/** Changes when somebody logs out or another person logs in. */
+export const currentVisit = () => visit
+
+/** Drops everything that belongs to the person who was here. */
+function forget(client: QueryClient) {
+  visit++
+  client.removeQueries({ predicate: (query) => query.queryKey[0] !== 'session' })
+  client.getMutationCache().clear()
+  dismissNotice()
+}
+
 /** Sets how to leave a page that belongs to the last person when somebody else logs in. */
 export function onUserChange(leave: () => void) {
   leavePage = leave
@@ -29,8 +41,7 @@ export function onUserChange(leave: () => void) {
 function prepareFor(client: QueryClient, session: SessionInfo) {
   setCsrfToken(session.csrf_token)
   if (lastUser !== null && lastUser !== session.user_id) {
-    client.removeQueries({ predicate: (query) => query.queryKey[0] !== 'session' })
-    dismissNotice()
+    forget(client)
     leavePage()
   }
   lastUser = session.user_id
@@ -112,8 +123,7 @@ export function useLogout() {
     mutationFn: () => request<void>('POST', '/auth/logout'),
     onSuccess: () => {
       client.setQueryData(sessionQuery.queryKey, null)
-      client.removeQueries({ predicate: (query) => query.queryKey[0] !== 'session' })
-      dismissNotice()
+      forget(client)
       tellOtherTabs()
     },
   })

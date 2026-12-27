@@ -57,3 +57,7 @@ export function parseAmount(text: string): string | null {
 
 export const sumMoney = (amounts: string[]) =>
   fromCents(amounts.reduce((total, amount) => total + toCents(amount), 0))
+
+/** An amount in whole dollars, for tables where cents only add noise. */
+export const formatDollars = (amount: string) =>
+  formatMoney(fromCents(Math.round(toCents(amount) / 100) * 100)).replace(/\.00$/, '')

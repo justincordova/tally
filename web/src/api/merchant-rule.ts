@@ -54,20 +54,19 @@ export function useMerchantRule() {
             category_id: category.id,
           },
     save(transaction: Transaction, category: CategoryRef, onError?: (error: Error) => void) {
-      save.mutate(
-        {
+      // Not a `mutate` callback, because those are dropped when the details close first.
+      save
+        .mutateAsync({
           ...patternFor(transaction),
           id: find(transaction)?.id,
           category_id: category.id,
           // Otherwise a broader rule that is already first would still win.
           first: true,
-        },
-        {
-          onSuccess: (rule) =>
-            announce(`${nameOf(transaction)} will always be ${category.name}.`, rule),
-          onError,
-        },
-      )
+        })
+        .then(
+          (rule) => announce(`${nameOf(transaction)} will always be ${category.name}.`, rule),
+          (error: Error) => onError?.(error),
+        )
     },
   }
 }

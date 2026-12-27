@@ -4,7 +4,7 @@ import { expect, it } from 'vitest'
 import App from '@/App'
 import { SESSION_CHANGED } from '@/api/session'
 import { failWith, neverAnswers } from '@/test/api'
-import { session } from '@/test/fixtures'
+import { makeRun, session } from '@/test/fixtures'
 import { renderWithApi } from '@/test/render'
 
 const expired = failWith(401, 'Log in to continue.')
@@ -148,4 +148,24 @@ it('follows a login in another tab', async () => {
   window.dispatchEvent(new StorageEvent('storage', { key: SESSION_CHANGED }))
   expect((await screen.findAllByText('Third Person'))[0]).toBeVisible()
   expect(screen.queryByText('left to spend')).not.toBeInTheDocument()
+})
+
+it("keeps a sync's result from whoever logs in next", async () => {
+  let finish = () => {}
+  const { user } = renderWithApi(<App />, {
+    'POST /sync': () => new Promise((resolve) => (finish = () => resolve([makeRun({ added: 7 })]))),
+    'POST /auth/logout': () => new Response(null, { status: 204 }),
+    'POST /auth/login': { ...session, user_id: 2 },
+  })
+  await openPage(user, 'Overview')
+  await user.click(await screen.findByRole('button', { name: 'Sync now' }))
+  await user.click(screen.getByRole('button', { name: / your account$/ }))
+  await user.click(await screen.findByRole('menuitem', { name: 'Log out' }))
+  await loginHeading()
+  await user.type(screen.getByLabelText('Email'), 'you@example.com')
+  await user.type(screen.getByLabelText('Password'), 'correct horse{Enter}')
+  await screen.findByRole('button', { name: 'Sync now' })
+  finish()
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  expect(screen.queryByText(/7 new transactions/)).not.toBeInTheDocument()
 })

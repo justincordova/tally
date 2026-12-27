@@ -25,6 +25,7 @@ import { CategoryPicker } from '@/components/CategoryPicker'
 import { PageHeader } from '@/components/PageHeader'
 import { Empty, QueryState } from '@/components/QueryState'
 import { TransactionDialog } from '@/components/TransactionDialog'
+import { TransferPairs } from '@/components/TransferPairs'
 import { Button } from '@/components/ui/button'
 import { ConfirmButton } from '@/components/ui/confirm-button'
 import { Kbd } from '@/components/ui/kbd'
@@ -44,6 +45,7 @@ export function ReviewPage() {
   return (
     <>
       <PageHeader title="Review" />
+      <TransferPairs />
       <QueryState query={query}>
         {({ pages }) => (
           <Inbox
@@ -74,6 +76,8 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
   const client = useQueryClient()
   const month = monthOf(useSession().today)
   const update = useUpdateTransaction()
+  // Separate, so X still works while a category is being saved.
+  const exclude = useUpdateTransaction()
   const rule = useMerchantRule()
   const review = useReviewTransactions()
   const reviewBefore = useReviewBefore()
@@ -172,10 +176,12 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
       () => false,
     )
     const latest: Review = { ids, saved }
+    const previous = lastReviewed
     setLastReviewed(latest)
     if (!(await saved)) {
       // An undo in the meantime has already put these back.
       if (undone.current.has(latest)) return
+      setLastReviewed((current) => (current === latest ? previous : current))
       setCounted((count) => count - ids.length)
       bringBack(ids)
       return
@@ -271,12 +277,13 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
         break
       case 'a':
         if (!offer || notice !== offer) return
+        skipMotion()
         dismissNotice(offer)
         offer.action?.run()
         break
       case 'x':
-        if (!event.repeat && !update.isPending) {
-          update.mutate({ id: active.id, excluded: !active.excluded })
+        if (!event.repeat && !exclude.isPending) {
+          exclude.mutate({ id: active.id, excluded: !active.excluded })
         }
         break
       case 'o':

@@ -129,7 +129,11 @@ function Report({ data }: { data: Dashboard }) {
         </div>
       )}
       <ClosestBudgets data={data} />
-      <Section title="Cash flow" className="lg:col-span-3 xl:col-span-2">
+      <Section
+        title="Cash flow"
+        action={<MoreLink to="/spending">By category</MoreLink>}
+        className="lg:col-span-3 xl:col-span-2"
+      >
         <Suspense fallback={<div className="h-48" />}>
           <CashFlowChart months={data.cash_flow} today={data.today} />
         </Suspense>
@@ -157,7 +161,7 @@ function MoreLink({
   to,
   children,
 }: {
-  to: '/recurring' | '/budgets' | '/accounts'
+  to: '/recurring' | '/budgets' | '/accounts' | '/spending'
   children: string
 }) {
   return (

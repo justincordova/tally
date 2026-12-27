@@ -14,6 +14,7 @@ import { PageHeader } from '@/components/PageHeader'
 import { IS_STATIC_DEMO } from '@/lib/demo'
 import { readActivitySearch, readMonth } from '@/lib/filters'
 import { readSection, type SettingsSection } from '@/lib/settings'
+import { readSpendingRange } from '@/lib/spending'
 
 const root = createRootRoute({
   component: AppShell,
@@ -51,6 +52,12 @@ const budgets = createRoute({
   validateSearch: readMonth,
   component: lazyRouteComponent(() => import('@/pages/BudgetsPage'), 'BudgetsPage'),
 })
+const spending = createRoute({
+  getParentRoute: () => root,
+  path: '/spending',
+  validateSearch: readSpendingRange,
+  component: lazyRouteComponent(() => import('@/pages/SpendingPage'), 'SpendingPage'),
+})
 const recurring = createRoute({
   getParentRoute: () => root,
   path: '/recurring',
@@ -87,6 +94,7 @@ const routeTree = root.addChildren([
   review,
   activity,
   budgets,
+  spending,
   recurring,
   accounts,
   importCsv,

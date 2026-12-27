@@ -2,7 +2,15 @@ import { screen, waitFor, within } from '@testing-library/react'
 import { expect, it } from 'vitest'
 import type { Transaction } from '@/api/types'
 import { failWith, neverAnswers, transactionRoutes, type Routes } from '@/test/api'
-import { categories, dining, groceries, makeRule, makeTransaction, refTo } from '@/test/fixtures'
+import {
+  categories,
+  dining,
+  groceries,
+  makeRule,
+  makeTransaction,
+  refTo,
+  rent,
+} from '@/test/fixtures'
 import { renderRoute } from '@/test/render'
 
 const coffee = makeTransaction({ id: 1, merchant: 'Blue Door Coffee' })
@@ -436,4 +444,84 @@ it('adds a category from the keyboard without touching the row behind', async ()
   expect(api.callsTo('POST /categories')[0]?.body).toMatchObject({ name: 'Vetx', group: 'Pets' })
   await waitFor(() => expect(row('Green Market')).toHaveFocus())
   expect(row('Green Market')).not.toHaveTextContent('excluded')
+})
+
+const moneyOut = makeTransaction({
+  id: 1,
+  merchant: 'To savings',
+  amount: '-500.00',
+  account_name: 'Checking',
+  category: refTo(dining),
+  category_source: 'manual',
+})
+const moneyIn = makeTransaction({
+  id: 2,
+  merchant: 'From checking',
+  amount: '500.00',
+  account_name: 'Savings',
+  category: null,
+  category_source: 'none',
+})
+const transferPair = { money_out: moneyOut, money_in: moneyIn, category: refTo(rent) }
+
+it('marks both halves of a transfer at once, and puts both back', async () => {
+  const { api, user } = await openInbox([moneyOut, moneyIn], {
+    'GET /transactions/transfer-pairs': [transferPair],
+  })
+  api.answer({ 'GET /transactions/transfer-pairs': [] })
+  await user.click(await screen.findByRole('button', { name: 'Mark $500.00 as a transfer' }))
+  await screen.findByText('Marked as a transfer between your accounts.')
+  expect(screen.queryByText('This looks like a transfer')).not.toBeInTheDocument()
+  const edits = (id: number) => api.callsTo(`PATCH /transactions/${id}`).map(({ body }) => body)
+  const marked = { category_id: rent.id, reviewed: true }
+  expect([edits(1), edits(2)]).toEqual([[marked], [marked]])
+
+  await user.click(screen.getByRole('button', { name: 'Undo' }))
+  await waitFor(() => expect(edits(2)).toHaveLength(2))
+  expect(edits(1)[1]).toEqual({ category_id: dining.id, reviewed: false })
+  expect(edits(2)[1]).toEqual({ category_id: null, reviewed: false })
+})
+
+it('leaves neither half marked when one half of a transfer fails', async () => {
+  const { api, user } = await openInbox([moneyOut, moneyIn], {
+    'GET /transactions/transfer-pairs': [transferPair],
+    'PATCH /transactions/2': failWith(500),
+  })
+  await user.click(await screen.findByRole('button', { name: 'Mark $500.00 as a transfer' }))
+  expect(await screen.findByText('The database is resting.')).toBeVisible()
+  expect(api.callsTo('PATCH /transactions/1')[1]?.body).toEqual({
+    category_id: dining.id,
+    reviewed: false,
+  })
+})
+
+it('takes back the last review that worked after another one fails', async () => {
+  const { api, user } = await openInbox()
+  await user.keyboard('{Enter}')
+  await screen.findByText('Marked as reviewed.')
+  const { 'POST /transactions/review': works } = transactionRoutes([coffee, market, books])
+  api.answer({ 'POST /transactions/review': failWith(500) })
+  await user.keyboard('{Enter}')
+  await screen.findByText('The database is resting.')
+  if (works) api.answer({ 'POST /transactions/review': works })
+  await user.keyboard('u')
+  await waitFor(() => expect(undos(api)).toEqual([[1]]))
+})
+
+it('excludes a row while its category is still being saved', async () => {
+  const { api, user } = await openInbox()
+  const saves = transactionRoutes([coffee])['PATCH /transactions/1']
+  api.answer({
+    'PATCH /transactions/1': (call) =>
+      'category_id' in (call.body as object)
+        ? new Promise(() => {})
+        : typeof saves === 'function' && saves(call),
+  })
+  await user.keyboard('c')
+  await screen.findByRole('combobox', { name: 'Search categories' })
+  await user.keyboard('groc{Enter}')
+  await waitFor(() => expect(row('Blue Door Coffee')).toHaveFocus())
+  await user.keyboard('x')
+  await waitFor(() => expect(api.callsTo('PATCH /transactions/1')).toHaveLength(2))
+  expect(api.callsTo('PATCH /transactions/1')[1]?.body).toEqual({ excluded: true })
 })

@@ -1,7 +1,7 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { Bank, MagnifyingGlass, Plus, Tag } from '@phosphor-icons/react'
+import { ChartBar, Bank, MagnifyingGlass, Plus, Tag } from '@phosphor-icons/react'
 import { accountsQuery, categoriesQuery } from '@/api/queries'
 import { AssistantIcon, type PageIcon } from '@/components/PageIcons'
 import { Dialog as Radix } from 'radix-ui'
@@ -12,6 +12,8 @@ import { MAIN_PAGES, MORE_PAGES } from '@/lib/pages'
 
 /** Enough to find one by name without burying the search below them. */
 const MOST_MATCHES = 4
+
+const SPENDING = 'Spending by month'
 
 interface Command {
   label: string
@@ -81,6 +83,14 @@ function Commands({ onClose, onLeave, onAsk }: CommandsProps) {
       leaves: true,
       run: () => void navigate({ to }),
     }))
+  if (matches(SPENDING)) {
+    commands.push({
+      label: SPENDING,
+      icon: ChartBar,
+      leaves: true,
+      run: () => void navigate({ to: '/spending' }),
+    })
+  }
   if (term.length > 1) {
     for (const { id, name } of categories
       .filter(({ name }) => matches(name))

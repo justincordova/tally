@@ -83,3 +83,17 @@ it('marks charges Tally only just recognized', async () => {
   expect(row).toHaveTextContent('Every year New')
   expect(screen.getByText('Oak Rentals').closest('li')).not.toHaveTextContent('New')
 })
+
+it('still offers Undo after leaving the page while it saves', async () => {
+  let finish = () => {}
+  const { user } = renderRoute('/recurring', {
+    'GET /recurring': [rent],
+    'PATCH /recurring/1': () => new Promise((resolve) => (finish = () => resolve(rent))),
+  })
+  await user.click(await screen.findByRole('button', { name: 'Not recurring: Oak Rentals' }))
+  await user.click(screen.getAllByRole('link', { name: 'Budgets' })[0]!)
+  await screen.findByRole('heading', { name: 'Budgets', level: 1 })
+  finish()
+  expect(await screen.findByText('Oak Rentals no longer counts as a bill.')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Undo' })).toBeVisible()
+})

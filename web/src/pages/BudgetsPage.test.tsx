@@ -16,11 +16,11 @@ it('says in words how much is left or over', async () => {
       ],
     }),
   })
-  const groceries = await screen.findByRole('button', { name: /^Groceries/ })
+  const groceries = await screen.findByRole('link', { name: /^Groceries/ })
   expect(groceries).toHaveTextContent('$92.00 left')
   expect(groceries).toHaveTextContent('$358.00 of $450.00, including $50.00 left over')
-  expect(main().getByRole('button', { name: /^Dining out/ })).toHaveTextContent('$18.00 over')
-  expect(main().getByRole('button', { name: /^Dining out/ })).toHaveTextContent(
+  expect(main().getByRole('link', { name: /^Dining out/ })).toHaveTextContent('$18.00 over')
+  expect(main().getByRole('link', { name: /^Dining out/ })).toHaveTextContent(
     ', after $20.00 overspent in November',
   )
   expect(main().getByText(/spent of/)).toHaveTextContent('$476.00 spent of $500.00')
@@ -31,9 +31,9 @@ it('says in words how much is left or over', async () => {
 
 it('changes a budget and shows the new amount left', async () => {
   const { api, user } = renderRoute('/budgets')
-  await user.click(await screen.findByRole('button', { name: /^Groceries.*\$42\.00 left/ }))
+  await user.click(await screen.findByRole('button', { name: 'Edit budget for Groceries' }))
   const dialog = within(await screen.findByRole('dialog', { name: 'Groceries budget' }))
-  expect(dialog.getByText(/^Changes apply from December 2026 until/)).toBeVisible()
+  expect(dialog.getByText('Changes apply from December 2026 on.')).toBeVisible()
   const amount = dialog.getByLabelText('Amount each month')
   expect(amount).toHaveValue('400.00')
 
@@ -52,7 +52,7 @@ it('changes a budget and shows the new amount left', async () => {
 
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   expect(api.callsTo('PUT /budgets/1')[0]?.body).toEqual({ month: '2026-12', amount: '1200' })
-  expect(screen.getByRole('button', { name: /^Groceries/ })).toHaveTextContent('$842.00 left')
+  expect(screen.getByRole('link', { name: /^Groceries/ })).toHaveTextContent('$842.00 left')
 })
 
 it('offers the usual spending as the amount', async () => {
@@ -60,7 +60,7 @@ it('offers the usual spending as the amount', async () => {
     'GET /budgets': makeBudgetMonth({ categories: [makeBudget({ recent_average: '362.40' })] }),
     'PUT /budgets/1': makeBudgetMonth(),
   })
-  await user.click(await screen.findByRole('button', { name: /^Groceries/ }))
+  await user.click(await screen.findByRole('button', { name: 'Edit budget for Groceries' }))
   expect(await screen.findByText(/You usually spend \$362\.40 a month\./)).toBeVisible()
   await user.click(screen.getByRole('button', { name: 'Use this' }))
   await user.click(screen.getByRole('button', { name: 'Save budget' }))
@@ -74,7 +74,7 @@ it.each([true, false])('stops budgeting and undoes it, own amount: %s', async (s
     'PUT /budgets/1': makeBudgetMonth(),
     'DELETE /budgets/1': makeBudgetMonth(),
   })
-  await user.click(await screen.findByRole('button', { name: /^Groceries/ }))
+  await user.click(await screen.findByRole('button', { name: 'Edit budget for Groceries' }))
   await user.click(await screen.findByRole('button', { name: 'Stop budgeting' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   expect(api.callsTo('PUT /budgets/1')[0]?.body).toEqual({ month: '2026-12', amount: null })
@@ -96,7 +96,7 @@ it('asks before dropping what was carried over', async () => {
     'GET /budgets': makeBudgetMonth({ categories: [carrying] }),
     'PATCH /categories/1': groceries,
   })
-  await user.click(await screen.findByRole('button', { name: /^Groceries/ }))
+  await user.click(await screen.findByRole('button', { name: 'Edit budget for Groceries' }))
   const carryOver = await screen.findByRole('switch', { name: /^Carry over/ })
   await user.click(carryOver)
   expect(screen.getByText(/This drops the \$50\.00 left over/)).toBeVisible()
@@ -111,7 +111,7 @@ it('asks before dropping what was carried over', async () => {
 
 it('keeps the dialog open and says why when a budget is not saved', async () => {
   const { user } = renderRoute('/budgets', { 'PUT /budgets/1': failWith(500) })
-  await user.click(await screen.findByRole('button', { name: /^Groceries/ }))
+  await user.click(await screen.findByRole('button', { name: 'Edit budget for Groceries' }))
   await user.click(await screen.findByRole('button', { name: 'Save budget' }))
   const dialog = within(screen.getByRole('dialog'))
   expect(await dialog.findByRole('alert')).toHaveTextContent('The database is resting.')
@@ -122,7 +122,7 @@ it('edits the month on screen, not the current one', async () => {
     'GET /budgets': ({ query }) => makeBudgetMonth({ month: query.month }),
     'PUT /budgets/3': makeBudgetMonth(),
   })
-  await screen.findByRole('button', { name: /^Groceries/ })
+  await screen.findByRole('button', { name: 'Edit budget for Groceries' })
   // Next month can be planned, but nothing beyond it.
   await user.click(screen.getByRole('button', { name: 'Next month' }))
   expect(await screen.findByText('January 2027')).toBeVisible()
@@ -142,7 +142,7 @@ it('edits the month on screen, not the current one', async () => {
 
 it('says what is wrong with an amount it cannot read', async () => {
   const { user } = renderRoute('/budgets')
-  await user.click(await screen.findByRole('button', { name: /^Groceries/ }))
+  await user.click(await screen.findByRole('button', { name: 'Edit budget for Groceries' }))
   const amount = await screen.findByRole('textbox', { name: /Amount each month/ })
   await user.type(amount, 'x')
   await user.tab()
@@ -166,12 +166,9 @@ it('sets one budget after another without closing', async () => {
 })
 
 it('links a planned month to the months before it', async () => {
-  const { user } = renderRoute('/budgets?month=2027-01', {
-    'GET /budgets': makeBudgetMonth({ month: '2027-01' }),
-  })
-  await user.click(await screen.findByRole('button', { name: /^Groceries/ }))
-  const link = await screen.findByRole('link', { name: 'See recent Groceries transactions' })
-  expect(link).toHaveAttribute('href', '/activity?category=1&from=2026-10-01&to=2026-12-31')
+  renderRoute('/budgets?month=2027-01', { 'GET /budgets': makeBudgetMonth({ month: '2027-01' }) })
+  const link = await screen.findByRole('link', { name: /^Groceries/ })
+  expect(link).toHaveAttribute('href', expect.stringMatching(/from=2026-10-01.*to=2026-12-31/))
 })
 
 it('reports a failed save after the dialog was closed', async () => {
@@ -182,7 +179,7 @@ it('reports a failed save after the dialog was closed', async () => {
         fail = () => resolve(new Response('{"detail":"Not saved."}', { status: 500 }))
       }),
   })
-  await user.click(await screen.findByRole('button', { name: /^Groceries/ }))
+  await user.click(await screen.findByRole('button', { name: 'Edit budget for Groceries' }))
   await user.click(await screen.findByRole('button', { name: 'Save budget' }))
   await user.click(screen.getByRole('button', { name: 'Close' }))
   fail()
@@ -197,4 +194,81 @@ it.each([
   renderRoute('/budgets', { 'GET /budgets': makeBudgetMonth({ average_income, categories }) })
   await screen.findByText('left in your budgets')
   expect(main().getByText(/Your budgets add up/)).toHaveTextContent(text)
+})
+
+it('changes one month and goes back to the old amount after it', async () => {
+  const { api, user } = renderRoute('/budgets', { 'PUT /budgets/1': makeBudgetMonth() })
+  await user.click(await screen.findByRole('button', { name: 'Edit budget for Groceries' }))
+  await user.click(await screen.findByRole('switch', { name: /^Only for December/ }))
+  const amount = screen.getByLabelText('Amount each month')
+  await user.clear(amount)
+  await user.type(amount, '600{Enter}')
+  await waitFor(() => expect(api.callsTo('PUT /budgets/1')).toHaveLength(1))
+  expect(api.callsTo('PUT /budgets/1')[0]?.body).toEqual({
+    month: '2026-12',
+    amount: '600',
+    only_this_month: true,
+  })
+})
+
+it('starts several budgets from usual spending', async () => {
+  const usual = (id: number, name: string, recent_average: string | null) => ({
+    ...noBudget,
+    category_id: id,
+    name,
+    recent_average,
+  })
+  const { api, user } = renderRoute('/budgets', {
+    'GET /budgets': makeBudgetMonth({
+      categories: [
+        usual(1, 'Groceries', '412.31'),
+        usual(2, 'Dining out', '90.00'),
+        usual(3, 'Rent', '1450.00'),
+        usual(9, 'Pets', null),
+      ],
+    }),
+    'POST /budgets': makeBudgetMonth(),
+  })
+  await user.click(await screen.findByRole('button', { name: 'Start from usual spending' }))
+  const dialog = within(await screen.findByRole('dialog'))
+  expect(dialog.getByLabelText('Groceries')).toHaveValue('413.00')
+  expect(dialog.queryByLabelText('Pets')).not.toBeInTheDocument()
+  await user.clear(dialog.getByLabelText('Dining out'))
+  await user.clear(dialog.getByLabelText('Rent'))
+  await user.type(dialog.getByLabelText('Rent'), 'lots')
+  expect(dialog.getByRole('button', { name: 'Save 1 budget' })).toBeDisabled()
+  await user.clear(dialog.getByLabelText('Rent'))
+  await user.type(dialog.getByLabelText('Rent'), '1500')
+  await user.click(dialog.getByRole('button', { name: 'Save 2 budgets' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(api.callsTo('POST /budgets')[0]?.body).toEqual({
+    month: '2026-12',
+    budgets: [
+      { category_id: 1, amount: '413.00' },
+      { category_id: 3, amount: '1500' },
+    ],
+  })
+})
+
+it('lists categories in use first and folds the rest away', async () => {
+  const unused = { ...noBudget, category_id: 9, name: 'Pets', net_spending: '0.00' }
+  renderRoute('/budgets', { 'GET /budgets': makeBudgetMonth({ categories: [unused, noBudget] }) })
+  const link = await screen.findByRole('link', { name: /^Rent.*\$1,450\.00 spent/ })
+  expect(link).toHaveAttribute('href', expect.stringMatching(/category=3.*from=2026-12-01/))
+  expect(screen.getByText('1 category with nothing spent')).toBeVisible()
+  expect(screen.getByText('Pets')).not.toBeVisible()
+})
+
+it('shows the bills a planned month already holds', async () => {
+  const bill = {
+    series_id: 1,
+    category_id: 1,
+    merchant: 'Insurer',
+    date: '2027-01-05',
+    amount: '-1200.00',
+  }
+  renderRoute('/budgets?month=2027-01', {
+    'GET /budgets': makeBudgetMonth({ month: '2027-01', bills: [bill] }),
+  })
+  expect(await screen.findByText('Insurer, $1,200.00, due Jan 5')).toBeVisible()
 })
