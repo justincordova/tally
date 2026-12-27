@@ -272,3 +272,26 @@ it('shows the bills a planned month already holds', async () => {
   })
   expect(await screen.findByText('Insurer, $1,200.00, due Jan 5')).toBeVisible()
 })
+
+it('puts back an amount that was for one month only', async () => {
+  const once = makeBudget({ set_this_month: true, budget: '600.00', next_budget: '400.00' })
+  const { api, user } = renderRoute('/budgets', {
+    'GET /budgets': makeBudgetMonth({ categories: [once] }),
+    'PUT /budgets/1': makeBudgetMonth(),
+  })
+  await user.click(await screen.findByRole('button', { name: 'Edit budget for Groceries' }))
+  expect(await screen.findByRole('switch', { name: /^Only for December/ })).toBeChecked()
+  expect(screen.getByText('Go back to $400.00 the month after.')).toBeVisible()
+  await user.click(screen.getByRole('button', { name: 'Stop budgeting' }))
+  await user.click(await screen.findByRole('button', { name: 'Undo' }))
+  await waitFor(() => expect(api.callsTo('PUT /budgets/1')).toHaveLength(3))
+  expect(
+    api
+      .callsTo('PUT /budgets/1')
+      .slice(1)
+      .map(({ body }) => body),
+  ).toEqual([
+    { month: '2026-12', amount: '400.00' },
+    { month: '2026-12', amount: '600.00', only_this_month: true },
+  ])
+})

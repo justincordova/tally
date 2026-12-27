@@ -136,7 +136,13 @@ it('adds a transaction by hand, with a way to take it back', async () => {
     'POST /transactions': makeTransaction({ id: 8 }),
     'DELETE /transactions/8': {},
   })
-  await user.type(await screen.findByLabelText('Amount'), '18')
+  const amount = await screen.findByLabelText('Amount')
+  await user.type(amount, '-18')
+  await user.type(screen.getByLabelText('Name'), 'x{Enter}')
+  expect(api.callsTo('POST /transactions')).toEqual([])
+  await user.clear(screen.getByLabelText('Name'))
+  await user.clear(amount)
+  await user.type(amount, '18')
   await user.type(screen.getByLabelText('Name'), 'Farmers market')
   await user.click(screen.getByRole('button', { name: 'Add transaction' }))
   await waitFor(() => expect(api.callsTo('POST /transactions')).toHaveLength(1))
@@ -156,8 +162,11 @@ it('adds a transaction by hand, with a way to take it back', async () => {
 })
 
 it('offers adding only when an account takes transactions by hand', async () => {
-  renderRoute('/activity', { 'GET /accounts': [makeAccount({ plaid_item_id: 7 })] })
-  expect(await screen.findByRole('link', { name: 'Export all as CSV' })).toBeInTheDocument()
+  const bank = makeAccount({ plaid_item_id: 7 })
+  const { user } = renderRoute('/activity', { 'GET /accounts': [bank] })
+  await screen.findByText('Blue Door Coffee')
+  await user.click(screen.getByRole('button', { name: 'Filters' }))
+  expect(screen.getByRole('link', { name: 'Export all as CSV' })).toBeVisible()
   expect(screen.queryByRole('button', { name: 'Add' })).not.toBeInTheDocument()
 })
 

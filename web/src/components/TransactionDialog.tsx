@@ -132,9 +132,11 @@ function Details({
           currency={transaction.currency}
           className="text-3xl font-semibold tracking-tight"
         />
-        <p className="mt-1 text-sm break-words text-muted">
-          Bank description: {transaction.description}
-        </p>
+        {transaction.description !== nameOf(transaction) && (
+          <p className="mt-1 text-sm break-words text-muted">
+            Bank description: {transaction.description}
+          </p>
+        )}
         <Link
           to="/activity"
           search={{ q: seller }}

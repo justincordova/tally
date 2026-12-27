@@ -2,6 +2,7 @@ import { Suspense, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { plaidItemsQuery, syncRunsQuery, useRemoveBank, useUndoImport } from '@/api/queries'
 import type { PlaidItem, SyncRun } from '@/api/types'
+import { Disclosure } from '@/components/Disclosure'
 import { PlaidConnect } from '@/components/accounts/LazyPlaidConnect'
 import { QueryState } from '@/components/QueryState'
 import { Section } from '@/components/Section'
@@ -142,7 +143,7 @@ function RecentRuns({ items }: { items: PlaidItem[] }) {
   const { data = [] } = runs
   if (!runs.data && runs.error) {
     return (
-      <Section title="Recent activity">
+      <Section title="Sync and import history">
         <QueryState query={runs}>{() => null}</QueryState>
       </Section>
     )
@@ -151,7 +152,11 @@ function RecentRuns({ items }: { items: PlaidItem[] }) {
   const bankName = (id: number | null) =>
     items.find((item) => item.id === id)?.institution_name ?? null
   return (
-    <Section title="Recent activity">
+    <Disclosure
+      title="Sync and import history"
+      open={data[0]?.status === 'failed'}
+      className="border-t border-line pt-1"
+    >
       <ul className="rows text-sm">
         {data
           .filter((run, index) => index < 8 || run.can_undo)
@@ -185,6 +190,6 @@ function RecentRuns({ items }: { items: PlaidItem[] }) {
             </li>
           ))}
       </ul>
-    </Section>
+    </Disclosure>
   )
 }

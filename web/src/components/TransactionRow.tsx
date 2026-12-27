@@ -40,11 +40,6 @@ export function TransactionRow({
           )}
           {transaction.pending && <Flag>Pending</Flag>}
           {transaction.excluded && <Flag>Excluded</Flag>}
-          {!transaction.reviewed && (
-            <span className="size-1.5 shrink-0 rounded-full bg-accent" title="Not reviewed">
-              <span className="sr-only">Not reviewed</span>
-            </span>
-          )}
         </span>
         <span className="block truncate text-xs text-muted md:hidden">{label}</span>
       </span>

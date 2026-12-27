@@ -82,11 +82,13 @@ export const makeTransaction = (fields: Partial<Transaction> = {}): Transaction 
   notes: '',
   excluded: false,
   reviewed: false,
+  auto_reviewed: false,
   recurring_series_id: null,
   ...fields,
 })
 
 export const makeBudget = (fields: Partial<CategoryBudget> = {}): CategoryBudget => ({
+  next_budget: fields.budget === undefined ? '400.00' : fields.budget,
   category_id: groceries.id,
   name: groceries.name,
   group: groceries.group,

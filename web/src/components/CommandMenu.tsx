@@ -9,7 +9,7 @@ import { takesOwnTransactions } from '@/lib/account-types'
 import { cn } from '@/lib/cn'
 import { IS_STATIC_DEMO } from '@/lib/demo'
 import { skipMotion } from '@/lib/motion'
-import { MAIN_PAGES, MORE_PAGES } from '@/lib/pages'
+import { MAIN_PAGES, MORE_PAGES, SETTINGS_PAGE } from '@/lib/pages'
 
 /** Enough to find one by name without burying the search below them. */
 const MOST_MATCHES = 4
@@ -79,7 +79,7 @@ function Commands({ onClose, onLeave, onAsk }: CommandsProps) {
   const { data: accounts = [] } = useQuery(accountsQuery)
 
   const matches = (name: string) => name.toLowerCase().includes(term.toLowerCase())
-  const commands: Command[] = [...MAIN_PAGES, ...MORE_PAGES]
+  const commands: Command[] = [...MAIN_PAGES, ...MORE_PAGES, SETTINGS_PAGE]
     .filter(({ label }) => matches(label))
     .map(({ to, label, icon }) => ({
       label,

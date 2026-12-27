@@ -60,7 +60,7 @@ it('changes the theme in the account menu from the keyboard', async () => {
   screen.getAllByRole('button', { name: /your account/i })[0]?.focus()
   await user.keyboard('{Enter}')
   await screen.findByRole('menuitem', { name: 'Settings' })
-  await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{Enter}')
+  await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{Enter}')
   expect(document.documentElement.dataset.theme).toBe('dark')
   expect(localStorage.getItem('tally-theme')).toBe('dark')
   expect(screen.getByRole('menuitemradio', { name: 'Dark' })).toBeChecked()

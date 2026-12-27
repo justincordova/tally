@@ -35,5 +35,7 @@ export const MORE_PAGES: Page[] = [
   { to: '/recurring', label: 'Recurring', icon: RecurringIcon },
   { to: '/accounts', label: 'Accounts', icon: AccountsIcon },
   { to: '/categories', label: 'Categories', icon: CategoriesIcon },
-  { to: '/settings', label: 'Settings', icon: SettingsIcon },
 ]
+
+/** Opened from the account menu, so it isn't in the navigation. */
+export const SETTINGS_PAGE: Page = { to: '/settings', label: 'Settings', icon: SettingsIcon }

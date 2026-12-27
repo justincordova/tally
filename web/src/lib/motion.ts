@@ -10,8 +10,9 @@ let instantTimer: ReturnType<typeof setTimeout> | undefined
 /** Makes what a shortcut opens or changes appear at once. Lasts longer than any entrance. */
 export function skipMotion() {
   clearTimeout(instantTimer)
-  document.documentElement.dataset.instant = ''
-  instantTimer = setTimeout(() => delete document.documentElement.dataset.instant, 400)
+  const { dataset } = document.documentElement
+  dataset.instant = ''
+  instantTimer = setTimeout(() => delete dataset.instant, 400)
 }
 
 /**

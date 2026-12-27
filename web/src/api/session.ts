@@ -134,10 +134,14 @@ export const useLogout = () =>
     onSuccess: useLeave(),
   })
 
-export const useDeleteAccount = () =>
-  useMutation({
+export function useDeleteAccount() {
+  const client = useQueryClient()
+  return useMutation({
     meta: { showsOwnError: true, isGone: useIsGone() },
     mutationFn: (current_password: string) =>
       request<void>('POST', '/auth/delete-account', { body: { current_password } }),
     onSuccess: useLeave(),
+    // Some banks may be gone already, even though the account isn't.
+    onError: () => client.invalidateQueries(),
   })
+}

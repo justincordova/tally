@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { GearSix, Keyboard, SignOut } from '@phosphor-icons/react'
+import { GearSix, SignOut } from '@phosphor-icons/react'
 import { useLogout, useSession } from '@/api/session'
 import { Avatar } from '@/components/Avatar'
 import {
@@ -13,7 +13,6 @@ import {
 } from '@/components/ui/menu'
 import { IS_STATIC_DEMO } from '@/lib/demo'
 import { setTheme, useTheme } from '@/lib/preferences'
-import type { SettingsSection } from '@/lib/settings'
 import { THEMES } from '@/lib/themes'
 
 const THEME_OPTIONS = THEMES.map(({ value, label, icon: Icon }) => ({
@@ -33,8 +32,6 @@ export function ProfileMenu({ children, align = 'start' }: ProfileMenuProps) {
   const navigate = useNavigate()
   const theme = useTheme()
   const logout = useLogout()
-  const open = (section?: SettingsSection) => () =>
-    void navigate({ to: '/settings', search: { section } })
 
   return (
     <Menu>
@@ -48,13 +45,9 @@ export function ProfileMenu({ children, align = 'start' }: ProfileMenuProps) {
           </div>
         </div>
         <MenuSeparator />
-        <MenuItem onSelect={open()}>
+        <MenuItem onSelect={() => void navigate({ to: '/settings' })}>
           <GearSix aria-hidden />
           Settings
-        </MenuItem>
-        <MenuItem onSelect={open('shortcuts')}>
-          <Keyboard aria-hidden />
-          Keyboard shortcuts
         </MenuItem>
         <MenuSeparator />
         <div className="flex items-center justify-between py-0.5 pr-1 pl-2.5 text-sm">

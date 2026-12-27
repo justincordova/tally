@@ -141,6 +141,9 @@ it('cuts the spending report to the chosen months', () => {
   const current = sliceReport(makeSpendingReport(), '2026-12', '2026-12', '2026-12')
   // Nothing uncategorized was spent in December, and the month isn't over.
   expect(current.rows.map(({ average }) => average)).toEqual([null, null])
+  const early = sliceReport(makeSpendingReport(), '2020-01', '2020-02', '2026-12')
+  expect(early.months).toEqual(['2020-01', '2020-02'])
+  expect(early.spending.amounts).toEqual(['0.00', '0.00'])
 })
 
 describe('readSavedData', () => {

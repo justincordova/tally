@@ -152,8 +152,6 @@
   box-shadow: var(--shadow-card);
 }
 
-/* The login page's brand green, with the dark theme's colors on it. Each color is set here because
-   the build picks light-dark() values once for the whole page, whatever color-scheme says. */
 /* A list on the page itself. Rows reach past the text on both sides so a hover has room,
    while the lines between them stay in line with the headings. */
 @utility rows {
@@ -181,7 +179,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Cards on a page arrive one after another: set --index on each */
 @layer base {
   :root {
     /* What the app's own bars take up: tabs along the bottom on phones, a sidebar on wide screens */

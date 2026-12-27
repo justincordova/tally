@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
-import { CaretRight } from '@phosphor-icons/react'
 import { budgetsQuery, useClearBudget, useSetBudget } from '@/api/queries'
 import { useSession } from '@/api/session'
 import type { BudgetMonth, CategoryBudget } from '@/api/types'
+import { Disclosure } from '@/components/Disclosure'
 import { BudgetBar, BudgetStatus } from '@/components/BudgetBar'
 import { EditBudget } from '@/components/budgets/EditBudget'
 import { StartBudgets } from '@/components/budgets/StartBudgets'
@@ -99,7 +99,8 @@ function Budgets({ data, isLatest }: { data: BudgetMonth; isLatest: boolean }) {
   const over = isNegative(data.left)
   const share = Number(data.net_spending) / (Number(data.available) || 1)
 
-  async function stop({ category_id, name, budget, set_this_month }: CategoryBudget) {
+  async function stop(stopped: CategoryBudget) {
+    const { category_id, name, budget, next_budget, set_this_month } = stopped
     const { month } = data
     setEditingId(null)
     try {
@@ -112,10 +113,17 @@ function Budgets({ data, isLatest }: { data: BudgetMonth; isLatest: boolean }) {
       tone: 'info',
       action: {
         label: 'Undo',
-        run: () =>
-          set_this_month
-            ? change.mutate({ category_id, month, amount: budget })
-            : clear.mutate({ category_id, month }),
+        run: () => {
+          if (!set_this_month) return clear.mutate({ category_id, month })
+          if (next_budget === budget) return change.mutate({ category_id, month, amount: budget })
+          // The amount was for this month only, so the lasting one goes back first.
+          change
+            .mutateAsync({ category_id, month, amount: next_budget })
+            .then(() =>
+              change.mutateAsync({ category_id, month, amount: budget, only_this_month: true }),
+            )
+            .catch(() => {}) // The error is already on screen.
+        },
       },
     })
   }
@@ -183,14 +191,16 @@ function Budgets({ data, isLatest }: { data: BudgetMonth; isLatest: boolean }) {
             </ul>
           )}
           {unused.length > 0 && (
-            <details className="group mt-2" open={used.length === 0}>
-              <summary className="flex h-9.5 cursor-pointer list-none items-center gap-1.5 text-sm font-medium pointer-coarse:h-11 [&::-webkit-details-marker]:hidden">
-                <CaretRight
-                  className="size-3.5 text-muted transition-transform duration-150 group-open:rotate-90"
-                  aria-hidden
-                />
-                {unused.length} {unused.length === 1 ? 'category' : 'categories'} with nothing spent
-              </summary>
+            <Disclosure
+              title={
+                <>
+                  {unused.length} {unused.length === 1 ? 'category' : 'categories'} with nothing
+                  spent
+                </>
+              }
+              className="mt-2"
+              open={used.length === 0}
+            >
               <ul className="gap-x-10 md:columns-2">
                 {unused.map((category) => (
                   <li key={category.category_id} className="break-inside-avoid">
@@ -198,7 +208,7 @@ function Budgets({ data, isLatest }: { data: BudgetMonth; isLatest: boolean }) {
                   </li>
                 ))}
               </ul>
-            </details>
+            </Disclosure>
           )}
         </Section>
       )}

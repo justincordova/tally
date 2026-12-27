@@ -1,3 +1,4 @@
+import { addMonths } from '@/lib/dates'
 import { ApiError, type Query } from '@/api/client'
 import type {
   Account,
@@ -152,12 +153,14 @@ export function sliceReport(
   to: string,
   currentMonth: string,
 ): SpendingReport {
-  const kept = report.months.flatMap((month, index) =>
-    month >= from && month <= to ? [index] : [],
-  )
-  const finished = kept.filter((index) => (report.months[index] ?? '') < currentMonth)
+  const months: string[] = []
+  for (let month = from; month <= to && month <= currentMonth; month = addMonths(month, 1)) {
+    months.push(month)
+  }
+  const kept = months.map((month) => report.months.indexOf(month))
+  const finished = kept.filter((index) => index >= 0 && report.months[index] !== currentMonth)
   const slice = (row: SpendingRow): SpendingRow => {
-    const pick = (indexes: number[]) => indexes.map((index) => row.amounts[index] ?? '0')
+    const pick = (indexes: number[]) => indexes.map((index) => row.amounts[index] ?? '0.00')
     const sum = toCents(sumMoney(pick(finished)))
     return {
       category: row.category,
@@ -167,7 +170,7 @@ export function sliceReport(
     }
   }
   return {
-    months: kept.map((index) => report.months[index] ?? ''),
+    months,
     rows: report.rows
       .map(slice)
       .filter(({ amounts }) => amounts.some((amount) => toCents(amount) !== 0))

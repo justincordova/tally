@@ -330,33 +330,53 @@ const editTransaction = (id: number, body: TransactionEdit) =>
   request<Transaction>('PATCH', `/transactions/${id}`, { body })
 
 /** Puts back the category and review state a transaction had. */
-const restoreTransaction = ({ id, category, category_source, reviewed }: Transaction) =>
+const restoreTransaction = ({
+  id,
+  category,
+  category_source,
+  reviewed,
+  auto_reviewed,
+}: Transaction) =>
   editTransaction(id, {
     category_id: category_source === 'manual' && category ? category.id : null,
     reviewed,
+    auto_reviewed,
   })
 
-/** Marks both halves as one transfer between the user's accounts. */
-export function useMatchTransfer() {
-  const undo = useChange(async ({ money_out, money_in }: TransferPair) => {
-    await restoreTransaction(money_out)
-    await restoreTransaction(money_in)
-  })
-  return useChange(async (pair: TransferPair) => {
-    const { money_out, money_in, category } = pair
-    const edit = { category_id: category.id, reviewed: true }
-    await editTransaction(money_out.id, edit)
-    try {
-      await editTransaction(money_in.id, edit)
-    } catch (error) {
-      // One half alone would look like spending or income that never happened.
+interface TransferDecision {
+  pairs: TransferPair[]
+  areTransfers: boolean
+}
+
+/** Settles whether pairs are transfers. Either way both halves are reviewed, and can be put back. */
+export function useDecideTransfers() {
+  const undo = useChange(async (pairs: TransferPair[]) => {
+    for (const { money_out, money_in } of pairs) {
       await restoreTransaction(money_out)
-      throw error
+      await restoreTransaction(money_in)
     }
+  })
+  return useChange(async ({ pairs, areTransfers }: TransferDecision) => {
+    for (const { money_out, money_in, category } of pairs) {
+      const edit = { ...(areTransfers && { category_id: category.id }), reviewed: true }
+      await editTransaction(money_out.id, edit)
+      try {
+        await editTransaction(money_in.id, edit)
+      } catch (error) {
+        // One half alone would look like spending or income that never happened.
+        await restoreTransaction(money_out)
+        throw error
+      }
+    }
+    const many = pairs.length > 1
     showNotice({
-      message: 'Marked as a transfer between your accounts.',
+      message: !areTransfers
+        ? "Tally won't suggest that pair again."
+        : many
+          ? `Marked ${pairs.length} transfers between your accounts.`
+          : 'Marked as a transfer between your accounts.',
       tone: 'info',
-      action: { label: 'Undo', run: () => undo.mutate(pair) },
+      action: { label: 'Undo', run: () => undo.mutate(pairs) },
     })
   })
 }

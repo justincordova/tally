@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { CaretRight } from '@phosphor-icons/react'
 import {
   recurringQuery,
   useDeleteTransaction,
@@ -10,6 +9,7 @@ import {
 } from '@/api/queries'
 import { useSession } from '@/api/session'
 import type { Transaction } from '@/api/types'
+import { Disclosure } from '@/components/Disclosure'
 import { MoneyInput } from '@/components/MoneyInput'
 import { Button } from '@/components/ui/button'
 import { ConfirmButton } from '@/components/ui/confirm-button'
@@ -34,20 +34,13 @@ export function MoreOptions({ transaction, onChange, onClose }: MoreOptionsProps
     !transaction.excluded &&
     transaction.category?.kind !== 'transfer'
   return (
-    <details className="group border-t border-line pt-1">
-      <summary className="flex h-9.5 cursor-pointer list-none items-center gap-1.5 text-sm font-medium pointer-coarse:h-11 [&::-webkit-details-marker]:hidden">
-        <CaretRight
-          className="size-3.5 text-muted transition-transform duration-150 group-open:rotate-90"
-          aria-hidden
-        />
-        More options
-      </summary>
+    <Disclosure title="More options" className="border-t border-line pt-1">
       <div className="space-y-5 pt-2">
         {canRepeat && <Repeats transaction={transaction} onChange={onChange} />}
         <CountsOn transaction={transaction} onChange={onChange} />
         {transaction.source === 'manual' && <Delete id={transaction.id} onClose={onClose} />}
       </div>
-    </details>
+    </Disclosure>
   )
 }
 
@@ -56,7 +49,7 @@ type Props = Pick<MoreOptionsProps, 'transaction' | 'onChange'>
 /** Says how often a charge comes, for bills Tally hasn't found or got wrong. */
 function Repeats({ transaction, onChange }: Props) {
   const { today } = useSession()
-  const { data: all } = useQuery(recurringQuery)
+  const { data: all, error } = useQuery(recurringQuery)
   const set = useSetRepeating()
   const stop = useStopRepeating()
   const series = all?.find(
@@ -67,14 +60,20 @@ function Repeats({ transaction, onChange }: Props) {
   )
   const amount = draft && parseAmount(draft.amount)
 
+  const edit = (cadence: Cadence) =>
+    setDraft({
+      cadence,
+      amount: (series?.expected_amount ?? transaction.amount).replace('-', ''),
+      next:
+        series?.cadence === cadence
+          ? series.next_date
+          : nextDate(transaction.bank_date, cadence, today),
+    })
+
   function choose(cadence: Cadence | '') {
     set.reset()
     if (cadence) {
-      setDraft({
-        cadence,
-        amount: (series?.expected_amount ?? transaction.amount).replace('-', ''),
-        next: nextDate(transaction.bank_date, cadence, today),
-      })
+      edit(cadence)
       return
     }
     setDraft(null)
@@ -100,6 +99,12 @@ function Repeats({ transaction, onChange }: Props) {
     )
   }
 
+  if (!all) {
+    return (
+      <p className="text-sm text-muted">{error ? "Your bills didn't load." : 'Loading bills'}</p>
+    )
+  }
+
   return (
     <form onSubmit={submit} className="space-y-3">
       <Field
@@ -118,6 +123,11 @@ function Repeats({ transaction, onChange }: Props) {
           ]}
         />
       </Field>
+      {series && !draft && (
+        <Button variant="outline" size="sm" onClick={() => edit(series.cadence)}>
+          Change amount or date
+        </Button>
+      )}
       {draft && (
         <>
           <div className="grid grid-cols-2 gap-3">

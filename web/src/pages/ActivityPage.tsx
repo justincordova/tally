@@ -125,18 +125,7 @@ export function ActivityPage() {
           }
           return (
             <div className="space-y-5">
-              <div className="flex min-h-6 flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-                {filtered && <Totals filters={filters} />}
-                {!IS_STATIC_DEMO && (
-                  <a
-                    href={buildUrl('/transactions/export', { ...filters })}
-                    download
-                    className="ml-auto text-sm text-link"
-                  >
-                    Export {filtered ? 'these' : 'all'} as CSV
-                  </a>
-                )}
-              </div>
+              {filtered && <Totals filters={filters} />}
               {days.map(([day, transactions]) => (
                 <section key={day}>
                   <h2 className="mb-2 text-sm font-semibold">
@@ -224,6 +213,7 @@ function Filters({ search, onChange }: FiltersProps) {
   const { data: accounts = [] } = useQuery(accountsQuery)
   const { data: categories = [] } = useQuery(categoriesQuery)
   const { q, ...others } = search
+  const filters = toApiFilters(search)
   const { today } = useSession()
   const count = Object.keys(others).length
   // The dates have their own button, so they don't count as hidden filters.
@@ -343,18 +333,29 @@ function Filters({ search, onChange }: FiltersProps) {
         {search.series !== undefined && (
           <SeriesFilter value={search.series} onChange={(series) => onChange({ series })} />
         )}
-        {count > 0 && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="self-end justify-self-start"
-            onClick={() =>
-              onChange(Object.fromEntries(Object.keys(others).map((key) => [key, undefined])))
-            }
-          >
-            Clear filters
-          </Button>
-        )}
+        <div className="col-span-full flex min-h-8 flex-wrap items-center justify-between gap-x-6 gap-y-1 text-sm">
+          {!IS_STATIC_DEMO && (
+            <a
+              href={buildUrl('/transactions/export', { ...filters })}
+              download
+              className="text-link"
+            >
+              Export {Object.keys(search).length > 0 ? 'these' : 'all'} as CSV
+            </a>
+          )}
+          {count > 0 && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="-mr-3"
+              onClick={() =>
+                onChange(Object.fromEntries(Object.keys(others).map((key) => [key, undefined])))
+              }
+            >
+              Clear filters
+            </Button>
+          )}
+        </div>
       </div>
     </div>
   )

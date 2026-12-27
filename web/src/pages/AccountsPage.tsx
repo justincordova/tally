@@ -125,7 +125,7 @@ function AccountRow({ account, onEdit }: { account: Account; onEdit: () => void 
       : account.hidden && 'hidden from totals',
   ].filter(Boolean)
   return (
-    <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 px-3 py-3.5 sm:flex">
+    <li className="flex flex-wrap items-center gap-x-4 px-3 py-3.5">
       <Icon weight="duotone" className="size-[1.375rem] shrink-0 text-muted" aria-hidden />
       <div className="min-w-0 flex-1">
         {account.hidden ? (
@@ -146,21 +146,25 @@ function AccountRow({ account, onEdit }: { account: Account; onEdit: () => void 
           ? 'No balance yet'
           : formatMoney(account.current_balance, {}, account.currency)}
       </p>
-      <div className="col-start-2 -ml-3 flex gap-1 sm:ml-0">
-        {isCsv && !account.closed_at && (
-          <Link
-            to="/accounts/$accountId/import"
-            params={{ accountId: String(account.id) }}
-            className="inline-flex h-8 items-center pointer-coarse:h-11 rounded-md px-3 text-sm font-medium text-accent transition-colors duration-150 hover:bg-accent-soft"
-            aria-label={`Import a CSV file into ${account.name}`}
-          >
-            Import CSV
-          </Link>
-        )}
-        <Button variant="ghost" size="sm" aria-label={`Edit ${account.name}`} onClick={onEdit}>
-          Edit
-        </Button>
-      </div>
+      {isCsv && !account.closed_at && (
+        <Link
+          to="/accounts/$accountId/import"
+          params={{ accountId: String(account.id) }}
+          className="-ml-3 inline-flex max-sm:order-last max-sm:ml-6.5 sm:ml-0 h-8 items-center pointer-coarse:h-11 rounded-md px-3 text-sm font-medium text-accent transition-colors duration-150 hover:bg-accent-soft"
+          aria-label={`Import a CSV file into ${account.name}`}
+        >
+          Import CSV
+        </Link>
+      )}
+      <Button
+        variant="ghost"
+        size="sm"
+        className="-mx-3 sm:mx-0"
+        aria-label={`Edit ${account.name}`}
+        onClick={onEdit}
+      >
+        Edit
+      </Button>
     </li>
   )
 }

@@ -38,7 +38,10 @@ function BudgetForm(props: EditBudgetProps) {
   const { row, month, isLatest, onClose, onNext, onStop } = props
   const save = useSetBudget({ showsOwnError: true })
   const [amount, setAmount] = useState(row.budget ?? '')
-  const [onlyThisMonth, setOnlyThisMonth] = useState(false)
+  const [onlyThisMonth, setOnlyThisMonth] = useState(
+    // An amount that was for one month stays that way when it is corrected.
+    row.budget !== null && row.next_budget !== row.budget,
+  )
   const parsed = parseAmount(amount)
   const valid = parsed !== null && !isNegative(parsed)
   const { category_id, recent_average: average } = row
@@ -75,7 +78,9 @@ function BudgetForm(props: EditBudgetProps) {
           <span>
             <span className="block font-medium">Only for {formatMonthName(month)}</span>
             <span className="text-muted">
-              Go back to {formatMoney(row.budget)} the month after.
+              {row.next_budget === null
+                ? 'No budget the month after.'
+                : `Go back to ${formatMoney(row.next_budget)} the month after.`}
             </span>
           </span>
           <Switch checked={onlyThisMonth} onCheckedChange={setOnlyThisMonth} />

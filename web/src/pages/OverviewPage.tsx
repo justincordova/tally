@@ -21,7 +21,6 @@ import {
   addMonths,
   daysBetween,
   formatDay,
-  formatMonth,
   formatMonthName,
   monthOf,
   monthRange,
@@ -51,7 +50,7 @@ export function OverviewPage() {
   return (
     <>
       <PageHeader title="Overview">
-        {banks && banks.items.length > 0 && <SyncButton />}
+        {banks && banks.items.length > 0 && <SyncButton className="max-sm:sr-only" />}
         <MonthNav
           month={month}
           latest={latest}
@@ -101,6 +100,7 @@ function NoTransactions() {
 
 function Report({ data }: { data: Dashboard }) {
   const hasChanges = data.changes.length > 0
+  const hasBudgets = data.available !== null
   const hasAside = hasChanges || data.is_current
   return (
     <div className="grid gap-x-10 gap-y-9 lg:grid-cols-6">
@@ -128,11 +128,11 @@ function Report({ data }: { data: Dashboard }) {
           {data.is_current && <UpcomingBills bills={data.bills_due} />}
         </div>
       )}
-      <ClosestBudgets data={data} />
+      {hasBudgets && <ClosestBudgets data={data} />}
       <Section
         title="Cash flow"
         action={<MoreLink to="/spending">By category</MoreLink>}
-        className="lg:col-span-3 xl:col-span-2"
+        className={hasBudgets ? 'lg:col-span-3 xl:col-span-2' : 'lg:col-span-3'}
       >
         <Suspense fallback={<div className="h-48" />}>
           <CashFlowChart months={data.cash_flow} today={data.today} />
@@ -142,7 +142,7 @@ function Report({ data }: { data: Dashboard }) {
         <Section
           title="Net worth today"
           action={<MoreLink to="/accounts">Accounts</MoreLink>}
-          className="lg:col-span-6 xl:col-span-2"
+          className={hasBudgets ? 'lg:col-span-6 xl:col-span-2' : 'lg:col-span-3'}
         >
           <RollingMoney
             amount={data.net_worth}
@@ -394,11 +394,7 @@ function ClosestBudgets({ data }: { data: Dashboard }) {
       className="lg:col-span-3 xl:col-span-2"
     >
       {data.closest_budgets.length === 0 ? (
-        <p className="text-sm text-muted">
-          {data.available === null
-            ? `No budgets for ${formatMonth(data.month)}.`
-            : 'Nothing spent from your budgets yet.'}
-        </p>
+        <p className="text-sm text-muted">Nothing spent from your budgets yet.</p>
       ) : (
         <ul className="-my-1">
           {data.closest_budgets.map((row) => (

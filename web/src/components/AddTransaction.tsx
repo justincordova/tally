@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Segmented } from '@/components/ui/segmented'
 import { Select } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
-import { parseAmount } from '@/lib/money'
+import { isNegative, parseAmount } from '@/lib/money'
 import { showNotice } from '@/lib/notice'
 
 interface AddTransactionProps {
@@ -36,7 +36,7 @@ export function AddTransaction({ accounts, onClose }: AddTransactionProps) {
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    if (!amount) return
+    if (!amount || isNegative(amount)) return
     add.mutate(
       {
         account_id: Number(accountId),

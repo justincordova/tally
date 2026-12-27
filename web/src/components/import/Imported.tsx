@@ -34,8 +34,12 @@ export function Imported({ account, result, onRestart }: ImportedProps) {
       {uncategorized > 0 && (
         <p>
           {uncategorized === 1 ? '1 still needs' : `${uncategorized} still need`} a category.{' '}
-          <Link to="/review" className="text-link">
-            Go to Review
+          <Link
+            to="/activity"
+            search={{ account: account.id, category: 'none' }}
+            className="text-link"
+          >
+            {uncategorized === 1 ? 'Choose it' : 'Choose them'}
           </Link>
           <span className="mt-1 block text-sm text-muted">
             Give payments to a credit card the "Credit card payment" category, so that money isn't

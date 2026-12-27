@@ -90,7 +90,8 @@ it('removes a bank only after a choice about its history', async () => {
 it('still offers to undo an import after many syncs', async () => {
   const syncs = Array.from({ length: 12 }, (_, index) => makeRun({ id: 20 + index }))
   const old = makeRun({ id: 9, kind: 'csv', plaid_item_id: null, can_undo: true })
-  renderRoute('/accounts', { 'GET /sync/runs': [...syncs, old] })
+  const { user } = renderRoute('/accounts', { 'GET /sync/runs': [...syncs, old] })
+  await user.click(await screen.findByText('Sync and import history'))
   expect(await screen.findByRole('button', { name: 'Undo import' })).toBeVisible()
 })
 

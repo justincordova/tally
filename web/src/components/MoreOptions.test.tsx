@@ -83,3 +83,14 @@ it('offers no bill for money in and no delete for bank transactions', async () =
   expect(screen.queryByRole('button', { name: 'Delete transaction' })).not.toBeInTheDocument()
   expect(screen.getByText(/Paid back or refunded/)).toBeInTheDocument()
 })
+
+it("changes a known bill, starting from the bill's own amount and date", async () => {
+  const series = makeSeries({ id: 9, next_date: '2026-12-28' })
+  const { user } = await openOptions(
+    { recurring_series_id: 9 },
+    { 'GET /recurring': [series], 'POST /recurring': series },
+  )
+  await user.click(await screen.findByRole('button', { name: 'Change amount or date' }))
+  expect(screen.getByLabelText('Next due')).toHaveValue('2026-12-28')
+  expect(screen.getByLabelText('Amount')).toHaveValue(series.expected_amount.replace('-', ''))
+})

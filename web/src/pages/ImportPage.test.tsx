@@ -129,7 +129,7 @@ it('goes from a file to saved transactions', async () => {
     'href',
     '/activity?account=1',
   )
-  expect(screen.getByRole('link', { name: 'Go to Review' })).toBeVisible()
+  expect(screen.getByRole('link', { name: /^Choose (it|them)$/ })).toBeVisible()
 
   // A wrong file can be taken back.
   api.answer({ 'DELETE /imports/7': { deleted: 2 } })
