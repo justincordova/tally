@@ -30,7 +30,7 @@ export function ImportPage() {
     <>
       <Link
         to="/accounts"
-        className="mb-3 inline-flex items-center gap-1 text-sm text-muted transition-colors hover:text-ink"
+        className="mb-3 inline-flex items-center gap-1 pointer-coarse:py-3 text-sm text-muted transition-colors hover:text-ink"
       >
         <CaretLeft className="size-4" aria-hidden />
         Accounts

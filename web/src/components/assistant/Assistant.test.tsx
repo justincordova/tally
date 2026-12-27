@@ -241,8 +241,8 @@ test('an answer can be stopped', async () => {
 })
 
 /** Settings that remember what was saved, like the real API. */
-function settingsApi() {
-  let saved: AssistantSettings = unconnected
+function settingsApi(custom_servers: string[] = []) {
+  let saved: AssistantSettings = { ...unconnected, custom_servers }
   const edit =
     (provider: AssistantProvider) =>
     ({ body }: ApiCall) => {
@@ -312,10 +312,11 @@ test('another provider needs its own key and a model', async () => {
   ])
 })
 
-test('your own server needs an address but no key', async () => {
-  const { user, api } = renderRoute('/settings?section=assistant', settingsApi())
+test('your own server is chosen from the allowed ones and needs no key', async () => {
+  const routes = settingsApi(['http://localhost:11434/v1', 'http://localhost:1234/v1'])
+  const { user, api } = renderRoute('/settings?section=assistant', routes)
   await pick(user, await screen.findByLabelText('Provider'), 'Your own server')
-  await user.type(await screen.findByLabelText(/^Address/), 'http://localhost:1234/v1')
+  await pick(user, await screen.findByLabelText(/^Address/), 'http://localhost:1234/v1')
   await user.click(screen.getByRole('button', { name: 'Save server' }))
   expect(await screen.findByText('Connected')).toBeInTheDocument()
   // The first click only asks.
@@ -327,4 +328,11 @@ test('your own server needs an address but no key', async () => {
     { base_url: 'http://localhost:1234/v1' },
     { base_url: null },
   ])
+})
+
+test('explains how to allow a server when none is', async () => {
+  const { user } = renderRoute('/settings?section=assistant', settingsApi())
+  await pick(user, await screen.findByLabelText('Provider'), 'Your own server')
+  expect(await screen.findByText(/First add its address to/)).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Save server' })).not.toBeInTheDocument()
 })

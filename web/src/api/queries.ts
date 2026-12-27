@@ -474,8 +474,8 @@ export const useSync = () =>
 
 export const useRemoveBank = () =>
   useChange(
-    ({ id, keep_history }: { id: number; keep_history: boolean }) =>
-      request<void>('DELETE', `/plaid/items/${id}`, { query: { keep_history } }),
+    ({ id, ...query }: { id: number; keep_history: boolean; only_here: boolean }) =>
+      request<void>('DELETE', `/plaid/items/${id}`, { query }),
     { showsOwnError: true },
   )
 

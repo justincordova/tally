@@ -8,6 +8,7 @@ import { Dialog as Radix } from 'radix-ui'
 import { takesOwnTransactions } from '@/lib/account-types'
 import { cn } from '@/lib/cn'
 import { IS_STATIC_DEMO } from '@/lib/demo'
+import { skipMotion } from '@/lib/motion'
 import { MAIN_PAGES, MORE_PAGES } from '@/lib/pages'
 
 /** Enough to find one by name without burying the search below them. */
@@ -47,6 +48,9 @@ export function CommandMenu({
           onCloseAutoFocus={(event) => {
             event.preventDefault()
             if (opener.current instanceof HTMLElement) opener.current.focus()
+            else if (document.activeElement === document.body) {
+              document.getElementById('content')?.focus({ preventScroll: true })
+            }
           }}
           className="fixed inset-x-4 top-[12dvh] z-70 mx-auto max-w-lg overflow-hidden rounded-2xl border border-control bg-surface shadow-pop outline-none"
         >
@@ -148,8 +152,10 @@ function Commands({ onClose, onLeave, onAsk }: CommandsProps) {
 
   function onKeyDown(event: KeyboardEvent) {
     const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
-    if (event.key === 'Enter') run(commands[active])
-    else if (step) {
+    if (event.key === 'Enter') {
+      skipMotion()
+      run(commands[active])
+    } else if (step) {
       const next = (active + step + commands.length) % commands.length
       setActive(next)
       list.current?.children[next]?.scrollIntoView?.({ block: 'nearest' })

@@ -36,7 +36,7 @@ export function Banks() {
         <Section title="Connected banks" action={<SyncButton size="sm" />}>
           <ul className="rows">
             {items.map((item) => {
-              const broken = item.status !== 'active'
+              const broken = item.status !== 'active' || !item.readable
               return (
                 <li
                   key={item.id}
@@ -45,14 +45,16 @@ export function Banks() {
                   <div className="min-w-0 flex-1 basis-40">
                     <p className="truncate font-medium">{item.institution_name}</p>
                     <p className={cn('text-sm', broken ? 'text-warning' : 'text-muted')}>
-                      {ITEM_STATUS[item.status]}
+                      {item.readable
+                        ? ITEM_STATUS[item.status]
+                        : "Tally can't read this connection"}
                       {item.last_synced_at
                         ? `, last updated ${formatTime(item.last_synced_at)}`
                         : ', not updated yet'}
                       {!item.history_complete && !broken && '. Older history is still arriving'}
                     </p>
                   </div>
-                  {(item.status === 'login_required' || item.status === 'active') && (
+                  {item.readable && ['login_required', 'active'].includes(item.status) && (
                     <Suspense>
                       <PlaidConnect item={item} choosing={!broken} />
                     </Suspense>
@@ -86,13 +88,17 @@ export function Banks() {
 function RemoveBank({ item, onClose }: { item: PlaidItem; onClose: () => void }) {
   const remove = useRemoveBank()
   const run = (keep_history: boolean) =>
-    remove.mutate({ id: item.id, keep_history }, { onSuccess: onClose })
+    remove.mutate({ id: item.id, keep_history, only_here: !item.readable }, { onSuccess: onClose })
   return (
     <Dialog
       open
       onClose={onClose}
       title={`Remove ${item.institution_name}?`}
-      description="Tally stops updating it and its accounts leave your net worth from today. This can't be undone, and the Plaid connection stays used up."
+      description={
+        item.readable
+          ? "Tally stops updating it and its accounts leave your net worth from today. This can't be undone, and the Plaid connection stays used up."
+          : "Its saved connection can't be read, most likely because TOKEN_ENCRYPTION_KEY in .env changed. Tally can forget it here, but can't tell Plaid to stop."
+      }
     >
       <div className="space-y-4">
         <FormError error={remove.error} />
@@ -107,12 +113,19 @@ function RemoveBank({ item, onClose }: { item: PlaidItem; onClose: () => void })
         <p className="text-sm text-muted">
           Hide the history if you plan to connect this bank again, so nothing counts twice.
         </p>
+        {!item.readable && (
+          <p className="text-sm text-muted">
+            To end the access itself, use your bank's website or{' '}
+            <a href="https://my.plaid.com" target="_blank" rel="noreferrer" className="text-link">
+              my.plaid.com
+            </a>
+            .
+          </p>
+        )}
       </div>
     </Dialog>
   )
 }
-
-const RUN_KIND = { plaid: 'Bank sync', csv: 'CSV import', backup: 'Backup' }
 
 function countsOf({ added, modified, removed }: SyncRun): string {
   const counts = [
@@ -147,15 +160,15 @@ function RecentRuns({ items }: { items: PlaidItem[] }) {
               key={run.id}
               className="flex flex-wrap items-center justify-between gap-x-6 gap-y-0.5 px-3 py-2.5"
             >
-              <span>{bankName(run.plaid_item_id) ?? RUN_KIND[run.kind]}</span>
+              <span>
+                {bankName(run.plaid_item_id) ?? (run.kind === 'csv' ? 'CSV import' : 'Bank sync')}
+              </span>
               <span className={cn('flex-1', run.status === 'failed' ? 'text-over' : 'text-muted')}>
                 {run.status === 'failed'
                   ? `Failed. ${run.error ?? ''}`
                   : run.status === 'running'
                     ? 'In progress'
-                    : run.kind === 'backup'
-                      ? 'Saved'
-                      : countsOf(run)}
+                    : countsOf(run)}
               </span>
               <time dateTime={run.started_at} className="text-muted">
                 {formatTime(run.started_at)}

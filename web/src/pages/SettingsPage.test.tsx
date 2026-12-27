@@ -52,13 +52,6 @@ it('changes the password and clears the form', async () => {
   })
 })
 
-it('remembers the theme', async () => {
-  const { user } = renderRoute('/settings?section=appearance')
-  await user.click(await screen.findByRole('radio', { name: 'Dark' }))
-  expect(document.documentElement.dataset.theme).toBe('dark')
-  expect(localStorage.getItem('tally-theme')).toBe('dark')
-})
-
 it('shows the passwords being typed when asked', async () => {
   const { user } = renderRoute('/settings')
   const password = await screen.findByLabelText('Current password')

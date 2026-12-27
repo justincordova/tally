@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ApiError, request } from '@/api/client'
 import type { BudgetMonth, Rule, RulePattern, Transaction } from '@/api/types'
+import { useIsGone } from '@/api/use-is-gone'
 import { formatMonth } from '@/lib/dates'
 import { formatMoney, toCents } from '@/lib/money'
 import { describePattern } from '@/lib/rules'
@@ -108,8 +109,9 @@ async function apply(proposal: Proposal): Promise<() => Promise<void>> {
 /** Applies a suggestion, or takes it back. */
 export function useSuggestion(onSaved: (saved: Suggestion) => void) {
   const client = useQueryClient()
+  const isGone = useIsGone()
   return useMutation({
-    meta: { showsOwnError: true },
+    meta: { showsOwnError: true, isGone },
     mutationFn: async ({ proposal, undo }: Suggestion): Promise<Suggestion> => {
       if (!undo) return { proposal, applied: true, undo: await apply(proposal) }
       await undo()

@@ -1,4 +1,4 @@
-import type { FormEvent, ReactNode } from 'react'
+import { useEffect, type FormEvent, type ReactNode } from 'react'
 import { Logo } from '@/components/Logo'
 
 interface WelcomeFormProps {
@@ -11,6 +11,10 @@ interface WelcomeFormProps {
 
 /** The page around the login and sign-up forms. Both have an email and a password. */
 export function WelcomeForm({ title, onSubmit, other, children }: WelcomeFormProps) {
+  useEffect(() => {
+    document.title = `${title} - Tally`
+  }, [title])
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
@@ -19,15 +23,15 @@ export function WelcomeForm({ title, onSubmit, other, children }: WelcomeFormPro
 
   return (
     <main className="grid min-h-dvh lg:grid-cols-2">
-      <div className="slab grid place-items-center rounded-none py-12 max-lg:hidden">
+      <div className="grid place-items-center bg-pine py-12 text-on-pine max-lg:hidden">
         <p className="flex items-center gap-4 font-display text-5xl font-semibold tracking-tight">
-          <Logo className="size-12 text-accent" />
+          <Logo className="size-12 text-[#8fe0b8]" />
           Tally
         </p>
       </div>
       <form
         onSubmit={submit}
-        className="stagger mx-auto w-full max-w-sm space-y-5 self-center px-6 py-12"
+        className="mx-auto animate-rise w-full max-w-sm space-y-5 self-center px-6 py-12"
       >
         <Logo className="size-10 text-accent lg:hidden" />
         <h1 className="font-display text-3xl font-semibold tracking-tight">{title}</h1>

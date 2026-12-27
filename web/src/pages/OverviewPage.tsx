@@ -149,7 +149,7 @@ function Report({ data }: { data: Dashboard }) {
             className="mb-2 font-display text-2xl font-semibold tracking-tight"
           />
           <Suspense fallback={<div className="h-48" />}>
-            <NetWorthChart points={data.net_worth_history} />
+            <NetWorthChart points={data.net_worth_history} added={data.net_worth_added} />
           </Suspense>
         </Section>
       )}
@@ -242,7 +242,14 @@ function BudgetNote({ data }: { data: Dashboard }) {
     <p className="mt-2 text-sm text-muted">
       {isNegative(outside)
         ? `${formatMoney(outside, { absolute: true })} came back outside your budgets.`
-        : `${formatMoney(outside)} was spent outside your budgets and isn't shown.`}
+        : `${formatMoney(outside)} was spent outside your budgets and isn't shown.`}{' '}
+      <Link
+        to="/budgets"
+        search={data.is_current ? {} : { month: data.month }}
+        className="text-link"
+      >
+        See where
+      </Link>
     </p>
   )
 }

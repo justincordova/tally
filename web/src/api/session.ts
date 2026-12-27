@@ -7,6 +7,7 @@ import {
 } from '@tanstack/react-query'
 import { ApiError, request, setCsrfToken } from '@/api/client'
 import type { AuthOptions, ProfileEdit, SessionInfo } from '@/api/types'
+import { useIsGone } from '@/api/use-is-gone'
 import { dismissNotice } from '@/lib/notice'
 import { savePreference } from '@/lib/preferences'
 
@@ -107,8 +108,9 @@ export const useSignUp = (beforeOpening: () => void) =>
 
 export function useEditProfile() {
   const client = useQueryClient()
+  const isGone = useIsGone()
   return useMutation({
-    meta: { showsOwnError: true },
+    meta: { showsOwnError: true, isGone },
     mutationFn: (body: ProfileEdit) => request<SessionInfo>('PATCH', '/auth/profile', { body }),
     onSuccess: (session) => client.setQueryData(sessionQuery.queryKey, session),
   })
@@ -117,14 +119,25 @@ export function useEditProfile() {
 export const useLogoutOthers = () =>
   useMutation({ mutationFn: () => request<void>('POST', '/auth/logout-others') })
 
-export function useLogout() {
+function useLeave() {
   const client = useQueryClient()
-  return useMutation({
-    mutationFn: () => request<void>('POST', '/auth/logout'),
-    onSuccess: () => {
-      client.setQueryData(sessionQuery.queryKey, null)
-      forget(client)
-      tellOtherTabs()
-    },
-  })
+  return () => {
+    client.setQueryData(sessionQuery.queryKey, null)
+    forget(client)
+    tellOtherTabs()
+  }
 }
+
+export const useLogout = () =>
+  useMutation({
+    mutationFn: () => request<void>('POST', '/auth/logout'),
+    onSuccess: useLeave(),
+  })
+
+export const useDeleteAccount = () =>
+  useMutation({
+    meta: { showsOwnError: true, isGone: useIsGone() },
+    mutationFn: (current_password: string) =>
+      request<void>('POST', '/auth/delete-account', { body: { current_password } }),
+    onSuccess: useLeave(),
+  })

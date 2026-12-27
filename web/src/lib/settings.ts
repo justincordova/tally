@@ -1,6 +1,6 @@
 import { IS_STATIC_DEMO } from '@/lib/demo'
 
-const ALL_SECTIONS = ['profile', 'appearance', 'assistant', 'data', 'shortcuts'] as const
+const ALL_SECTIONS = ['profile', 'assistant', 'data', 'shortcuts'] as const
 export type SettingsSection = (typeof ALL_SECTIONS)[number]
 
 /** The browse-only site has no login, so it has no profile or assistant. */

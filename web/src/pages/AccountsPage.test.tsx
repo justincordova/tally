@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import { expect, it } from 'vitest'
 import { failWith } from '@/test/api'
-import { makeAccount, makeRun } from '@/test/fixtures'
+import { makeAccount, makeBank, makeRun } from '@/test/fixtures'
 import { pick, renderRoute } from '@/test/render'
 
 const savings = makeAccount({
@@ -99,4 +99,19 @@ it('shows what is wrong with a balance when Enter is pressed', async () => {
   await user.click(await screen.findByRole('button', { name: 'Add a CSV account' }))
   await user.type(await screen.findByLabelText(/^Current balance/), 'lots{Enter}')
   expect(screen.getByLabelText(/^Current balance/)).toBeInvalid()
+})
+
+it('removes a bank whose connection cannot be read from Tally only', async () => {
+  const bank = makeBank({ readable: false })
+  const { api, user } = renderRoute('/accounts', {
+    'GET /plaid/items': { items: [bank], recorded_count: 1, limit: 10 },
+    [`DELETE /plaid/items/${bank.id}`]: {},
+  })
+  expect(await screen.findByText(/Tally can't read this connection/)).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: `Remove ${bank.institution_name}` }))
+  expect(await screen.findByRole('link', { name: 'my.plaid.com' })).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Remove and keep its history' }))
+  await waitFor(() => expect(api.callsTo(`DELETE /plaid/items/${bank.id}`)).toHaveLength(1))
+  const [call] = api.callsTo(`DELETE /plaid/items/${bank.id}`)
+  expect(JSON.stringify(call)).toContain('only_here')
 })

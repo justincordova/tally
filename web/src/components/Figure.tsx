@@ -19,6 +19,7 @@ export function Figure({ amount, label, absolute, over = false, size = 'page' }:
       <RollingMoney
         amount={amount}
         absolute={absolute || over}
+        dim={!over}
         className={cn(
           'font-display font-semibold',
           size === 'overview'

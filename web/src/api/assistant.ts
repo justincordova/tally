@@ -6,6 +6,7 @@ import type {
   AssistantSettings,
   AssistantSettingsEdit,
 } from '@/api/types'
+import { useIsGone } from '@/api/use-is-gone'
 
 export const assistantSettingsQuery = queryOptions({
   queryKey: ['assistant-settings'],
@@ -14,8 +15,9 @@ export const assistantSettingsQuery = queryOptions({
 
 export function useEditAssistant() {
   const client = useQueryClient()
+  const isGone = useIsGone()
   return useMutation({
-    meta: { showsOwnError: true },
+    meta: { showsOwnError: true, isGone },
     mutationFn: (body: AssistantSettingsEdit) =>
       request<AssistantSettings>('PATCH', '/assistant/settings', { body }),
     onSuccess: (saved) => client.setQueryData(assistantSettingsQuery.queryKey, saved),
@@ -32,8 +34,9 @@ export const assistantModelsQuery = (provider: AssistantProvider) =>
 
 export function useEditAssistantAccount(provider: AssistantProvider) {
   const client = useQueryClient()
+  const isGone = useIsGone()
   return useMutation({
-    meta: { showsOwnError: true },
+    meta: { showsOwnError: true, isGone },
     mutationFn: (body: AssistantAccountEdit) =>
       request<AssistantSettings>('PATCH', `/assistant/accounts/${provider}`, { body }),
     onSuccess: (saved, { api_key, base_url }) => {

@@ -11,10 +11,13 @@ const FULL_SIZE_LENGTH = 11
 export function RollingMoney({
   amount,
   absolute,
+  dim = true,
   className,
 }: {
   amount: string
   absolute?: boolean
+  /** Softens the dollar sign and cents. Off for red, which would be too faint. */
+  dim?: boolean
   className?: string
 }) {
   const text = formatMoney(amount, { absolute })
@@ -31,7 +34,7 @@ export function RollingMoney({
         {characters.map((character, index) => {
           // Counted from the right, so the cents stay the cents when a digit is added in front.
           const key = characters.length - index
-          const quiet = character === '$' || index >= cents
+          const quiet = dim && (character === '$' || index >= cents)
           if (!/\d/.test(character)) {
             return (
               <span key={key} className={cn(quiet && 'opacity-65')}>

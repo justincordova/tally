@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { GearSix, Keyboard, SignOut, User } from '@phosphor-icons/react'
+import { GearSix, Keyboard, SignOut } from '@phosphor-icons/react'
 import { useLogout, useSession } from '@/api/session'
 import { Avatar } from '@/components/Avatar'
 import {
@@ -33,7 +33,7 @@ export function ProfileMenu({ children, align = 'start' }: ProfileMenuProps) {
   const navigate = useNavigate()
   const theme = useTheme()
   const logout = useLogout()
-  const open = (section: SettingsSection) => () =>
+  const open = (section?: SettingsSection) => () =>
     void navigate({ to: '/settings', search: { section } })
 
   return (
@@ -48,13 +48,7 @@ export function ProfileMenu({ children, align = 'start' }: ProfileMenuProps) {
           </div>
         </div>
         <MenuSeparator />
-        {!IS_STATIC_DEMO && (
-          <MenuItem onSelect={open('profile')}>
-            <User aria-hidden />
-            Profile
-          </MenuItem>
-        )}
-        <MenuItem onSelect={open('appearance')}>
+        <MenuItem onSelect={open()}>
           <GearSix aria-hidden />
           Settings
         </MenuItem>

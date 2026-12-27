@@ -139,7 +139,7 @@ function Details({
           to="/activity"
           search={{ q: seller }}
           onClick={onLeave}
-          className="mt-1 inline-block text-sm text-link"
+          className="mt-1 inline-block text-sm text-link pointer-coarse:py-3"
         >
           See all from {seller}
         </Link>

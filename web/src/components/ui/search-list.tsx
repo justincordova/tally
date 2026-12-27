@@ -20,16 +20,19 @@ export function SearchList<T>(props: SearchListProps<T>) {
   const { label, find, optionKey, isSelected, children, status, onChoose } = props
   const [search, setSearch] = useState('')
   // Starts on the current choice, so opening the list and pressing Enter changes nothing.
-  const [active, setActive] = useState(() => Math.max(0, find('').findIndex(isSelected)))
+  // Null means nobody has moved yet, because the options can arrive after the list opens.
+  const [moved, setActive] = useState<number | null>(null)
   const listId = useId()
   const list = useRef<HTMLUListElement>(null)
   const term = search.trim()
   const options = find(term)
+  const selected = options.findIndex(isSelected)
+  const active = moved ?? Math.max(0, selected)
   const message = status(term, options.length)
 
   useEffect(() => {
     list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'center' })
-  }, [])
+  }, [selected])
 
   function move(step: number) {
     const next = Math.max(0, Math.min(active + step, options.length - 1))

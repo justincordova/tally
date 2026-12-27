@@ -12,6 +12,7 @@ import {
 } from 'recharts'
 import type { Dashboard } from '@/api/types'
 import {
+  daysBetween,
   formatDay,
   formatFullDay,
   formatMonth,
@@ -123,46 +124,54 @@ export function CashFlowChart({ months, today }: CashFlowChartProps) {
         </span>
         {current !== -1 && <span>Dashed: {formatMonthName(monthOf(today))} so far</span>}
       </figcaption>
-      <details className="mt-2 text-sm">
-        <summary className="w-fit cursor-pointer rounded py-1 font-medium text-accent">
-          Show exact amounts
-        </summary>
-        <table className="mt-1 w-full text-right">
-          <caption className="sr-only">Cash flow by month</caption>
-          <thead className="text-muted">
-            <tr className="[&>th]:py-1 [&>th]:font-medium [&>th:first-child]:text-left">
-              <th scope="col">Month</th>
-              <th scope="col">In</th>
-              <th scope="col">Out</th>
-              <th scope="col">Net</th>
+      <table className="sr-only">
+        <caption>Cash flow by month</caption>
+        <thead>
+          <tr>
+            <th scope="col">Month</th>
+            <th scope="col">In</th>
+            <th scope="col">Out</th>
+            <th scope="col">Net</th>
+          </tr>
+        </thead>
+        <tbody>
+          {months.map(({ month, income, spending, net }) => (
+            <tr key={month}>
+              <th scope="row">{formatMonth(month)}</th>
+              <td>{formatMoney(income)}</td>
+              <td>{formatMoney(spending)}</td>
+              <td>{formatMoney(net, { signed: true })}</td>
             </tr>
-          </thead>
-          <tbody>
-            {months.map(({ month, income, spending, net }) => (
-              <tr key={month} className="border-t border-line [&>td]:py-1.5">
-                <th scope="row" className="text-left font-normal">
-                  {formatMonth(month)}
-                </th>
-                <td>{formatMoney(income)}</td>
-                <td>{formatMoney(spending)}</td>
-                <td>{formatMoney(net, { signed: true })}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </details>
+          ))}
+        </tbody>
+      </table>
     </figure>
   )
 }
 
-export function NetWorthChart({ points }: { points: Dashboard['net_worth_history'] }) {
+/** Fewer days than this say more about when payments land than about where things are heading. */
+const MIN_HISTORY_DAYS = 7
+
+/** Keeps a balance that barely moves from looking like a cliff. */
+function netWorthDomain(values: number[]): [number, number] | ['auto', 'auto'] {
+  const low = Math.min(...values)
+  const high = Math.max(...values)
+  const room = Math.max(Math.abs(high) * 0.02, 5)
+  return high - low < room ? [Math.floor(low - room), Math.ceil(high + room)] : ['auto', 'auto']
+}
+
+interface NetWorthChartProps {
+  points: Dashboard['net_worth_history']
+  /** The part of the change that came with accounts added along the way. */
+  added: string
+}
+
+export function NetWorthChart({ points, added }: NetWorthChartProps) {
   const data = points.map((point) => ({ ...point, value: Number(point.amount) }))
   const first = points[0]
   const last = points.at(-1)
-  if (!first || !last || points.length < 2) {
-    return (
-      <p className="text-sm text-muted">The chart starts once there are two days of history.</p>
-    )
+  if (!first || !last || daysBetween(first.date, last.date) < MIN_HISTORY_DAYS) {
+    return <p className="text-sm text-muted">A chart appears here after a week of history.</p>
   }
   const change = fromCents(toCents(last.amount) - toCents(first.amount))
   return (
@@ -179,7 +188,7 @@ export function NetWorthChart({ points }: { points: Dashboard['net_worth_history
               width={48}
               tickCount={4}
               tickFormatter={compact}
-              domain={['auto', 'auto']}
+              domain={netWorthDomain(data.map(({ value }) => value))}
               {...axis}
             />
             <Tooltip
@@ -213,6 +222,8 @@ export function NetWorthChart({ points }: { points: Dashboard['net_worth_history
           ? 'No change'
           : `${isNegative(change) ? 'Down' : 'Up'} ${formatMoney(change, { absolute: true })}`}{' '}
         since {formatFullDay(first.date)}
+        {!isZero(added) &&
+          `. Accounts you added since then make up ${formatMoney(added, { signed: true })} of that.`}
       </figcaption>
     </figure>
   )

@@ -15,6 +15,8 @@ export function Segmented<T extends string>(props: SegmentedProps<T>) {
   const { label, value, options, onChange, className } = props
   const { ref, style } = useIndicator<HTMLDivElement>('[aria-checked="true"]', value)
 
+  const hasChoice = options.some((option) => option.value === value)
+
   function onKeyDown(event: KeyboardEvent) {
     const steps: Record<string, number> = {
       ArrowRight: 1,
@@ -47,7 +49,7 @@ export function Segmented<T extends string>(props: SegmentedProps<T>) {
         style={style}
         className="absolute inset-y-0.5 left-0 rounded-md bg-[light-dark(#fff,#3b443f)] shadow-sm"
       />
-      {options.map((option) => (
+      {options.map((option, index) => (
         <button
           key={option.value}
           type="button"
@@ -55,10 +57,10 @@ export function Segmented<T extends string>(props: SegmentedProps<T>) {
           aria-checked={option.value === value}
           aria-label={option.name}
           title={option.name}
-          tabIndex={option.value === value ? 0 : -1}
+          tabIndex={option.value === value || (!hasChoice && index === 0) ? 0 : -1}
           onClick={() => onChange(option.value)}
           className={cn(
-            'relative flex min-h-7 flex-1 items-center justify-center gap-1.5 rounded-md px-3 text-sm whitespace-nowrap transition-colors duration-200 pointer-coarse:min-h-10 [&_svg]:size-4',
+            'relative flex min-h-7 flex-1 items-center justify-center gap-1.5 rounded-md px-3 text-sm whitespace-nowrap transition-colors duration-200 pointer-coarse:min-h-11 [&_svg]:size-4',
             option.value === value ? 'font-medium text-ink' : 'text-muted hover:text-ink',
           )}
         >

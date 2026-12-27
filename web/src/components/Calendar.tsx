@@ -29,9 +29,9 @@ function Heading({ label, unit, onStep, nextDisabled, onOpen }: HeadingProps) {
       variant="ghost"
       size="icon"
       className="size-8"
-      disabled={direction === 1 && nextDisabled}
+      aria-disabled={(direction === 1 && nextDisabled) || undefined}
       aria-label={`${direction === 1 ? 'Next' : 'Previous'} ${unit}`}
-      onClick={() => onStep(direction)}
+      onClick={() => !(direction === 1 && nextDisabled) && onStep(direction)}
     >
       {icon}
     </Button>

@@ -69,7 +69,7 @@ export function MenuChoice<T extends string>(props: MenuChoiceProps<T>) {
           aria-label={option.name}
           title={option.name}
           onSelect={(event) => event.preventDefault()}
-          className="relative grid h-7 w-10 cursor-pointer place-items-center rounded-md text-muted outline-none data-[highlighted]:ring-2 data-[highlighted]:ring-accent data-[state=checked]:text-ink pointer-coarse:h-10 [&_svg]:size-4"
+          className="relative grid h-7 w-10 cursor-pointer place-items-center rounded-md text-muted outline-none data-[highlighted]:ring-2 data-[highlighted]:ring-accent data-[state=checked]:text-ink pointer-coarse:h-11 [&_svg]:size-4"
         >
           {option.label}
         </Radix.RadioItem>

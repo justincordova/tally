@@ -1,4 +1,4 @@
-import type { FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { assistantSettingsQuery, useEditAssistant, useEditAssistantAccount } from '@/api/assistant'
 import type {
@@ -25,6 +25,12 @@ const CLAUDE_MODELS = [
   { value: 'claude-sonnet-5-6', label: 'Sonnet' },
   { value: 'claude-opus-5-6', label: 'Opus' },
 ]
+
+/** Keeps a model saved by another version of Tally visible as the current choice. */
+const claudeModels = (saved: string | null) =>
+  !saved || CLAUDE_MODELS.some(({ value }) => value === saved)
+    ? CLAUDE_MODELS
+    : [...CLAUDE_MODELS, { value: saved, label: saved }]
 
 const ACCESS = [
   ['can_read_transactions', 'Transactions', 'Dates, amounts, merchants, and categories.'],
@@ -61,7 +67,12 @@ function Form({ settings }: { settings: Settings }) {
         <FormError error={edit.error} />
       </Section>
       {account && (
-        <Account key={provider} account={account} temporary={settings.key_is_temporary} />
+        <Account
+          key={provider}
+          account={account}
+          temporary={settings.key_is_temporary}
+          servers={settings.custom_servers}
+        />
       )}
       <Section title="What it can see">
         <div className="divide-y divide-line">
@@ -102,12 +113,20 @@ function Access({ field, label, hint, settings }: AccessProps) {
   )
 }
 
-function Account({ account, temporary }: { account: AssistantAccount; temporary: boolean }) {
+interface ConnectionProps {
+  account: AssistantAccount
+  temporary: boolean
+  /** The addresses .env allows for the user's own server. */
+  servers: string[]
+}
+
+function Account(props: ConnectionProps) {
+  const { account } = props
   const { provider, connected, model } = account
   const edit = useEditAssistantAccount(provider)
   return (
     <>
-      <Connection account={account} temporary={temporary} />
+      <Connection {...props} />
       {connected && (
         <Section title="Model">
           <SettingRow
@@ -124,7 +143,7 @@ function Account({ account, temporary }: { account: AssistantAccount; temporary:
               <Segmented
                 label="Model"
                 value={model ?? ''}
-                options={CLAUDE_MODELS}
+                options={claudeModels(model)}
                 onChange={(next) => edit.mutate({ model: next })}
               />
             ) : (
@@ -143,11 +162,14 @@ function Account({ account, temporary }: { account: AssistantAccount; temporary:
 }
 
 /** The key for one provider, and the address too if it's the user's own server. */
-function Connection({ account, temporary }: { account: AssistantAccount; temporary: boolean }) {
+function Connection({ account, temporary, servers }: ConnectionProps) {
   const { provider, connected, has_key, base_url } = account
   const edit = useEditAssistantAccount(provider)
   const { company, keyHint, keyPage } = providerInfo(provider)
   const custom = provider === 'custom'
+  const [address, setAddress] = useState(
+    servers.find((server) => server === base_url) ?? servers[0] ?? '',
+  )
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -156,7 +178,7 @@ function Connection({ account, temporary }: { account: AssistantAccount; tempora
     const api_key = String(data.get('key')).trim()
     const body: AssistantAccountEdit = {
       ...(api_key && { api_key }),
-      ...(custom && { base_url: String(data.get('address')) }),
+      ...(custom && { base_url: address }),
     }
     edit.mutate(body, {
       onSuccess: (saved) => {
@@ -168,6 +190,18 @@ function Connection({ account, temporary }: { account: AssistantAccount; tempora
         })
       },
     })
+  }
+
+  if (custom && servers.length === 0) {
+    return (
+      <Section title="Your server">
+        <p className="text-sm text-muted">
+          First add its address to <code>ASSISTANT_SERVERS</code> in <code>.env</code> and restart
+          Tally. For Ollama on this computer, that's{' '}
+          <code className="break-all">http://host.docker.internal:11434/v1</code>.
+        </p>
+      </Section>
+    )
   }
 
   return (
@@ -193,21 +227,11 @@ function Connection({ account, temporary }: { account: AssistantAccount; tempora
       )}
       <form onSubmit={submit} className="space-y-4 pt-1">
         {custom && (
-          <Field
-            label="Address"
-            hint="For Ollama on this computer, use http://host.docker.internal:11434/v1."
-          >
-            <Input
-              key={base_url}
-              name="address"
-              inputMode="url"
-              autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              required
-              maxLength={300}
-              defaultValue={base_url ?? ''}
-              placeholder="http://host.docker.internal:11434/v1"
+          <Field label="Address" hint="Add others to ASSISTANT_SERVERS in .env.">
+            <Select
+              value={address}
+              onChange={setAddress}
+              options={servers.map((server) => ({ value: server, label: server }))}
             />
           </Field>
         )}

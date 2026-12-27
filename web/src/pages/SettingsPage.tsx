@@ -5,7 +5,6 @@ import {
   ChatCircleText,
   Database,
   Keyboard,
-  Palette,
   User,
   type Icon as PhosphorIcon,
 } from '@phosphor-icons/react'
@@ -13,6 +12,7 @@ import { lastBackupQuery } from '@/api/queries'
 import { useEditProfile, useLogoutOthers, useSession } from '@/api/session'
 import { AssistantSettings } from '@/components/assistant/AssistantSettings'
 import { Avatar } from '@/components/Avatar'
+import { DeleteAccount } from '@/components/DeleteAccount'
 import { PageHeader } from '@/components/PageHeader'
 import { QueryState } from '@/components/QueryState'
 import { Section } from '@/components/Section'
@@ -21,15 +21,12 @@ import { Button } from '@/components/ui/button'
 import { Field, FormError } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Kbd } from '@/components/ui/kbd'
-import { Segmented } from '@/components/ui/segmented'
 import { backupProblem } from '@/lib/backups'
 import { cn } from '@/lib/cn'
 import { formatTime } from '@/lib/dates'
 import { showNotice } from '@/lib/notice'
-import { setTheme, useTheme } from '@/lib/preferences'
 import { REVIEW_SHORTCUTS } from '@/lib/shortcuts'
 import { readSection, SETTINGS_SECTIONS, type SettingsSection } from '@/lib/settings'
-import { THEMES } from '@/lib/themes'
 
 const route = getRouteApi('/settings')
 
@@ -41,14 +38,13 @@ interface SectionInfo {
 
 const SECTIONS: Record<SettingsSection, SectionInfo> = {
   profile: { label: 'Profile', icon: User, Content: Profile },
-  appearance: { label: 'Appearance', icon: Palette, Content: Appearance },
   assistant: { label: 'Assistant', icon: ChatCircleText, Content: AssistantSettings },
   data: { label: 'Backups', icon: Database, Content: Backups },
   shortcuts: { label: 'Shortcuts', icon: Keyboard, Content: Shortcuts },
 }
 
 export function SettingsPage() {
-  const section = readSection(route.useSearch().section) ?? SETTINGS_SECTIONS[0] ?? 'appearance'
+  const section = readSection(route.useSearch().section) ?? SETTINGS_SECTIONS[0] ?? 'data'
   const { Content } = SECTIONS[section]
   const nav = useRef<HTMLElement>(null)
 
@@ -151,6 +147,7 @@ function Profile() {
           </Button>
         </Row>
       </Section>
+      {session.mode !== 'demo' && <DeleteAccount />}
     </>
   )
 }
@@ -256,27 +253,6 @@ function PasswordForm() {
           </Button>
         </div>
       </form>
-    </Section>
-  )
-}
-
-const THEME_OPTIONS = THEMES.map(({ value, label, icon: Icon }) => ({
-  value,
-  label: (
-    <>
-      <Icon aria-hidden />
-      {label}
-    </>
-  ),
-}))
-
-function Appearance() {
-  const theme = useTheme()
-  return (
-    <Section title="Appearance">
-      <Row label="Theme" hint="Device follows your computer or phone. Saved in this browser.">
-        <Segmented label="Theme" value={theme} options={THEME_OPTIONS} onChange={setTheme} />
-      </Row>
     </Section>
   )
 }
