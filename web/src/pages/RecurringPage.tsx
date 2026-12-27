@@ -9,18 +9,11 @@ import { Figure } from '@/components/Figure'
 import { PageHeader } from '@/components/PageHeader'
 import { Empty, QueryState } from '@/components/QueryState'
 import { Button } from '@/components/ui/button'
+import { CADENCE } from '@/lib/cadence'
 import { cn } from '@/lib/cn'
 import { formatDay, formatFullDay, monthOf, relativeDay } from '@/lib/dates'
 import { formatMoney, sumMoney } from '@/lib/money'
 import { showNotice } from '@/lib/notice'
-
-const CADENCE: Record<Series['cadence'], string> = {
-  weekly: 'Every week',
-  monthly: 'Every month',
-  quarterly: 'Every 3 months',
-  half_yearly: 'Every 6 months',
-  yearly: 'Every year',
-}
 
 export function RecurringPage() {
   const query = useQuery(recurringQuery)

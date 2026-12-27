@@ -23,7 +23,9 @@ import type {
   Rule,
   RulePattern,
   SavedRule,
+  NewTransaction,
   Series,
+  SeriesCreate,
   SplitInput,
   SyncRun,
   Transaction,
@@ -47,6 +49,7 @@ export interface TransactionFilters {
   pending?: boolean
   amount_min?: string
   amount_max?: string
+  either_direction?: boolean
 }
 
 export const dashboardQuery = (month?: string) =>
@@ -129,11 +132,19 @@ export const transactionSummaryQuery = (filters: TransactionFilters) =>
       request<TransactionSummary>('GET', '/transactions/summary', { query: { ...filters } }),
   })
 
+const TOTALS = [
+  'dashboard',
+  'budgets',
+  'review-count',
+  'recurring',
+  'transaction-summary',
+  'transfer-pairs',
+  'spending-report',
+]
+
 /** Everything calculated from transactions. Lists are left alone so rows don't jump mid-edit. */
 function refreshTotals(client: QueryClient) {
-  for (const key of ['dashboard', 'budgets', 'review-count', 'recurring', 'transaction-summary']) {
-    void client.invalidateQueries({ queryKey: [key] })
-  }
+  for (const key of TOTALS) void client.invalidateQueries({ queryKey: [key] })
 }
 
 function editLists(client: QueryClient, edit: (item: Transaction) => Transaction) {
@@ -261,6 +272,36 @@ export const useDismissSeries = () =>
   useChange(({ id, dismissed }: { id: number; dismissed: boolean }) =>
     request<Series>('PATCH', `/recurring/${id}`, { body: { dismissed } }),
   )
+
+/** Makes a charge repeat as the user says. Answers with the transaction, now linked to it. */
+export const useSetRepeating = () =>
+  useChange(
+    async (body: SeriesCreate) => {
+      await request<Series>('POST', '/recurring', { body })
+      return request<Transaction>('GET', `/transactions/${body.transaction_id}`)
+    },
+    { showsOwnError: true },
+  )
+
+/** Forgets a bill the user set, or stops counting one that Tally found. */
+export const useStopRepeating = () =>
+  useChange(
+    async ({ series, transactionId }: { series: Series; transactionId: number }) => {
+      const path = `/recurring/${series.id}`
+      if (series.manual) await request<void>('DELETE', path)
+      else await request<Series>('PATCH', path, { body: { dismissed: true } })
+      return request<Transaction>('GET', `/transactions/${transactionId}`)
+    },
+    { showsOwnError: true },
+  )
+
+export const useDeleteTransaction = () =>
+  useChange((id: number) => request<void>('DELETE', `/transactions/${id}`))
+
+export const useAddTransaction = () =>
+  useChange((body: NewTransaction) => request<Transaction>('POST', '/transactions', { body }), {
+    showsOwnError: true,
+  })
 
 interface NewAccount {
   name: string

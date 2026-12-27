@@ -11,6 +11,7 @@ import type {
   Rule,
   Series,
   SessionInfo,
+  SpendingReport,
   SyncRun,
   Transaction,
 } from '@/api/types'
@@ -67,6 +68,9 @@ export const makeTransaction = (fields: Partial<Transaction> = {}): Transaction 
   currency: 'USD',
   effective_date: '2026-12-22',
   posted_date: '2026-12-22',
+  bank_date: '2026-12-22',
+  counted_on: null,
+  source: 'plaid',
   amount: '-12.50',
   merchant: 'Blue Door Coffee',
   description: 'BLUE DOOR COFFEE 0042',
@@ -130,6 +134,7 @@ export const makeBudgetMonth = (fields: Partial<BudgetMonth> = {}): BudgetMonth 
   left: '24.00',
   unbudgeted_spending: '1450.00',
   average_income: '4300.00',
+  bills: [],
   categories: [makeBudget(), overBudget, noBudget],
   ...fields,
 })
@@ -197,6 +202,7 @@ export const makeDashboard = (fields: Partial<Dashboard> = {}): Dashboard => ({
     { month: '2026-12', income: '4200.00', spending: '1926.00', net: '2274.00' },
   ],
   net_worth: '18250.75',
+  net_worth_added: '0.00',
   net_worth_history: [
     { date: '2026-12-01', amount: '17000.00' },
     { date: TODAY, amount: '18250.75' },
@@ -213,11 +219,43 @@ export const makeSeries = (fields: Partial<Series> = {}): Series => ({
   price_changed_on: null,
   last_date: '2026-11-28',
   next_date: '2026-12-28',
-  confidence: 0.95,
   status: 'active',
   dismissed: false,
   monthly_amount: '-15.99',
   is_new: false,
+  manual: false,
+  ...fields,
+})
+
+export const makeSpendingReport = (fields: Partial<SpendingReport> = {}): SpendingReport => ({
+  months: ['2026-10', '2026-11', '2026-12'],
+  rows: [
+    {
+      category: refTo(rent),
+      amounts: ['1450.00', '1450.00', '1450.00'],
+      total: '4350.00',
+      average: '1450.00',
+    },
+    {
+      category: refTo(groceries),
+      amounts: ['410.00', '390.00', '358.00'],
+      total: '1158.00',
+      average: '400.00',
+    },
+    { category: null, amounts: ['0.00', '20.00', '0.00'], total: '20.00', average: '10.00' },
+  ],
+  spending: {
+    category: null,
+    amounts: ['1860.00', '1860.00', '1808.00'],
+    total: '5528.00',
+    average: '1860.00',
+  },
+  income: {
+    category: null,
+    amounts: ['4200.00', '4200.00', '4200.00'],
+    total: '12600.00',
+    average: '4200.00',
+  },
   ...fields,
 })
 
@@ -235,6 +273,7 @@ export const makeBank = (fields: Partial<PlaidItem> = {}): PlaidItem => ({
   id: 7,
   institution_name: 'First Platypus Bank',
   status: 'active',
+  readable: true,
   history_complete: true,
   last_synced_at: '2026-12-23T12:00:00Z',
   created_at: '2026-10-01T12:00:00Z',
@@ -271,6 +310,7 @@ export const assistantSettings: AssistantSettings = {
   provider: 'anthropic',
   ready: true,
   key_is_temporary: false,
+  custom_servers: ['http://localhost:11434/v1'],
   accounts: [
     makeAssistantAccount('anthropic', { connected: true, has_key: true }),
     makeAssistantAccount('openai', { model: null }),

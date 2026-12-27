@@ -37,6 +37,7 @@ import {
   HandHeart,
   Laptop,
   LetterCircleP,
+  Money,
   TShirt,
   Taxi,
   Toolbox,
@@ -48,6 +49,7 @@ import {
 /** The icons a category can use, by the name saved in the database. */
 export const ICONS: Record<string, Icon> = {
   briefcase: Briefcase,
+  banknote: Money,
   percent: Percent,
   'circle-plus': PlusCircle,
   house: House,
@@ -104,6 +106,7 @@ const TONES = {
 
 const ICON_TONES: Record<string, keyof typeof TONES> = {
   briefcase: 'green',
+  banknote: 'green',
   percent: 'green',
   'circle-plus': 'green',
   'piggy-bank': 'green',

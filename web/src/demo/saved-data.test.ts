@@ -1,10 +1,17 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Query } from '@/api/client'
-import { filterTransactions, readSavedData, summarizeTransactions } from '@/demo/saved-data'
+import {
+  filterTransactions,
+  readSavedData,
+  sliceReport,
+  summarizeTransactions,
+} from '@/demo/saved-data'
 import {
   categories,
   dining,
   groceries,
+  makeAccount,
+  makeSpendingReport,
   makeTransaction,
   refTo,
   rent,
@@ -82,6 +89,11 @@ describe('filterTransactions', () => {
     ['pending rows', { pending: true }, [4]],
     ['money out from $20 to $60', { amount_min: '-60', amount_max: '-20' }, [2, 3]],
     ['money in of at least $300', { amount_min: '300' }, [1, 5]],
+    [
+      '$20 to $60 either way',
+      { amount_min: '20', amount_max: '60', either_direction: true },
+      [2, 3],
+    ],
     ['any money out', { amount_max: '-0.01' }, [2, 3, 4]],
     ['filters together', { search: 'm', amount_max: '-10', reviewed: false }, [2, 3]],
   ])('finds %s', (_name, query, ids) => {
@@ -112,8 +124,23 @@ describe('summarizeTransactions', () => {
       { count: 2, spending: '27.25', income: '0.00' },
     ],
   ])('adds up %s', (_name, query, expected) => {
-    expect(summarizeTransactions(rows, categories, query)).toEqual(expected)
+    expect(summarizeTransactions(rows, categories, [makeAccount()], query)).toEqual(expected)
   })
+})
+
+it('leaves an unexplained payment into a card out of income', () => {
+  const payment = makeTransaction({ amount: '300.00', category: null })
+  const card = makeAccount({ type: 'credit' })
+  expect(summarizeTransactions([payment], categories, [card], {})).toMatchObject({ income: '0.00' })
+})
+
+it('cuts the spending report to the chosen months', () => {
+  const report = sliceReport(makeSpendingReport(), '2026-10', '2026-11', '2026-12')
+  expect(report.months).toEqual(['2026-10', '2026-11'])
+  expect(report.rows[1]).toMatchObject({ total: '800.00', average: '400.00' })
+  const current = sliceReport(makeSpendingReport(), '2026-12', '2026-12', '2026-12')
+  // Nothing uncategorized was spent in December, and the month isn't over.
+  expect(current.rows.map(({ average }) => average)).toEqual([null, null])
 })
 
 describe('readSavedData', () => {

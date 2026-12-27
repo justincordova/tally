@@ -1,7 +1,8 @@
 import { useEffect, useEffectEvent, useId, useRef, useState, type ComponentProps } from 'react'
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link, useRouter } from '@tanstack/react-router'
-import { MagnifyingGlass, Receipt, SlidersHorizontal } from '@phosphor-icons/react'
+import { MagnifyingGlass, Plus, Receipt, SlidersHorizontal } from '@phosphor-icons/react'
+import { buildUrl } from '@/api/client'
 import {
   accountsQuery,
   categoriesQuery,
@@ -13,6 +14,7 @@ import {
 } from '@/api/queries'
 import { useSession } from '@/api/session'
 import type { Transaction } from '@/api/types'
+import { AddTransaction } from '@/components/AddTransaction'
 import { DateRangePicker } from '@/components/DateRangePicker'
 import { PageHeader } from '@/components/PageHeader'
 import { Empty, QueryState } from '@/components/QueryState'
@@ -23,6 +25,8 @@ import { Dialog } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
+import { takesOwnTransactions } from '@/lib/account-types'
+import { IS_STATIC_DEMO } from '@/lib/demo'
 import { formatLongDay } from '@/lib/dates'
 import { readActivitySearch, toApiFilters, type ActivitySearch } from '@/lib/filters'
 import { formatMoney, isNegative, isZero, parseAmount } from '@/lib/money'
@@ -47,7 +51,7 @@ function groupByDay(transactions: Transaction[]): [string, Transaction[]][] {
 }
 
 export function ActivityPage() {
-  const { open, ...search } = readActivitySearch(route.useSearch())
+  const { open, add, ...search } = readActivitySearch(route.useSearch())
   const navigate = route.useNavigate()
   const filters = toApiFilters(search)
   const query = useInfiniteQuery({
@@ -55,6 +59,8 @@ export function ActivityPage() {
     placeholderData: keepPreviousData,
   })
   const filtered = Object.keys(search).length > 0
+  const { data: accounts = [] } = useQuery(accountsQuery)
+  const ownAccounts = IS_STATIC_DEMO ? [] : accounts.filter(takesOwnTransactions)
 
   function change(edit: Record<string, unknown>) {
     void navigate({ search: readActivitySearch({ ...search, ...edit }), replace: true })
@@ -86,7 +92,17 @@ export function ActivityPage() {
 
   return (
     <>
-      <PageHeader title="Activity" />
+      <PageHeader title="Activity">
+        {ownAccounts.length > 0 && (
+          <Button
+            variant="outline"
+            onClick={() => void navigate({ search: { ...search, add: true }, replace: true })}
+          >
+            <Plus />
+            Add
+          </Button>
+        )}
+      </PageHeader>
       <Filters search={search} onChange={change} />
       <QueryState query={query}>
         {({ pages }) => {
@@ -109,7 +125,18 @@ export function ActivityPage() {
           }
           return (
             <div className="space-y-5">
-              {filtered && <Totals filters={filters} />}
+              <div className="flex min-h-6 flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+                {filtered && <Totals filters={filters} />}
+                {!IS_STATIC_DEMO && (
+                  <a
+                    href={buildUrl('/transactions/export', { ...filters })}
+                    download
+                    className="ml-auto text-sm text-link"
+                  >
+                    Export {filtered ? 'these' : 'all'} as CSV
+                  </a>
+                )}
+              </div>
               {days.map(([day, transactions]) => (
                 <section key={day}>
                   <h2 className="mb-2 text-sm font-semibold">
@@ -141,6 +168,12 @@ export function ActivityPage() {
           )
         }}
       </QueryState>
+      {add && ownAccounts.length > 0 && (
+        <AddTransaction
+          accounts={ownAccounts}
+          onClose={() => void navigate({ search, replace: true, resetScroll: false })}
+        />
+      )}
       {open !== undefined && (
         <TransactionDialog
           transaction={listed ?? linked.data ?? null}
@@ -269,7 +302,7 @@ function Filters({ search, onChange }: FiltersProps) {
             value={search.direction ?? ''}
             onChange={(direction) => onChange({ direction })}
             options={[
-              { value: '', label: search.min || search.max ? 'Money out (default)' : 'Both' },
+              { value: '', label: 'Both' },
               { value: 'out', label: 'Money out' },
               { value: 'in', label: 'Money in' },
             ]}

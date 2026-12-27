@@ -6,6 +6,7 @@ import type { Transaction } from '@/api/types'
 import { Amount } from '@/components/Amount'
 import { EditRule } from '@/components/categories/Rules'
 import { CategoryPicker } from '@/components/CategoryPicker'
+import { MoreOptions } from '@/components/MoreOptions'
 import { SplitEditor } from '@/components/SplitEditor'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
@@ -15,6 +16,7 @@ import { Switch } from '@/components/ui/switch'
 import { formatFullDay } from '@/lib/dates'
 import { showNotice } from '@/lib/notice'
 import { steadyPart, type RuleDraft } from '@/lib/rules'
+import { isNegative } from '@/lib/money'
 import { nameOf } from '@/lib/transactions'
 
 interface TransactionDialogProps {
@@ -46,6 +48,7 @@ export function TransactionDialog({
         transaction={transaction}
         onChange={onChange}
         onLeave={onLeave}
+        onClose={onClose}
       />
     </Dialog>
   )
@@ -55,10 +58,12 @@ function Details({
   transaction,
   onChange,
   onLeave,
+  onClose,
 }: {
   transaction: Transaction
   onChange: (transaction: Transaction) => void
   onLeave: () => void
+  onClose: () => void
 }) {
   const update = useUpdateTransaction()
   // Separate, because another edit would drop what this one does when it fails.
@@ -178,6 +183,12 @@ function Details({
             onChange={(category_id) => save({ category_id })}
           />
           <CategoryActions transaction={transaction} save={save} />
+          {!category && !isNegative(transaction.amount) && (
+            <p className="text-muted">
+              Paid back or refunded? Choose the category you spent it in, and it lowers that
+              spending.
+            </p>
+          )}
           <Button variant="outline" size="sm" onClick={() => setSplitting(true)}>
             Split between categories
           </Button>
@@ -215,6 +226,8 @@ function Details({
           onChange={onChange}
         />
       </div>
+
+      <MoreOptions transaction={transaction} onChange={onChange} onClose={onClose} />
     </div>
   )
 }

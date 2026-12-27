@@ -1,10 +1,11 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { Bank, MagnifyingGlass, Tag } from '@phosphor-icons/react'
+import { Bank, MagnifyingGlass, Plus, Tag } from '@phosphor-icons/react'
 import { accountsQuery, categoriesQuery } from '@/api/queries'
 import { AssistantIcon, type PageIcon } from '@/components/PageIcons'
 import { Dialog as Radix } from 'radix-ui'
+import { takesOwnTransactions } from '@/lib/account-types'
 import { cn } from '@/lib/cn'
 import { IS_STATIC_DEMO } from '@/lib/demo'
 import { MAIN_PAGES, MORE_PAGES } from '@/lib/pages'
@@ -109,6 +110,14 @@ function Commands({ onClose, onLeave, onAsk }: CommandsProps) {
       icon: MagnifyingGlass,
       leaves: true,
       run: () => void navigate({ to: '/activity', search: { q: term } }),
+    })
+  }
+  if (!IS_STATIC_DEMO && accounts.some(takesOwnTransactions) && matches('Add a transaction')) {
+    commands.push({
+      label: 'Add a transaction',
+      icon: Plus,
+      leaves: true,
+      run: () => void navigate({ to: '/activity', search: { add: true } }),
     })
   }
   if (!IS_STATIC_DEMO) {

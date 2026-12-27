@@ -1,6 +1,14 @@
 import { ApiError, type Query } from '@/api/client'
-import type { Category, Transaction, TransactionPage, TransactionSummary } from '@/api/types'
-import { fromCents, parseAmount, toCents } from '@/lib/money'
+import type {
+  Account,
+  Category,
+  SpendingReport,
+  SpendingRow,
+  Transaction,
+  TransactionPage,
+  TransactionSummary,
+} from '@/api/types'
+import { fromCents, parseAmount, sumMoney, toCents } from '@/lib/money'
 
 /** Answers API requests from JSON that CI exported from the real API. See demo/export.py. */
 
@@ -39,11 +47,17 @@ export async function readSavedData(
     return filterTransactions(await load<Transaction[]>('transactions'), query)
   }
   if (path === '/transactions/summary') {
-    const [rows, categories] = await Promise.all([
+    const [rows, categories, accounts] = await Promise.all([
       load<Transaction[]>('transactions'),
       load<Category[]>('categories'),
+      load<Account[]>('accounts'),
     ])
-    return summarizeTransactions(rows, categories, query)
+    return summarizeTransactions(rows, categories, accounts, query)
+  }
+  if (path === '/reports/spending') {
+    const { today } = await load<{ today: string }>('auth-session')
+    const report = await load<SpendingReport>('reports-spending')
+    return sliceReport(report, String(query.from), String(query.to), today.slice(0, 7))
   }
   const single = /^\/transactions\/(\d+)$/.exec(path)
   if (single) {
@@ -74,6 +88,7 @@ function matching(rows: Transaction[], query: Query): Transaction[] {
   return rows.filter((row) => {
     const parts = partsOf(row)
     const cents = toCents(row.amount)
+    const size = query.either_direction ? Math.abs(cents) : cents
     const text = [row.merchant, row.description, row.notes].join('\n').toLowerCase()
     return (
       (text.includes(search) || Math.abs(cents) === searchCents) &&
@@ -86,8 +101,8 @@ function matching(rows: Transaction[], query: Query): Transaction[] {
       (query.reviewed == null || row.reviewed === query.reviewed) &&
       (query.excluded == null || row.excluded === query.excluded) &&
       (query.pending == null || row.pending === query.pending) &&
-      cents >= min &&
-      cents <= max
+      size >= min &&
+      size <= max
     )
   })
 }
@@ -106,9 +121,11 @@ export function filterTransactions(rows: Transaction[], query: Query): Transacti
 export function summarizeTransactions(
   rows: Transaction[],
   categories: Category[],
+  accounts: Account[],
   query: Query,
 ): TransactionSummary {
   const kinds = new Map(categories.map(({ id, kind }) => [id, kind]))
+  const cards = new Set(accounts.filter(({ type }) => type === 'credit').map(({ id }) => id))
   const matches = matching(rows, query)
   let spending = 0
   let income = 0
@@ -118,10 +135,44 @@ export function summarizeTransactions(
       if (query.category_id && category?.id !== query.category_id) continue
       if (query.uncategorized && category) continue
       const cents = toCents(amount)
+      // Money into a card is almost always a payment from another account.
+      if (!category && cents > 0 && cards.has(row.account_id)) continue
       const kind = category ? kinds.get(category.id) : cents < 0 ? 'expense' : 'income'
       if (kind === 'expense') spending -= cents
       if (kind === 'income') income += cents
     }
   }
   return { count: matches.length, spending: fromCents(spending), income: fromCents(income) }
+}
+
+/** The export covers every month. Mirrors services/reports.py for the part that is asked for. */
+export function sliceReport(
+  report: SpendingReport,
+  from: string,
+  to: string,
+  currentMonth: string,
+): SpendingReport {
+  const kept = report.months.flatMap((month, index) =>
+    month >= from && month <= to ? [index] : [],
+  )
+  const finished = kept.filter((index) => (report.months[index] ?? '') < currentMonth)
+  const slice = (row: SpendingRow): SpendingRow => {
+    const pick = (indexes: number[]) => indexes.map((index) => row.amounts[index] ?? '0')
+    const sum = toCents(sumMoney(pick(finished)))
+    return {
+      category: row.category,
+      amounts: pick(kept),
+      total: sumMoney(pick(kept)),
+      average: finished.length > 0 ? fromCents(Math.round(sum / finished.length)) : null,
+    }
+  }
+  return {
+    months: kept.map((index) => report.months[index] ?? ''),
+    rows: report.rows
+      .map(slice)
+      .filter(({ amounts }) => amounts.some((amount) => toCents(amount) !== 0))
+      .sort((a, b) => toCents(b.total) - toCents(a.total)),
+    spending: slice(report.spending),
+    income: slice(report.income),
+  }
 }

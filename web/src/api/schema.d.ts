@@ -129,6 +129,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/auth/delete-account': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Delete Account
+     * @description Disconnect every bank, then delete the account and everything in it.
+     */
+    post: operations['delete_account_api_auth_delete_account_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/accounts': {
     parameters: {
       query?: never
@@ -252,7 +272,11 @@ export interface paths {
     /** Read Budgets */
     get: operations['read_budgets_api_budgets_get']
     put?: never
-    post?: never
+    /**
+     * Start Budgets
+     * @description Set several budgets together, or none of them if one can't be saved.
+     */
+    post: operations['start_budgets_api_budgets_post']
     delete?: never
     options?: never
     head?: never
@@ -475,7 +499,10 @@ export interface paths {
     get?: never
     put?: never
     post?: never
-    /** Remove Item */
+    /**
+     * Remove Item
+     * @description Disconnect a bank. `only_here` also works when its saved connection can't be read.
+     */
     delete: operations['remove_item_api_plaid_items__item_id__delete']
     options?: never
     head?: never
@@ -511,7 +538,7 @@ export interface paths {
     }
     /**
      * List Runs
-     * @description The latest runs, newest first.
+     * @description The latest runs of one kind, newest first. Without a kind, all but backups.
      */
     get: operations['list_runs_api_sync_runs_get']
     put?: never
@@ -532,7 +559,8 @@ export interface paths {
     /** List Recurring */
     get: operations['list_recurring_api_recurring_get']
     put?: never
-    post?: never
+    /** Set Repeating */
+    post: operations['set_repeating_api_recurring_post']
     delete?: never
     options?: never
     head?: never
@@ -549,11 +577,35 @@ export interface paths {
     get?: never
     put?: never
     post?: never
-    delete?: never
+    /**
+     * Stop Repeating
+     * @description Remove a series the user set up. Tally may then find the charge by itself again.
+     */
+    delete: operations['stop_repeating_api_recurring__series_id__delete']
     options?: never
     head?: never
     /** Update Recurring */
     patch: operations['update_recurring_api_recurring__series_id__patch']
+    trace?: never
+  }
+  '/api/reports/spending': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Read Spending
+     * @description Net spending by category for each month, without transfers.
+     */
+    get: operations['read_spending_api_reports_spending_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
     trace?: never
   }
   '/api/rules': {
@@ -639,7 +691,8 @@ export interface paths {
     /** List Transactions */
     get: operations['list_transactions_api_transactions_get']
     put?: never
-    post?: never
+    /** Add Transaction */
+    post: operations['add_transaction_api_transactions_post']
     delete?: never
     options?: never
     head?: never
@@ -655,6 +708,46 @@ export interface paths {
     }
     /** Summarize Transactions */
     get: operations['summarize_transactions_api_transactions_summary_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/transactions/export': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Export Transactions
+     * @description Every match as a CSV file. Paging is ignored.
+     */
+    get: operations['export_transactions_api_transactions_export_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/transactions/transfer-pairs': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List Transfer Pairs
+     * @description Pairs that look like one transfer between the user's own accounts.
+     */
+    get: operations['list_transfer_pairs_api_transactions_transfer_pairs_get']
     put?: never
     post?: never
     delete?: never
@@ -708,7 +801,11 @@ export interface paths {
     get: operations['read_transaction_api_transactions__transaction_id__get']
     put?: never
     post?: never
-    delete?: never
+    /**
+     * Delete Transaction
+     * @description Delete a transaction the user added by hand.
+     */
+    delete: operations['delete_transaction_api_transactions__transaction_id__delete']
     options?: never
     head?: never
     /** Update Transaction */
@@ -896,6 +993,11 @@ export interface components {
       key_is_temporary: boolean
       /** Accounts */
       accounts: components['schemas']['AssistantAccountOut'][]
+      /**
+       * Custom Servers
+       * @description The addresses a custom server can have.
+       */
+      custom_servers: string[]
       /** Can Read Transactions */
       can_read_transactions: boolean
       /** Can Read Budgets */
@@ -979,6 +1081,12 @@ export interface components {
       month: string
       /** Amount */
       amount: string | null
+      /**
+       * Only This Month
+       * @description Go back to the previous amount from the next month on.
+       * @default false
+       */
+      only_this_month?: boolean
     }
     /** BudgetMonthOut */
     BudgetMonthOut: {
@@ -1009,11 +1117,13 @@ export interface components {
       unbudgeted_spending: string
       /**
        * Average Income
-       * @description Average income in up to three earlier finished months.
+       * @description What a usual month brings in, from up to a year of finished months.
        */
       average_income: string | null
       /** Categories */
       categories: components['schemas']['CategoryBudgetOut'][]
+      /** Bills */
+      bills: components['schemas']['PlannedBill'][]
     }
     /**
      * BudgetStatus
@@ -1024,7 +1134,7 @@ export interface components {
      * Cadence
      * @enum {string}
      */
-    Cadence: 'weekly' | 'monthly' | 'quarterly' | 'half_yearly' | 'yearly'
+    Cadence: 'weekly' | 'biweekly' | 'monthly' | 'quarterly' | 'half_yearly' | 'yearly'
     /** CategoryAheadOut */
     CategoryAheadOut: {
       /**
@@ -1071,7 +1181,7 @@ export interface components {
       net_spending: string
       /**
        * Recent Average
-       * @description Average spending in up to three earlier months.
+       * @description What a usual month costs, from up to a year of finished months.
        */
       recent_average: string | null
       /** Budget */
@@ -1252,6 +1362,12 @@ export interface components {
       net_worth: string | null
       /** Net Worth History */
       net_worth_history: components['schemas']['NetWorthPointOut'][]
+      /**
+       * Net Worth Added
+       * @description The part of its change that is only from accounts added since it began.
+       * @example -12.50
+       */
+      net_worth_added: string
     }
     /**
      * DateFormat
@@ -1298,6 +1414,11 @@ export interface components {
      * @enum {string}
      */
     Decision: 'import' | 'skip'
+    /** DeleteAccount */
+    DeleteAccount: {
+      /** Current Password */
+      current_password: string
+    }
     /** DueBillOut */
     DueBillOut: {
       /** Series Id */
@@ -1496,6 +1617,39 @@ export interface components {
       amount: string
       cadence: components['schemas']['Cadence']
     }
+    /**
+     * NewTransaction
+     * @description A transaction the user adds to an account that doesn't sync with a bank.
+     */
+    NewTransaction: {
+      /** Account Id */
+      account_id: number
+      /**
+       * Amount
+       * @example -12.50
+       */
+      amount: string
+      /** Description */
+      description: string
+      /**
+       * Date
+       * Format: date
+       */
+      date: string
+      /** Category Id */
+      category_id?: number | null
+      /**
+       * Notes
+       * @default
+       */
+      notes?: string
+      /**
+       * Change Balance
+       * @description Also move the account's balance by this amount.
+       * @default true
+       */
+      change_balance?: boolean
+    }
     /** PlaidItemList */
     PlaidItemList: {
       /** Items */
@@ -1521,6 +1675,34 @@ export interface components {
        * Format: date-time
        */
       created_at: string
+      /**
+       * Readable
+       * @description False if TOKEN_ENCRYPTION_KEY no longer opens the connection.
+       * @default true
+       */
+      readable?: boolean
+    }
+    /**
+     * PlannedBill
+     * @description A bill expected in a category that month and not paid yet.
+     */
+    PlannedBill: {
+      /** Series Id */
+      series_id: number
+      /** Category Id */
+      category_id: number
+      /** Merchant */
+      merchant: string
+      /**
+       * Date
+       * Format: date
+       */
+      date: string
+      /**
+       * Amount
+       * @example -12.50
+       */
+      amount: string
     }
     /** PreviewOut */
     PreviewOut: {
@@ -1763,6 +1945,26 @@ export interface components {
        */
       changed: number
     }
+    /**
+     * SeriesCreate
+     * @description How a transaction repeats. This replaces what Tally found or an earlier choice.
+     */
+    SeriesCreate: {
+      /** Transaction Id */
+      transaction_id: number
+      cadence: components['schemas']['Cadence']
+      /**
+       * Amount
+       * @description What each charge costs, below zero.
+       * @example -12.50
+       */
+      amount: string
+      /**
+       * Next Date
+       * Format: date
+       */
+      next_date: string
+    }
     /** SeriesEdit */
     SeriesEdit: {
       /** Dismissed */
@@ -1794,11 +1996,14 @@ export interface components {
        * Format: date
        */
       next_date: string
-      /** Confidence */
-      confidence: number
       status: components['schemas']['SeriesStatus']
       /** Dismissed */
       dismissed: boolean
+      /**
+       * Manual
+       * @description Set up by the user instead of found by Tally.
+       */
+      manual: boolean
       /**
        * Is New
        * @description True for a month after a new charge starts to repeat.
@@ -1848,6 +2053,37 @@ export interface components {
       /** Password */
       password: string
     }
+    /** SpendingReportOut */
+    SpendingReportOut: {
+      /** Months */
+      months: string[]
+      /**
+       * Rows
+       * @description Largest first. No category means uncategorized.
+       */
+      rows: components['schemas']['SpendingRowOut'][]
+      spending: components['schemas']['SpendingRowOut']
+      income: components['schemas']['SpendingRowOut']
+    }
+    /** SpendingRowOut */
+    SpendingRowOut: {
+      category: components['schemas']['CategoryRef'] | null
+      /**
+       * Amounts
+       * @description One for each of the report's months.
+       */
+      amounts: string[]
+      /**
+       * Total
+       * @example -12.50
+       */
+      total: string
+      /**
+       * Average
+       * @description Per finished month since the first transaction.
+       */
+      average: string | null
+    }
     /** SplitIn */
     SplitIn: {
       /** Category Id */
@@ -1880,6 +2116,29 @@ export interface components {
     SplitsRequest: {
       /** Splits */
       splits: components['schemas']['SplitIn'][]
+    }
+    /** StartingBudget */
+    StartingBudget: {
+      /** Category Id */
+      category_id: number
+      /**
+       * Amount
+       * @example -12.50
+       */
+      amount: string
+    }
+    /**
+     * StartingBudgets
+     * @description Several budgets at once, applying from `month` on.
+     */
+    StartingBudgets: {
+      /**
+       * Month
+       * @example 2026-12
+       */
+      month: string
+      /** Budgets */
+      budgets: components['schemas']['StartingBudget'][]
     }
     /**
      * SuggestedMapping
@@ -1973,6 +2232,11 @@ export interface components {
       excluded?: boolean | null
       /** Reviewed */
       reviewed?: boolean | null
+      /**
+       * Counted On
+       * @description Count it on this date. Null goes back to the bank's date.
+       */
+      counted_on?: string | null
     }
     /** TransactionOut */
     TransactionOut: {
@@ -1994,6 +2258,18 @@ export interface components {
        * Format: date
        */
       posted_date: string
+      /**
+       * Bank Date
+       * Format: date
+       * @description When it happened, according to the bank or file.
+       */
+      bank_date: string
+      /**
+       * Counted On
+       * @description The user's own date for it, if they set one.
+       */
+      counted_on: string | null
+      source: components['schemas']['TransactionSource']
       /**
        * Amount
        * @example -12.50
@@ -2032,6 +2308,18 @@ export interface components {
       items: components['schemas']['TransactionOut'][]
       /** Next Cursor */
       next_cursor: string | null
+    }
+    /**
+     * TransactionSource
+     * @enum {string}
+     */
+    TransactionSource: 'plaid' | 'csv' | 'demo' | 'manual'
+    /** TransferPairOut */
+    TransferPairOut: {
+      money_out: components['schemas']['TransactionOut']
+      money_in: components['schemas']['TransactionOut']
+      /** @description The transfer category that fits both halves. */
+      category: components['schemas']['CategoryRef']
     }
     /** UndoOut */
     UndoOut: {
@@ -2251,6 +2539,39 @@ export interface operations {
       cookie?: never
     }
     requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  delete_account_api_auth_delete_account_post: {
+    parameters: {
+      query?: never
+      header?: {
+        'x-csrf-token'?: string | null
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DeleteAccount']
+      }
+    }
     responses: {
       /** @description Successful Response */
       204: {
@@ -2554,6 +2875,41 @@ export interface operations {
       cookie?: never
     }
     requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['BudgetMonthOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  start_budgets_api_budgets_post: {
+    parameters: {
+      query?: never
+      header?: {
+        'x-csrf-token'?: string | null
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['StartingBudgets']
+      }
+    }
     responses: {
       /** @description Successful Response */
       200: {
@@ -3101,6 +3457,7 @@ export interface operations {
     parameters: {
       query: {
         keep_history: boolean
+        only_here?: boolean
       }
       header?: {
         'x-csrf-token'?: string | null
@@ -3225,6 +3582,72 @@ export interface operations {
       }
     }
   }
+  set_repeating_api_recurring_post: {
+    parameters: {
+      query?: never
+      header?: {
+        'x-csrf-token'?: string | null
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SeriesCreate']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SeriesOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  stop_repeating_api_recurring__series_id__delete: {
+    parameters: {
+      query?: never
+      header?: {
+        'x-csrf-token'?: string | null
+      }
+      path: {
+        series_id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   update_recurring_api_recurring__series_id__patch: {
     parameters: {
       query?: never
@@ -3249,6 +3672,40 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['SeriesOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  read_spending_api_reports_spending_get: {
+    parameters: {
+      query: {
+        from: string
+        to: string
+      }
+      header?: {
+        'x-csrf-token'?: string | null
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SpendingReportOut']
         }
       }
       /** @description Validation Error */
@@ -3482,6 +3939,8 @@ export interface operations {
         pending?: boolean | null
         amount_min?: string | null
         amount_max?: string | null
+        /** @description Compare amounts without their sign, so money in matches too. */
+        either_direction?: boolean
         cursor?: string | null
         limit?: number
       }
@@ -3513,6 +3972,41 @@ export interface operations {
       }
     }
   }
+  add_transaction_api_transactions_post: {
+    parameters: {
+      query?: never
+      header?: {
+        'x-csrf-token'?: string | null
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['NewTransaction']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TransactionOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   summarize_transactions_api_transactions_summary_get: {
     parameters: {
       query?: {
@@ -3529,6 +4023,8 @@ export interface operations {
         pending?: boolean | null
         amount_min?: string | null
         amount_max?: string | null
+        /** @description Compare amounts without their sign, so money in matches too. */
+        either_direction?: boolean
         cursor?: string | null
         limit?: number
       }
@@ -3547,6 +4043,86 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['SummaryOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  export_transactions_api_transactions_export_get: {
+    parameters: {
+      query?: {
+        /** @description Text, or an amount in either direction. */
+        search?: string
+        account_id?: number | null
+        category_id?: number | null
+        recurring_series_id?: number | null
+        uncategorized?: boolean
+        date_from?: string | null
+        date_to?: string | null
+        reviewed?: boolean | null
+        excluded?: boolean | null
+        pending?: boolean | null
+        amount_min?: string | null
+        amount_max?: string | null
+        /** @description Compare amounts without their sign, so money in matches too. */
+        either_direction?: boolean
+        cursor?: string | null
+        limit?: number
+      }
+      header?: {
+        'x-csrf-token'?: string | null
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'text/csv': unknown
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  list_transfer_pairs_api_transactions_transfer_pairs_get: {
+    parameters: {
+      query?: never
+      header?: {
+        'x-csrf-token'?: string | null
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TransferPairOut'][]
         }
       }
       /** @description Validation Error */
@@ -3647,6 +4223,37 @@ export interface operations {
         content: {
           'application/json': components['schemas']['TransactionOut']
         }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  delete_transaction_api_transactions__transaction_id__delete: {
+    parameters: {
+      query?: never
+      header?: {
+        'x-csrf-token'?: string | null
+      }
+      path: {
+        transaction_id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
       }
       /** @description Validation Error */
       422: {

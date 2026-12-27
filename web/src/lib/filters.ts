@@ -12,13 +12,14 @@ export interface ActivitySearch {
   series?: number
   from?: string
   to?: string
-  /** Size limits without a direction apply to money out. */
   direction?: 'in' | 'out'
   min?: string
   max?: string
   status?: (typeof STATUSES)[number]
   /** The transaction whose details are open. It isn't a filter. */
   open?: number
+  /** The form for a transaction added by hand is open. It isn't a filter. */
+  add?: true
 }
 
 const id = (value: unknown) =>
@@ -56,15 +57,14 @@ export function readActivitySearch(search: {
     max: amount(search.max)?.replace('-', ''),
     status,
     open: id(search.open),
+    add: search.add === true || undefined,
   }
   return Object.fromEntries(Object.entries(result).filter(([, value]) => value !== undefined))
 }
 
-/** The API compares signed amounts, so a size limit needs a direction to become a range. */
+/** The API compares signed amounts, unless a size limit has no direction. */
 export function toApiFilters(search: ActivitySearch): TransactionFilters {
-  const { min, max } = search
-  const hasSize = min !== undefined || max !== undefined
-  const direction = search.direction ?? (hasSize ? 'out' : undefined)
+  const { min, max, direction } = search
   return {
     search: search.q,
     account_id: search.account,
@@ -73,8 +73,9 @@ export function toApiFilters(search: ActivitySearch): TransactionFilters {
     uncategorized: search.category === 'none' || undefined,
     date_from: search.from,
     date_to: search.to,
-    amount_min: direction === 'in' ? (min ?? '0.01') : max && `-${max}`,
+    amount_min: direction === 'out' ? max && `-${max}` : (min ?? (direction && '0.01')),
     amount_max: direction === 'out' ? `-${min ?? '0.01'}` : max,
+    either_direction: (!direction && (min ?? max) !== undefined) || undefined,
     reviewed: search.status === 'unreviewed' ? false : undefined,
     pending: search.status === 'pending' || undefined,
     excluded: search.status === 'excluded' || undefined,

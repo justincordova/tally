@@ -1,7 +1,7 @@
 import { screen, waitFor } from '@testing-library/react'
 import { expect, it } from 'vitest'
 import { failWith, transactionRoutes } from '@/test/api'
-import { makeTransaction } from '@/test/fixtures'
+import { makeAccount, makeTransaction } from '@/test/fixtures'
 import { renderRoute } from '@/test/render'
 
 async function openActivity() {
@@ -129,4 +129,42 @@ it('stays on the list when closing a link that Back returned to', async () => {
   await user.click(await screen.findByRole('button', { name: 'Close' }))
   await waitFor(() => expect(router.state.location.search).toEqual({}))
   expect(router.state.location.pathname).toBe('/activity')
+})
+
+it('adds a transaction by hand, with a way to take it back', async () => {
+  const { api, user } = renderRoute('/activity?add=true', {
+    'POST /transactions': makeTransaction({ id: 8 }),
+    'DELETE /transactions/8': {},
+  })
+  await user.type(await screen.findByLabelText('Amount'), '18')
+  await user.type(screen.getByLabelText('Name'), 'Farmers market')
+  await user.click(screen.getByRole('button', { name: 'Add transaction' }))
+  await waitFor(() => expect(api.callsTo('POST /transactions')).toHaveLength(1))
+  expect(api.callsTo('POST /transactions')[0]?.body).toEqual({
+    account_id: 1,
+    amount: '-18',
+    description: 'Farmers market',
+    date: '2026-12-23',
+    category_id: null,
+    notes: '',
+    change_balance: true,
+  })
+  expect(await screen.findByText('Farmers market was added.')).toBeInTheDocument()
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Undo' }))
+  await waitFor(() => expect(api.callsTo('DELETE /transactions/8')).toHaveLength(1))
+})
+
+it('offers adding only when an account takes transactions by hand', async () => {
+  renderRoute('/activity', { 'GET /accounts': [makeAccount({ plaid_item_id: 7 })] })
+  expect(await screen.findByRole('link', { name: 'Export all as CSV' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Add' })).not.toBeInTheDocument()
+})
+
+it('exports what the filters show', async () => {
+  renderRoute('/activity?q=coffee&min=5')
+  expect(await screen.findByRole('link', { name: 'Export these as CSV' })).toHaveAttribute(
+    'href',
+    '/api/transactions/export?search=coffee&amount_min=5&either_direction=true',
+  )
 })
