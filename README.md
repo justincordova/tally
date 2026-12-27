@@ -26,14 +26,15 @@ Use Chrome, Firefox, or Safari 27 and later. Older Safari versions refuse secure
 ## What it does
 
 - **Overview**: what's left to spend, spending by day, upcoming bills, cash flow, and net worth
-- **Review**: an inbox for new transactions that works entirely by keyboard
-- **Activity**: search, filter, split, exclude, and add notes to transactions
-- **Budgets**: monthly amounts, with optional carry-over of leftovers and overspending
-- **Recurring**: finds subscriptions and bills, and points out price increases
+- **Spending by month**: every category across up to a year, down to the transactions
+- **Review**: an inbox for new transactions that works entirely by keyboard, and spots transfers between your own accounts
+- **Activity**: search, filter, split, exclude, add notes, enter cash purchases by hand, and export to CSV
+- **Budgets**: monthly amounts, started from what you usually spend, with optional carry-over of leftovers and overspending
+- **Recurring**: finds subscriptions and bills, points out price increases, and takes bills you set yourself
 - **Rules**: "when the merchant contains X, use category Y", in an order you choose
 - **Imports**: daily Plaid syncs, and CSV files with any column layout
 - **Ask Tally**: an optional assistant that answers from your own numbers and suggests changes you can apply or undo
-- **Settings**: profile, password, light or dark theme, and backup status
+- **Accounts for several people**: each with their own private data, which they can delete
 - **Backups**: encrypted every day, and restored with one command
 
 ## How it works
