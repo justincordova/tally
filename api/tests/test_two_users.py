@@ -193,6 +193,7 @@ def test_every_id_of_someone_else_is_refused(
         ("patch", f"/rules/{their_rule}", {"json": {**pattern, "category_id": category.id}}),
         ("delete", f"/rules/{their_rule}", {}),
         ("patch", f"/recurring/{series}", {"json": {"dismissed": True}}),
+        ("put", f"/recurring/{series}", {"json": bill}),
         ("delete", f"/recurring/{series}", {}),
         ("delete", f"/transactions/{transaction}", {}),
         ("delete", f"/imports/{run}", {}),

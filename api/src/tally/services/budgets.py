@@ -247,6 +247,10 @@ def average_income(db: Session, month: date, today: date) -> Decimal | None:
     return usual_month(received, finished_months(db, end))
 
 
+def read_budget(db: Session, category_id: int, month: date) -> Decimal | None:
+    return budget_in(load_budgets(db, month).get(category_id, []), month)
+
+
 def save_budget(
     db: Session, category_id: int, month: date, amount: Decimal | None, *, restores: bool = False
 ) -> None:
@@ -273,8 +277,13 @@ def save_budget(
     )
 
 
-def update_restored(db: Session, category_id: int, month: date, amount: Decimal | None) -> None:
-    """After a lasting change, make the end of a later one-month change return to the new amount."""
+def update_restored(
+    db: Session, category_id: int, month: date, old: Decimal | None, amount: Decimal | None
+) -> None:
+    """After a lasting change, make the end of a later one-month change return to the new amount.
+
+    `old` is what applied before. Another amount means a change in between replaced it.
+    """
     later = db.scalars(
         select(Budget)
         .where(Budget.category_id == category_id, Budget.month > month)
@@ -289,15 +298,17 @@ def update_restored(db: Session, category_id: int, month: date, amount: Decimal 
         if index and row.month != add_months(later[index - 1].month, 1):
             return
         if row.restores:
-            row.amount = amount
-            db.flush()
+            if row.amount == old:
+                row.amount = amount
+                db.flush()
             return
 
 
 def set_budget(db: Session, category_id: int, month: date, amount: Decimal | None) -> None:
     """Apply an amount from this month until the next saved change. None stops the budget."""
+    old = read_budget(db, category_id, month)
     save_budget(db, category_id, month, amount)
-    update_restored(db, category_id, month, amount)
+    update_restored(db, category_id, month, old, amount)
 
 
 def set_budget_once(db: Session, category_id: int, month: date, amount: Decimal | None) -> None:
@@ -313,6 +324,6 @@ def clear_budget(db: Session, category_id: int, month: date) -> None:
     """Remove this month's own amount, so the latest earlier one applies again."""
     if db.get(Category, category_id) is None:
         raise NotFoundError("That category no longer exists.")
+    old = read_budget(db, category_id, month)
     db.execute(delete(Budget).where(Budget.category_id == category_id, Budget.month == month))
-    rows = load_budgets(db, month).get(category_id, [])
-    update_restored(db, category_id, month, budget_in(rows, month))
+    update_restored(db, category_id, month, old, read_budget(db, category_id, month))

@@ -4,15 +4,16 @@ from datetime import date, timedelta
 from decimal import Decimal
 from functools import lru_cache
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import ColumnElement, String, and_, cast, func, or_, select
 from sqlalchemy.orm import Session
 
 from tally.errors import BusyError, NotFoundError, TallyError
-from tally.models import RecurringSeries, Transaction
+from tally.models import Account, RecurringSeries, Transaction
 from tally.models.enums import Cadence, CategoryKind, SeriesStatus
 from tally.ownership import owner_of
 from tally.recurring.detect import RULES, detect_recurring
 from tally.recurring.manual import follow_manual
+from tally.recurring.schedule import advance, step_back
 from tally.recurring.types import Charge, DetectedSeries
 from tally.services.locks import sync_lock
 from tally.services.reporting import reporting_lines
@@ -31,6 +32,8 @@ CHARGES_NEEDED = {rule.cadence: rule.min_charges for rule in RULES}
 # A charge that was already there when an account's history begins is old, not new.
 HISTORY_BEFORE_NEW = timedelta(days=45)
 SHOWN_AS_NEW = timedelta(days=30)
+# Far more than any cadence needs, so a mistyped year is caught.
+LATEST_NEXT_DATE = timedelta(days=366 * 2)
 
 
 def load_charges(db: Session) -> list[Charge]:
@@ -92,6 +95,8 @@ def set_repeating(
         raise TallyError("Enter the amount as money out.")
     if next_date <= transaction.bank_date:
         raise TallyError("Choose a next date after this transaction.")
+    if next_date > today + LATEST_NEXT_DATE:
+        raise TallyError("Choose a next date within the next two years.")
     # Two bills can come from one merchant, so the key belongs to the transaction.
     key = f"#{transaction_id}"
     series = db.scalar(select(RecurringSeries).where(RecurringSeries.merchant_key == key))
@@ -116,6 +121,24 @@ def set_repeating(
     return series
 
 
+def edit_series(
+    db: Session,
+    series_id: int,
+    cadence: Cadence,
+    amount: Decimal,
+    next_date: date,
+    today: date,
+) -> RecurringSeries:
+    """Correct a bill, starting from its latest charge. Caller holds the sync lock and commits."""
+    if db.get(RecurringSeries, series_id) is None:
+        raise NotFoundError("That recurring charge no longer exists.")
+    charges = db.scalars(select(Transaction).where(Transaction.recurring_series_id == series_id))
+    latest = max(charges, key=lambda charge: (charge.bank_date, charge.id), default=None)
+    if latest is None:
+        raise TallyError("This bill has no charges to go by. Set it from a transaction instead.")
+    return set_repeating(db, latest.id, cadence, amount, next_date, today)
+
+
 def stop_repeating(db: Session, series_id: int, today: date) -> None:
     """Remove a series the user set up. The caller holds the sync lock and commits."""
     series = db.get(RecurringSeries, series_id)
@@ -130,8 +153,34 @@ def stop_repeating(db: Session, series_id: int, today: date) -> None:
     refresh_recurring(db, today)
     # Tally may find the same bill itself. The user just said that it doesn't repeat.
     found_again = select(Transaction.recurring_series_id).where(Transaction.id.in_(former))
-    for found in db.scalars(select(RecurringSeries).where(RecurringSeries.id.in_(found_again))):
+    detected = select(RecurringSeries).where(RecurringSeries.manual.is_(False))
+    for found in db.scalars(detected.where(RecurringSeries.id.in_(found_again))):
         found.dismissed = True
+    db.flush()
+
+
+def make_due_again(db: Session, transaction: Transaction) -> None:
+    """Before a bill's latest payment is deleted, go back to the payment before it."""
+    series = db.get(RecurringSeries, transaction.recurring_series_id or 0)
+    if series is None or not series.manual or transaction.bank_date < series.last_date:
+        return
+    others = db.scalars(
+        select(Transaction).where(
+            Transaction.recurring_series_id == series.id, Transaction.id != transaction.id
+        )
+    )
+    previous = max(others, key=lambda charge: (charge.bank_date, charge.id), default=None)
+    if previous is None or previous.bank_date >= series.last_date:
+        return
+    series.last_date = previous.bank_date
+    series.expected_amount = previous.amount
+    series.previous_amount = series.price_changed_on = None
+    # Half a period of room, because payments are rarely made on the exact day.
+    period = advance(previous.bank_date, series.cadence) - previous.bank_date
+    while (earlier := step_back(series.next_date, series.cadence)) > (
+        previous.bank_date + period / 2
+    ):
+        series.next_date = earlier
     db.flush()
 
 
@@ -247,9 +296,22 @@ def refresh_unless_syncing(db: Session, today: date) -> None:
         db.expire_all()
 
 
+def is_shown() -> ColumnElement[bool]:
+    """Leaves out bills the user set up whose account is hidden. They return along with it."""
+    has_charges = select(Transaction.id).where(
+        Transaction.recurring_series_id == RecurringSeries.id
+    )
+    from_hidden = (
+        select(Transaction.id)
+        .join(Account, Account.id == Transaction.account_id)
+        .where(Account.hidden, RecurringSeries.merchant_key == "#" + cast(Transaction.id, String))
+    )
+    return ~and_(RecurringSeries.manual, from_hidden.exists(), ~has_charges.exists())
+
+
 def list_series(db: Session) -> list[RecurringSeries]:
     """Active series first, then by next date."""
-    series = db.scalars(select(RecurringSeries))
+    series = db.scalars(select(RecurringSeries).where(is_shown()))
     return sorted(
         series, key=lambda s: (s.status != SeriesStatus.ACTIVE, s.next_date, s.merchant_key, s.id)
     )

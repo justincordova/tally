@@ -353,3 +353,18 @@ def test_a_lasting_change_ends_an_earlier_one_month_change(client: TestClient, d
     save("2026-12", "500", once=True)
     client.delete(path, params={"month": "2026-12"})
     assert (read("2026-12"), read("2027-03")[0]) == (("350.00", "350.00"), "350.00")
+
+
+def test_an_older_change_does_not_pass_a_newer_lasting_one(client: TestClient, db: Session) -> None:
+    dining = seed_categories(db)["Dining"]
+    db.commit()
+    path = f"/api/budgets/{dining.id}"
+    for month, amount, once in [
+        ("2026-09", "300", False),
+        ("2026-11", "700", False),
+        ("2026-12", "900", True),
+        ("2026-10", "400", False),
+    ]:
+        client.put(path, json={"month": month, "amount": amount, "only_this_month": once})
+    rows = client.get("/api/budgets", params={"month": "2027-01"}).json()["categories"]
+    assert next(row for row in rows if row["category_id"] == dining.id)["budget"] == "700.00"

@@ -117,3 +117,42 @@ def test_a_transfer_every_day_pairs_up_by_date(
         (sent[1].id, received[1].id),
         (sent[0].id, received[0].id),
     ]
+
+
+def test_a_card_purchase_and_money_from_a_friend_are_not_a_transfer(
+    client: TestClient,
+    db: Session,
+    accounts: tuple[Account, Account],
+    categories: dict[str, Category],
+) -> None:
+    card = make_account(db, name="Card", type=AccountType.CREDIT)
+    dinner = make_transaction(db, card, "-60")
+    friend = make_transaction(db, accounts[0], "60")
+    assert pairs(client, db) == []
+    # A cash advance that the bank calls a transfer still matches.
+    dinner.plaid_category_id = categories["Transfer"].id
+    assert pairs(client, db) == [(dinner.id, friend.id, "Transfer")]
+
+
+def test_reviewing_everything_before_a_date_leaves_suggested_transfers(
+    client: TestClient, db: Session, accounts: tuple[Account, Account]
+) -> None:
+    sent = make_transaction(db, accounts[0], "-200", date(2026, 11, 30))
+    received = make_transaction(db, accounts[1], "200", date(2026, 12, 1))
+    make_transaction(db, accounts[0], "-7", date(2026, 11, 30))
+    db.commit()
+    result = client.post("/api/transactions/review", json={"before": "2026-12-01"}).json()
+    assert result == {"reviewed": 1, "remaining": 2}
+    assert pairs(client, db) == [(sent.id, received.id, "Transfer")]
+
+
+def test_turning_down_a_wrong_pair_reveals_the_right_one(
+    client: TestClient, db: Session, accounts: tuple[Account, Account]
+) -> None:
+    sent = make_transaction(db, accounts[0], "-50", date(2026, 12, 1))
+    wrong = make_transaction(db, accounts[1], "50", date(2026, 12, 1))
+    right = make_transaction(db, accounts[1], "50", date(2026, 12, 3))
+    assert [pair[:2] for pair in pairs(client, db)] == [(sent.id, wrong.id)]
+    for row in (sent, wrong):
+        client.patch(f"/api/transactions/{row.id}", json={"reviewed": True})
+    assert [pair[:2] for pair in pairs(client, db)] == [(sent.id, right.id)]

@@ -17,7 +17,6 @@ from tally.services.dashboard import (
     Dashboard,
     NewRecurring,
     PriceIncrease,
-    ToReview,
     expected_pace,
     read_dashboard,
 )
@@ -239,7 +238,6 @@ def test_what_changed_compares_the_same_days_last_month(
     assert december(db).changes == [
         CategoryAhead(dining.id, "Dining", Decimal(150), Decimal(60), Decimal(90)),
         PriceIncrease(series.id, "Landlord", Decimal(-15), Decimal(-18), date(2026, 12, 4)),
-        ToReview(1),
     ]
 
 
@@ -318,7 +316,6 @@ def test_dashboard_response_sends_money_as_text(client: TestClient, db: Session)
     assert body["net_worth"] == "10.50"
     assert body["bills_due"][0]["amount"] == "-1450.00"
     assert body["closest_budgets"][0]["name"] == "Dining"
-    assert body["changes"][-1] == {"type": "to_review", "count": 2}
     assert client.get("/api/dashboard", params={"month": "2026-1"}).status_code == 422
 
 
@@ -367,7 +364,7 @@ def test_overspending_carried_into_a_new_month_is_shown_at_once(
     assert (row.category.name, row.net_spending, row.left) == ("Dining", 0, -50)
 
 
-def test_items_to_review_only_take_a_space_left_over(
+def test_what_changed_is_a_short_list(
     db: Session, account: Account, categories: dict[str, Category]
 ) -> None:
     names = ("Dining", "Gas", "Travel")
@@ -376,6 +373,7 @@ def test_items_to_review_only_take_a_space_left_over(
         make_transaction(db, account, amount, user_category_id=categories[name].id)
     changes = december(db).changes
     assert [change.category for change in changes if isinstance(change, CategoryAhead)] == [*names]
+    assert len(changes) == 3
 
 
 def add_monthly(

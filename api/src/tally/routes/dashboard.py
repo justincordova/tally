@@ -61,13 +61,8 @@ class NewRecurringOut(FromService):
     cadence: Cadence
 
 
-class ToReviewOut(FromService):
-    type: Literal["to_review"]
-    count: int
-
-
 ChangeOut = Annotated[
-    CategoryAheadOut | PriceIncreaseOut | NewRecurringOut | ToReviewOut, Field(discriminator="type")
+    CategoryAheadOut | PriceIncreaseOut | NewRecurringOut, Field(discriminator="type")
 ]
 
 

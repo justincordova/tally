@@ -219,7 +219,10 @@ def read_review_count(db: DbSession) -> ReviewCount:
 @router.post("/review")
 def review_transactions(body: ReviewRequest, db: DbSession) -> ReviewResult:
     if body.before is not None:
-        changed = transactions.review_before(db, body.before)
+        # Reviewing both halves means they aren't a transfer, which nobody has decided here.
+        pairs = transfers.find_pairs(db, categories_by_id(db))
+        keep = [half.id for pair in pairs for half in (pair.money_out, pair.money_in)]
+        changed = transactions.review_before(db, body.before, keep)
     else:
         changed = transactions.review_by_id(db, body.ids or [], body.reviewed)
     db.commit()

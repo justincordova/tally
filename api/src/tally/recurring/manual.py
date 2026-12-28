@@ -6,7 +6,7 @@ from decimal import Decimal
 
 from tally.models import RecurringSeries
 from tally.models.enums import Cadence
-from tally.recurring.detect import MAX_PRICE_CHANGE, RULES
+from tally.recurring.detect import MAX_PRICE_CHANGE, RULES, same_price
 from tally.recurring.merchants import group_by_merchant
 from tally.recurring.schedule import advance, due_after, on_day, step_back
 from tally.recurring.types import Charge
@@ -101,6 +101,15 @@ class Follower:
     def after(self, due: date) -> date:
         return due_after(due, [charge.date for charge in self.linked], self.series.cadence)
 
+    def note_price(self, charge: Charge) -> None:
+        """Remember a new price, unless the bill is one that varies anyway."""
+        series = self.series
+        old = series.expected_amount
+        steady = all(same_price(past.amount, old) for past in self.linked[-2:])
+        if steady and not same_price(charge.amount, old):
+            series.previous_amount = old
+            series.price_changed_on = charge.date
+
     def follow(self, today: date) -> None:
         series = self.series
         self.link_last()
@@ -112,6 +121,7 @@ class Follower:
             series.next_date = self.after(series.next_date)
         while found := self.find_next(today):
             charge, due = found
+            self.note_price(charge)
             self.link(charge)
             series.last_date = charge.date
             series.expected_amount = charge.amount

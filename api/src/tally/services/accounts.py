@@ -3,7 +3,7 @@ from datetime import date
 from decimal import Decimal
 
 from pydantic import Field
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, joinedload
 
@@ -82,6 +82,13 @@ def update_account(db: Session, account_id: int, edit: AccountEdit, today: date)
                 "You can only change them on CSV accounts."
             )
     if edit.current_balance is not None:
+        if edit.current_balance != account.current_balance:
+            # The new balance is right as it is, so deleting older entries must not move it.
+            db.execute(
+                update(Transaction)
+                .where(Transaction.account_id == account_id, Transaction.moved_balance)
+                .values(moved_balance=False)
+            )
         record_balance(db, account, edit.current_balance, today)
     if edit.name is not None:
         account.name = edit.name

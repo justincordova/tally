@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -13,6 +13,7 @@ from tally.clock import utc_now
 from tally.errors import NotFoundError, TallyError
 from tally.models import Account, Transaction, TransactionSplit
 from tally.models.enums import LIABILITY_TYPES, AccountType, CategoryKind, TransactionSource
+from tally.recurring.service import make_due_again
 from tally.schemas import Money, Name, Note, PatchModel
 from tally.services.accounts import record_balance
 from tally.services.categorize import categorize
@@ -311,6 +312,7 @@ def delete_transaction(db: Session, transaction_id: int, today: date) -> None:
     if transaction.moved_balance:
         account = get_own_account(db, transaction.account_id)
         move_balance(db, account, -transaction.amount, today)
+    make_due_again(db, transaction)
     db.delete(transaction)
     db.flush()
 
@@ -349,9 +351,10 @@ def review_by_id(db: Session, transaction_ids: Sequence[int], reviewed: bool) ->
     return set_reviewed(db, Transaction.id.in_(transaction_ids), reviewed)
 
 
-def review_before(db: Session, day: date) -> int:
-    """Review everything dated before this day."""
-    return set_reviewed(db, Transaction.effective_date < day, True)
+def review_before(db: Session, day: date, keep: Collection[int] = ()) -> int:
+    """Review everything dated before this day, apart from the transactions to `keep`."""
+    condition = and_(Transaction.effective_date < day, Transaction.id.not_in(keep))
+    return set_reviewed(db, condition, True)
 
 
 def count_unreviewed(db: Session) -> int:

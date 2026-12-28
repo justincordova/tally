@@ -36,6 +36,13 @@ def is_decided(transaction: Transaction) -> bool:
     return transaction.reviewed_at is not None and not transaction.auto_reviewed
 
 
+def is_likely(sent: Transaction, received: Transaction, categories: Mapping[int, Category]) -> bool:
+    """A card purchase can match money from a friend, so money leaving a card needs more proof."""
+    return sent.account.type != AccountType.CREDIT or any(
+        is_transfer(row, categories) for row in (sent, received)
+    )
+
+
 def find_pairs(db: Session, categories: Mapping[int, Category]) -> list[TransferPair]:
     """Equal and opposite amounts in two accounts within a few days, newest first.
 
@@ -67,7 +74,9 @@ def find_pairs(db: Session, categories: Mapping[int, Category]) -> list[Transfer
         for sent in rows
         if sent.amount < 0
         for match in received.get((-sent.amount, sent.account.currency), [])
-        if match.account_id != sent.account_id and abs(match.bank_date - sent.bank_date) <= WINDOW
+        if match.account_id != sent.account_id
+        and abs(match.bank_date - sent.bank_date) <= WINDOW
+        and is_likely(sent, match, categories)
     ]
     # The closest dates choose first, so a transfer every day doesn't pair up with its neighbor.
     near.sort(key=lambda pair: abs(pair[0].bank_date - pair[1].bank_date))
@@ -78,10 +87,13 @@ def find_pairs(db: Session, categories: Mapping[int, Category]) -> list[Transfer
     for sent, match in near:
         if sent.id in taken or match.id in taken:
             continue
-        taken |= {sent.id, match.id}
         halves = (sent, match)
         known = [row for row in halves if is_transfer(row, categories)]
-        if len(known) == 2 or all(is_decided(row) for row in halves):
+        # A pair the user turned down leaves both halves free for another one.
+        if len(known) < 2 and all(is_decided(row) for row in halves):
+            continue
+        taken |= {sent.id, match.id}
+        if len(known) == 2:
             continue
         to_card = match.account.type == AccountType.CREDIT
         category_id = (

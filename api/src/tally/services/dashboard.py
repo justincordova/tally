@@ -12,11 +12,10 @@ from tally.clock import add_months, month_start
 from tally.models import Category, RecurringSeries
 from tally.models.enums import Cadence, CategoryKind, SeriesStatus
 from tally.recurring.schedule import due_dates, monthly_cost
-from tally.recurring.service import found_dates
+from tally.recurring.service import found_dates, is_shown
 from tally.services.budgets import ZERO, BudgetMonth, BudgetStatus, CategoryBudget, read_month
 from tally.services.net_worth import NetWorthPoint, added_worth, net_worth_history
 from tally.services.reporting import reporting_lines
-from tally.services.transactions import count_unreviewed
 
 CENT = Decimal("0.01")
 CASH_FLOW_MONTHS = 6
@@ -90,12 +89,6 @@ class PriceIncrease:
 
 
 @dataclass(frozen=True, slots=True)
-class ToReview:
-    count: int
-    type: Literal["to_review"] = "to_review"
-
-
-@dataclass(frozen=True, slots=True)
 class NewRecurring:
     series_id: int
     merchant: str
@@ -104,7 +97,7 @@ class NewRecurring:
     type: Literal["new_recurring"] = "new_recurring"
 
 
-Change = CategoryAhead | PriceIncrease | NewRecurring | ToReview
+Change = CategoryAhead | PriceIncrease | NewRecurring
 
 
 @dataclass(frozen=True, slots=True)
@@ -187,7 +180,9 @@ def load_lines(db: Session, start: date, end: date) -> Sequence[Line]:
 def load_bills(db: Session) -> dict[int, RecurringSeries]:
     rows = db.scalars(
         select(RecurringSeries).where(
-            RecurringSeries.status == SeriesStatus.ACTIVE, RecurringSeries.dismissed.is_(False)
+            RecurringSeries.status == SeriesStatus.ACTIVE,
+            RecurringSeries.dismissed.is_(False),
+            is_shown(),
         )
     )
     return {series.id: series for series in rows}
@@ -385,14 +380,9 @@ def new_recurring(db: Session, bills: dict[int, RecurringSeries], month: date) -
     return [NewRecurring(row.id, row.merchant, row.expected_amount, row.cadence) for row in new]
 
 
-def what_changed(
-    ahead: list[Change], prices: list[Change], new: list[Change], to_review: int
-) -> list[Change]:
-    """Show the biggest change of each type first. Items to review only fill a space left over."""
-    review: list[Change] = [ToReview(to_review)] if to_review else []
-    return [*ahead[:1], *prices[:1], *new[:1], *ahead[1:], *prices[1:], *new[1:], *review][
-        :MAX_CHANGES
-    ]
+def what_changed(ahead: list[Change], prices: list[Change], new: list[Change]) -> list[Change]:
+    """Show the biggest change of each type first."""
+    return [*ahead[:1], *prices[:1], *new[:1], *ahead[1:], *prices[1:], *new[1:]][:MAX_CHANGES]
 
 
 def closest_budgets(budget: BudgetMonth) -> list[CategoryBudget]:
@@ -466,7 +456,6 @@ def read_dashboard(db: Session, month: date, today: date) -> Dashboard:
             categories_ahead(db, lines, bills, month, today),
             price_increases(bills, month),
             new_recurring(db, bills, month),
-            count_unreviewed(db) if is_current else 0,
         ),
         closest_budgets=closest_budgets(budget),
         cash_flow=cash_flow(db, month),

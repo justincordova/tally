@@ -41,15 +41,18 @@ class SeriesOut(BaseModel):
         return monthly_cost(self.expected_amount, self.cadence)
 
 
-class SeriesCreate(BaseModel):
-    """How a transaction repeats. This replaces what Tally found or an earlier choice."""
+class SeriesPlan(BaseModel):
+    """What the user says about a bill. This replaces what Tally found or an earlier choice."""
 
     model_config = ConfigDict(extra="forbid")
 
-    transaction_id: int
     cadence: Cadence
     amount: Money = Field(description="What each charge costs, below zero.")
     next_date: date
+
+
+class SeriesCreate(SeriesPlan):
+    transaction_id: int
 
 
 class SeriesEdit(BaseModel):
@@ -88,9 +91,20 @@ def set_repeating(body: SeriesCreate, db: DbSession, settings: AppSettings) -> S
     return series_out(series, service.find_new(db, now))
 
 
+@router.put("/{series_id}")
+def edit_recurring(
+    series_id: int, body: SeriesPlan, db: DbSession, settings: AppSettings
+) -> SeriesOut:
+    now = today(settings)
+    with sync_lock(owner_of(db), wait=True):
+        series = service.edit_series(db, series_id, body.cadence, body.amount, body.next_date, now)
+        db.commit()
+    return series_out(series, service.find_new(db, now))
+
+
 @router.delete("/{series_id}", status_code=204)
 def stop_repeating(series_id: int, db: DbSession, settings: AppSettings) -> None:
-    """Remove a series the user set up. Tally may then find the charge by itself again."""
+    """Remove a series the user set up. If Tally finds the same bill itself, it is dismissed."""
     with sync_lock(owner_of(db), wait=True):
         service.stop_repeating(db, series_id, today(settings))
         db.commit()

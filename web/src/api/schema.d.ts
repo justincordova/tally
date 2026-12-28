@@ -575,11 +575,12 @@ export interface paths {
       cookie?: never
     }
     get?: never
-    put?: never
+    /** Edit Recurring */
+    put: operations['edit_recurring_api_recurring__series_id__put']
     post?: never
     /**
      * Stop Repeating
-     * @description Remove a series the user set up. Tally may then find the charge by itself again.
+     * @description Remove a series the user set up. If Tally finds the same bill itself, it is dismissed.
      */
     delete: operations['stop_repeating_api_recurring__series_id__delete']
     options?: never
@@ -1357,7 +1358,6 @@ export interface components {
         | components['schemas']['CategoryAheadOut']
         | components['schemas']['PriceIncreaseOut']
         | components['schemas']['NewRecurringOut']
-        | components['schemas']['ToReviewOut']
       )[]
       /** Closest Budgets */
       closest_budgets: components['schemas']['CategoryBudgetOut'][]
@@ -1950,13 +1950,8 @@ export interface components {
        */
       changed: number
     }
-    /**
-     * SeriesCreate
-     * @description How a transaction repeats. This replaces what Tally found or an earlier choice.
-     */
+    /** SeriesCreate */
     SeriesCreate: {
-      /** Transaction Id */
-      transaction_id: number
       cadence: components['schemas']['Cadence']
       /**
        * Amount
@@ -1969,6 +1964,8 @@ export interface components {
        * Format: date
        */
       next_date: string
+      /** Transaction Id */
+      transaction_id: number
     }
     /** SeriesEdit */
     SeriesEdit: {
@@ -2021,6 +2018,24 @@ export interface components {
        * @example -12.50
        */
       readonly monthly_amount: string
+    }
+    /**
+     * SeriesPlan
+     * @description What the user says about a bill. This replaces what Tally found or an earlier choice.
+     */
+    SeriesPlan: {
+      cadence: components['schemas']['Cadence']
+      /**
+       * Amount
+       * @description What each charge costs, below zero.
+       * @example -12.50
+       */
+      amount: string
+      /**
+       * Next Date
+       * Format: date
+       */
+      next_date: string
     }
     /**
      * SeriesStatus
@@ -2213,16 +2228,6 @@ export interface components {
        * @default false
        */
       can_undo?: boolean
-    }
-    /** ToReviewOut */
-    ToReviewOut: {
-      /**
-       * @description discriminator enum property added by openapi-typescript
-       * @enum {string}
-       */
-      type: 'to_review'
-      /** Count */
-      count: number
     }
     /** TransactionEdit */
     TransactionEdit: {
@@ -3612,6 +3617,43 @@ export interface operations {
     responses: {
       /** @description Successful Response */
       201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SeriesOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  edit_recurring_api_recurring__series_id__put: {
+    parameters: {
+      query?: never
+      header?: {
+        'x-csrf-token'?: string | null
+      }
+      path: {
+        series_id: number
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SeriesPlan']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
         headers: {
           [name: string]: unknown
         }

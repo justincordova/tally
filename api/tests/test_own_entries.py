@@ -277,3 +277,107 @@ def test_a_bill_goes_with_its_only_transaction_but_not_while_that_is_excluded(
     assert client.get(f"{URL}/{row_id}").json()["recurring_series_id"] is not None
     client.delete(f"{URL}/{row_id}")
     assert client.get("/api/recurring").json() == []
+
+
+def test_a_bill_tally_found_can_be_corrected_in_place(client: TestClient, db: Session) -> None:
+    monthly(db, make_account(db), "Oak Rentals", "-1400", "-1400", "-1400", "-1400")
+    refresh_recurring(db, TODAY)
+    db.commit()
+    [found] = client.get("/api/recurring").json()
+    plan = {"cadence": "monthly", "amount": "-1450", "next_date": "2027-01-02"}
+    response = client.put(f"/api/recurring/{found['id']}", json=plan)
+    assert response.status_code == 200
+    [saved] = client.get("/api/recurring").json()
+    assert (saved["id"], saved["manual"]) == (found["id"], True)
+    assert (saved["expected_amount"], saved["next_date"]) == ("-1450.00", "2027-01-02")
+    # A second correction changes the same bill.
+    client.put(f"/api/recurring/{found['id']}", json=plan | {"cadence": "yearly"})
+    [again] = client.get("/api/recurring").json()
+    assert (again["id"], again["cadence"]) == (found["id"], "yearly")
+    assert client.put("/api/recurring/999", json=plan).status_code == 404
+
+
+def test_stopping_one_of_two_bills_from_a_merchant_keeps_the_other(
+    client: TestClient, db: Session
+) -> None:
+    account = make_account(db)
+    [phone] = monthly(db, account, "Telecom", "-80")
+    internet = make_transaction(db, account, "-45", date(2026, 12, 12), merchant="Telecom")
+    db.commit()
+    first = repeat(client, phone).json()
+    second = repeat(client, internet, amount="-45.00", next_date="2027-01-12").json()
+    assert client.delete(f"/api/recurring/{first['id']}").status_code == 204
+    [left] = client.get("/api/recurring").json()
+    assert (left["id"], left["dismissed"]) == (second["id"], False)
+
+
+def test_deleting_the_latest_payment_makes_the_bill_due_again(
+    client: TestClient, db: Session
+) -> None:
+    account = make_account(db)
+    [row] = monthly(db, account, "Lunch", "-80")
+    row.posted_date = row.effective_date = date(2026, 11, 20)
+    db.commit()
+    repeat(client, row, next_date="2026-12-20")
+    paid = add(client, account, "-85").json()
+    [series] = client.get("/api/recurring").json()
+    assert (series["last_date"], series["next_date"]) == ("2026-12-20", "2027-01-20")
+    client.delete(f"{URL}/{paid['id']}")
+    [series] = client.get("/api/recurring").json()
+    assert (series["last_date"], series["next_date"]) == ("2026-11-20", "2026-12-20")
+    assert series["expected_amount"] == "-80.00"
+
+
+def test_a_corrected_balance_stays_when_an_older_entry_is_deleted(
+    client: TestClient, db: Session
+) -> None:
+    account = make_account(db, current_balance=100)
+    db.commit()
+    path = f"/api/accounts/{account.id}"
+    row = add(client, account, "-12").json()
+    client.patch(path, json={"current_balance": "88", "name": "Wallet"})
+    client.delete(f"{URL}/{row['id']}")
+    assert balance(db, account) == 100
+    row = add(client, account, "-12").json()
+    client.patch(path, json={"current_balance": "50"})
+    client.delete(f"{URL}/{row['id']}")
+    assert balance(db, account) == 50
+
+
+def test_a_bill_is_left_out_while_its_account_is_hidden(client: TestClient, db: Session) -> None:
+    account = make_account(db)
+    [row] = monthly(db, account, "Piano Lessons", "-80")
+    db.commit()
+    repeat(client, row, next_date="2026-12-28")
+
+    def shown() -> tuple[int, int]:
+        bills = client.get("/api/dashboard").json()["bills_due"]
+        return len(client.get("/api/recurring").json()), len(bills)
+
+    assert shown() == (1, 1)
+    client.patch(f"/api/accounts/{account.id}", json={"hidden": True})
+    assert shown() == (0, 0)
+    client.patch(f"/api/accounts/{account.id}", json={"hidden": False})
+    assert shown() == (1, 1)
+
+
+def test_price_changes_are_noticed_on_steady_bills_only(client: TestClient, db: Session) -> None:
+    account = make_account(db)
+    steady = monthly(db, account, "Piano Lessons", "-80", "-80")
+    varying = monthly(db, account, "Electric", "-80", "-95")
+    db.commit()
+    first = repeat(client, steady[-1]).json()["id"]
+    second = repeat(client, varying[-1], amount="-95.00").json()["id"]
+    for merchant in ("Piano Lessons", "Electric"):
+        make_transaction(db, account, "-90", date(2027, 1, 5), merchant=merchant)
+    refresh_recurring(db, date(2027, 1, 8))
+    bill = db.get_one(RecurringSeries, first)
+    assert (bill.previous_amount, bill.price_changed_on) == (-80, date(2027, 1, 5))
+    assert db.get_one(RecurringSeries, second).previous_amount is None
+
+
+def test_a_next_date_far_away_is_refused(client: TestClient, db: Session) -> None:
+    [row] = monthly(db, make_account(db), "Piano Lessons", "-80")
+    db.commit()
+    response = repeat(client, row, cadence="weekly", next_date="9999-12-31")
+    assert (response.status_code, "two years" in response.json()["detail"]) == (400, True)
