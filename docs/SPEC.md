@@ -167,7 +167,7 @@ The displayed category is the first one present: user, rule, Plaid, then uncateg
 - A category's kind decides which total a transaction affects. In expense categories, money in reduces spending. In income categories, money out reduces income. Uncategorized money out counts as spending, and uncategorized money in counts as income. Uncategorized money into a credit card is treated as a payment, not income.
 - Transfers between own accounts and credit card payments use `transfer` categories and never count as spending or income. Mortgage, car, and student loan payments count as spending on the paying account. Transactions on the loan account itself are always treated as transfers, so a payment is counted once.
 - Only moves Plaid labels as between accounts, savings, investments, or loans start as Transfer. Cash withdrawals are spending in Cash. Payment apps, wires, and checks stay uncategorized until the user says what they were.
-- Equal and opposite amounts in two accounts within three days are suggested as one transfer in Review. Marking them, or saying they aren't one, reviews both halves.
+- Equal and opposite amounts in two accounts within three days are suggested as one transfer in Review. Marking them, or saying they aren't one, reviews both halves. Money leaving a credit card is only suggested when a category already says one side is a transfer. Suggested pairs stay out of the review list and out of marking many transactions at once, so they aren't dismissed by accident.
 - Refunds are positive amounts in an expense category, so they reduce that category's spending.
 - Splits must add up exactly to the original amount. Every split is nonzero and has the same sign as the original.
 - Excluded transactions are left out of budgets, cash flow, and recurring detection.
@@ -201,7 +201,7 @@ The displayed category is the first one present: user, rule, Plaid, then uncateg
 ### CSV import
 
 - CSV files can only be imported into CSV accounts, so they never overlap with Plaid. The user enters each CSV account's current balance, and every change records a snapshot.
-- The user picks an account, maps columns, date format, and sign convention, then previews before saving. Tally remembers the mapping for that account.
+- The user picks an account, maps columns, date format, and sign convention, then previews before saving. Tally remembers the mapping for that account and opens the preview directly next time.
 - Re-importing the same file adds nothing. Two genuine identical purchases in one file are both kept. The fingerprint is date, amount, original description, and occurrence number among identical rows in the file, and is unique per account. Exact matches are skipped before the check below.
 - Remaining rows with the same amount and account within three days of an existing transaction are flagged as possible duplicates, and the user decides.
 - An import saves completely or not at all. Errors name the row and column. Rows that can't be read block the import until you fix the file or choose to leave them out.
@@ -255,7 +255,7 @@ The displayed category is the first one present: user, rule, Plaid, then uncateg
 - Input is a list of transactions and today's date: visible, non-excluded money out from USD accounts, without transfers. Output is a list of series with merchant, cadence, expected amount, next date, and price changes.
 - Approach: normalize the merchant, group with fuzzy matching (Python's built-in `difflib`), check date gaps against weekly, every two weeks, monthly, quarterly, half-yearly, and yearly cadences, then allow an amount tolerance. Merchant and cadence define a series, so a lasting change beyond the tolerance is a price change, not a new series.
 - A series ends when its next charge is overdue beyond a grace period, but never before the end of the month it was due. A series Tally no longer finds is deleted. Refreshing updates existing series and keeps the user's dismissals.
-- The user can make any charge a bill with its own cadence, amount, and next date. Later charges update it, and detection never ends or duplicates it.
+- The user can make any charge a bill with its own cadence, amount, and next date up to two years ahead, or correct one Tally found. Later charges update it, and detection never ends or duplicates it. Deleting its latest payment makes it due again. It isn't listed while its account is hidden.
 - It is a pure function with no database access. Labeled fixtures and a script report precision and recall.
 - The agent implements it and explains it in enough depth for the developer to defend the design.
 
@@ -276,7 +276,7 @@ The look is calm and typographic. The tally mark, four strokes and one that cros
 
 1. **Left to spend** this month: one large figure and a sentence comparing spending to the expected pace, sitting directly on top of the month chart with no box around them. A second sentence says what stays once the bills still due in budgeted categories are paid. A note under the chart says how much was spent outside the budgets. With no budgets set, show spending so far and an invitation to set one.
 2. **Month chart**: one line of the running total in budgeted categories, under a line marking the budget limit, so the gap is what's left. It turns red when over budget. A dotted line shows the expected pace for every day: it steps up when bills are paid or due and reaches the budget at month end. With no budgets, the line is all spending. Bills are rings on the baseline on every remaining due date this month, projected from next date and cadence. Overdue bills appear on today. Pointing at a day shows what was spent on it and so far, and selecting it opens its transactions. The days are one Tab stop, and the arrow keys move between them.
-3. **What changed**: up to three plain sentences, such as a category ahead of the same days last month (only if that month has transactions), a price increase dated this month, a new weekly or monthly charge, or items to review. A charge is new in the month it first formed a pattern, and only if the account's history starts at least 45 days before it.
+3. **What changed**: up to three plain sentences, such as a category ahead of the same days last month (only if that month has transactions), a price increase dated this month, or a new weekly or monthly charge. A charge is new in the month it first formed a pattern, and only if the account's history starts at least 45 days before it.
 4. Bills still due with their total, then budgets closest to their limit, which are left out when there are none
 5. Cash flow, with the unfinished month dashed and labeled, then net worth. Its chart appears after a week of history, and the caption says how much of a change comes from newly added accounts.
 
@@ -312,10 +312,10 @@ Example: $3,000 is available, $1,450 rent is due on the 28th, and $1,200 is spen
 **Other pages.** Each one answers a question people open it for:
 
 - **Spending by month** shows every category across 6 months, 12 months, this year, or last year. Each amount opens its transactions. It opens from Cash flow, so it needs no place in the menu.
-- **Activity** adds up what the filters match, such as what one store has cost this year. Transfers and excluded transactions are listed but add nothing, and a split adds only its matching part. Searching for a number also finds that amount, in or out.
+- **Activity** shows the active filters in one line, with the controls folded away, and adds up what they match, such as what one store has cost this year. Transfers and excluded transactions are listed but add nothing, and a split adds only its matching part. Searching for a number also finds that amount, in or out.
 - **Review** offers to always use a category for a merchant right after one is changed, by button or with `A`. Without a merchant name, it starts a rule from the steady part of the bank description. When many are waiting, everything before this month can be marked reviewed at once.
 - **Recurring** opens with what active charges cost in a typical month. Weekly charges count 52 ÷ 12 times and yearly ones 1 ÷ 12. The list follows the month: still due, paid, then later. Newly recognized charges say New for 30 days.
-- **Budgets** shows the usual spending while setting an amount, and the first visit can turn all of them into budgets at once. Categories with spending come first and the rest are folded away. A row opens its transactions, and Edit changes its amount. A line compares all budgets with the average income of the same months. Next month can be opened to plan ahead, and shows the bills it already holds.
+- **Budgets** shows the usual spending while setting an amount, and the first visit can turn all of them into budgets at once. Categories with spending come first and the rest are folded away. A row opens its transactions, and Edit changes its amount. A line compares all budgets with the average income of the same months. Next month can be opened to plan ahead, and shows the bills it already holds. A change can apply to one month only.
 
 **Undo.** Actions that are easy to reverse happen at once and offer Undo, such as reviewing, removing a split, stopping a budget, or saving a rule, which also says how many past transactions changed. Cmd+Z or Ctrl+Z does the same while the offer is on screen. Actions that lose something ask first, in the same place.
 
