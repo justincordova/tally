@@ -108,8 +108,8 @@ export function AddAccount({ onClose }: { onClose: () => void }) {
     <Dialog
       open
       onClose={onClose}
-      title="Add a CSV account"
-      description="Use this for a bank you don't connect. You can import its files afterward."
+      title="Add an account"
+      description="For cash, or a bank you import files from."
     >
       <form onSubmit={submit} className="space-y-4">
         <Field label="Name">

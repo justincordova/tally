@@ -16,6 +16,7 @@ import type {
   BudgetEdit,
   BudgetMonth,
   Category,
+  CategoryBudget,
   CategoryKind,
   Dashboard,
   ImportResult,
@@ -280,15 +281,38 @@ export const useStartBudgets = () =>
     showsOwnError: true,
   })
 
-/** Removes the month's own amount, so an earlier month's applies again. */
-export const useClearBudget = () =>
-  useChange(({ category_id, month }: { category_id: number; month: string }) =>
-    request<BudgetMonth>('DELETE', `/budgets/${category_id}`, { query: { month } }),
+/** Puts a category's budget for a month back as it was in `before`, even for one month only. */
+export async function restoreBudget(month: string, before: CategoryBudget) {
+  const path = `/budgets/${before.category_id}`
+  const { budget, next_budget, set_this_month } = before
+  if (!set_this_month) {
+    await request('DELETE', path, { query: { month } })
+    return
+  }
+  // The amount was for this month only, so the lasting one goes back first.
+  const once = next_budget !== budget
+  if (once) await request('PUT', path, { body: { month, amount: next_budget } })
+  await request('PUT', path, {
+    body: { month, amount: budget, ...(once && { only_this_month: true }) },
+  })
+}
+
+export const useRestoreBudget = () =>
+  useChange(({ month, before }: { month: string; before: CategoryBudget }) =>
+    restoreBudget(month, before),
   )
 
 export const useDismissSeries = () =>
   useChange(({ id, dismissed }: { id: number; dismissed: boolean }) =>
     request<Series>('PATCH', `/recurring/${id}`, { body: { dismissed } }),
+  )
+
+/** Corrects a bill from its latest charge on. */
+export const useEditSeries = () =>
+  useChange(
+    ({ id, ...body }: Omit<SeriesCreate, 'transaction_id'> & { id: number }) =>
+      request<Series>('PUT', `/recurring/${id}`, { body }),
+    { showsOwnError: true },
   )
 
 /** Makes a charge repeat as the user says. Answers with the transaction, now linked to it. */
@@ -371,7 +395,7 @@ export function useDecideTransfers() {
     const many = pairs.length > 1
     showNotice({
       message: !areTransfers
-        ? "Tally won't suggest that pair again."
+        ? 'Not a transfer. Both are marked as reviewed.'
         : many
           ? `Marked ${pairs.length} transfers between your accounts.`
           : 'Marked as a transfer between your accounts.',

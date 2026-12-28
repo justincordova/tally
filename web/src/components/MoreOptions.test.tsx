@@ -52,6 +52,32 @@ it.each([
   expect(screen.getByText('Next on Dec 28, 2026.')).toBeInTheDocument()
   await pick(user, repeats(), "Doesn't repeat")
   await waitFor(() => expect(api.callsTo(route)).toHaveLength(1))
+
+  api.answer({ 'POST /recurring': makeSeries({ id: 9, manual }) })
+  await screen.findByRole('button', { name: 'Undo' })
+  await user.keyboard('{Escape}')
+  await user.click(screen.getByRole('button', { name: 'Undo' }))
+  if (manual) {
+    await waitFor(() => expect(api.callsTo('POST /recurring')).toHaveLength(1))
+    expect(api.callsTo('POST /recurring')[0]?.body).toMatchObject({
+      cadence: 'monthly',
+      next_date: '2026-12-28',
+    })
+  } else {
+    await waitFor(() => expect(api.callsTo(route)).toHaveLength(2))
+    expect(api.callsTo(route)[1]?.body).toEqual({ dismissed: false })
+  }
+})
+
+it('saves a changed date when the details are closed with Escape', async () => {
+  const { api, user } = await openOptions()
+  const day = screen.getByLabelText('Counts on')
+  day.focus()
+  fireEvent.change(day, { target: { value: '2027-01-01' } })
+  await user.keyboard('{Escape}')
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  await waitFor(() => expect(api.callsTo('PATCH /transactions/1')).toHaveLength(1))
+  expect(api.callsTo('PATCH /transactions/1')[0]?.body).toEqual({ counted_on: '2027-01-01' })
 })
 
 it('counts a transaction on another day, and goes back to the bank date', async () => {

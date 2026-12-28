@@ -1,16 +1,16 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { CalendarDots, CheckCircle } from '@phosphor-icons/react'
 import { recurringQuery, useDismissSeries } from '@/api/queries'
 import { useSession } from '@/api/session'
 import type { Series } from '@/api/types'
+import { EditBill } from '@/components/EditBill'
 import { Figure } from '@/components/Figure'
 import { PageHeader } from '@/components/PageHeader'
 import { Empty, QueryState } from '@/components/QueryState'
 import { Button } from '@/components/ui/button'
 import { CADENCE } from '@/lib/cadence'
-import { cn } from '@/lib/cn'
 import { formatDay, formatFullDay, monthOf, relativeDay } from '@/lib/dates'
 import { formatMoney, sumMoney } from '@/lib/money'
 import { showNotice } from '@/lib/notice'
@@ -19,10 +19,7 @@ export function RecurringPage() {
   const query = useQuery(recurringQuery)
   return (
     <>
-      <PageHeader
-        title="Recurring"
-        description="Bills and subscriptions Tally found in your transactions."
-      />
+      <PageHeader title="Recurring" description="Bills and subscriptions that repeat." />
       <QueryState query={query}>{(series) => <SeriesLists series={series} />}</QueryState>
     </>
   )
@@ -32,6 +29,7 @@ function SeriesLists({ series }: { series: Series[] }) {
   const month = monthOf(useSession().today)
   const dismiss = useDismissSeries()
   const saving = dismiss.isPending ? dismiss.variables.id : null
+  const [editing, setEditing] = useState<Series | null>(null)
 
   function toggle({ id, merchant, dismissed }: Series) {
     const offerUndo = () => {
@@ -45,7 +43,7 @@ function SeriesLists({ series }: { series: Series[] }) {
     // A `mutate` callback would be dropped when the page is left first.
     dismiss.mutateAsync({ id, dismissed: !dismissed }).then(offerUndo, () => {})
   }
-  const list = { saving, onToggle: toggle }
+  const list = { saving, onEdit: setEditing, onRestore: toggle }
   const active = series
     .filter(({ status, dismissed }) => status === 'active' && !dismissed)
     .sort((a, b) => a.next_date.localeCompare(b.next_date))
@@ -60,7 +58,7 @@ function SeriesLists({ series }: { series: Series[] }) {
       <Empty icon={CalendarDots} title="No recurring charges found yet">
         <p>
           Tally looks for charges that repeat every week, month, few months, or year at a steady
-          price.
+          price. To add one yourself, open a transaction and choose More options.
         </p>
       </Empty>
     )
@@ -105,6 +103,16 @@ function SeriesLists({ series }: { series: Series[] }) {
           <List rows={dismissed} {...list} />
         </Group>
       )}
+      {editing && (
+        <EditBill
+          series={editing}
+          onClose={() => setEditing(null)}
+          onDismiss={() => {
+            setEditing(null)
+            toggle(editing)
+          }}
+        />
+      )}
     </div>
   )
 }
@@ -125,7 +133,8 @@ interface ListProps {
   paid?: boolean
   /** The one being changed right now. */
   saving: number | null
-  onToggle: (series: Series) => void
+  onEdit: (series: Series) => void
+  onRestore: (series: Series) => void
 }
 
 /** The row is about to move to another list, so the keyboard continues at the one next to it. */
@@ -135,7 +144,7 @@ function focusNextRow(button: HTMLElement) {
   next?.querySelector('button')?.focus()
 }
 
-function List({ rows, paid = false, saving, onToggle }: ListProps) {
+function List({ rows, paid = false, saving, onEdit, onRestore }: ListProps) {
   const { today } = useSession()
   return (
     <ul className="rows">
@@ -186,21 +195,16 @@ function List({ rows, paid = false, saving, onToggle }: ListProps) {
             <Button
               variant="ghost"
               size="sm"
-              className={cn(
-                'justify-self-end text-muted transition-[background-color,color,opacity] md:order-1',
-                // Rarely needed, so it only shows up for the row in hand.
-                !row.dismissed && 'md:pointer-fine:not-focus-visible:not-group-hover:opacity-0',
-              )}
+              className="justify-self-end text-muted md:order-1"
               pending={saving === row.id}
-              aria-label={
-                row.dismissed ? `Restore ${row.merchant}` : `Not recurring: ${row.merchant}`
-              }
+              aria-label={`${row.dismissed ? 'Restore' : 'Edit'} ${row.merchant}`}
               onClick={(event) => {
+                if (!row.dismissed) return onEdit(row)
                 focusNextRow(event.currentTarget)
-                onToggle(row)
+                onRestore(row)
               }}
             >
-              {row.dismissed ? 'Restore' : 'Not recurring'}
+              {row.dismissed ? 'Restore' : 'Edit'}
             </Button>
           </li>
         )

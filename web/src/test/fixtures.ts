@@ -196,7 +196,6 @@ export const makeDashboard = (fields: Partial<Dashboard> = {}): Dashboard => ({
       new_amount: '-15.99',
       date: '2026-12-10',
     },
-    { type: 'to_review', count: 4 },
   ],
   closest_budgets: [overBudget, makeBudget()],
   cash_flow: [

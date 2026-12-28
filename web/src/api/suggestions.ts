@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ApiError, request } from '@/api/client'
+import { restoreBudget } from '@/api/queries'
 import type { BudgetMonth, Rule, RulePattern, Transaction } from '@/api/types'
 import { useIsGone } from '@/api/use-is-gone'
 import { formatMonth } from '@/lib/dates'
@@ -67,11 +68,7 @@ async function apply(proposal: Proposal): Promise<() => Promise<void>> {
         if (now.budget === null || toCents(now.budget) !== toCents(amount)) {
           throw new Error('This budget has changed since. Edit it on the Budgets page instead.')
         }
-        if (before.set_this_month) {
-          await request('PUT', path, { body: { month, amount: before.budget } })
-        } else {
-          await request('DELETE', path, { query: { month } })
-        }
+        await restoreBudget(month, before)
       }
     }
     case 'category': {

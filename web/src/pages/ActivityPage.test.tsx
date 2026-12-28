@@ -171,9 +171,20 @@ it('offers adding only when an account takes transactions by hand', async () => 
 })
 
 it('exports what the filters show', async () => {
-  renderRoute('/activity?q=coffee&min=5')
+  const { user } = renderRoute('/activity?q=coffee&min=5')
+  await user.click(await screen.findByRole('button', { name: /^Filters/ }))
   expect(await screen.findByRole('link', { name: 'Export these as CSV' })).toHaveAttribute(
     'href',
     '/api/transactions/export?search=coffee&amount_min=5&either_direction=true',
   )
+})
+
+it('names the filters it arrived with, and clears them', async () => {
+  const { router, user } = renderRoute('/activity?category=1&from=2026-12-01')
+  const clear = await screen.findByRole('button', { name: 'Clear these filters' })
+  await waitFor(() => expect(clear.parentElement).toHaveTextContent('Groceries'))
+  expect(screen.queryByRole('combobox', { name: 'Category' })).not.toBeInTheDocument()
+  await user.click(clear)
+  await waitFor(() => expect(router.state.location.search).not.toHaveProperty('category'))
+  expect(screen.queryByRole('button', { name: 'Clear these filters' })).not.toBeInTheDocument()
 })

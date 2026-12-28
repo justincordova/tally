@@ -21,8 +21,8 @@ export function TransferPairs() {
     const amount = formatMoney(money_in.amount, {}, money_in.currency)
     const pending = decide.isPending && decide.variables.pairs.includes(pair)
     return (
-      <li key={money_out.id} className="flex items-center gap-2 py-2.5 text-sm">
-        <div className="min-w-0 flex-1">
+      <li key={money_out.id} className="flex items-center gap-2 py-2.5 text-sm max-sm:flex-wrap">
+        <div className="min-w-0 flex-1 max-sm:basis-full">
           <p className="figures font-medium">{amount}</p>
           <p className="flex flex-wrap items-center gap-x-1.5 text-muted">
             {money_out.account_name}

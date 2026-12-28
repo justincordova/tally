@@ -248,3 +248,14 @@ it('sends no choice about a row that stopped being a duplicate', async () => {
   await waitFor(() => expect(api.callsTo('POST /imports')).toHaveLength(1))
   expect(field(api.callsTo('POST /imports')[0], 'decisions')).toEqual({})
 })
+
+it('goes straight to the preview when the columns are known from last time', async () => {
+  const saved = { date_format: 'DD/MM/YYYY', amount_column: 'Value' } as const
+  const mapping = { ...inspection.suggested_mapping, ...saved } as ImportInspection['saved_mapping']
+  const { api, user } = await chooseFile({
+    'POST /imports/inspect': { ...inspection, saved_mapping: mapping },
+  })
+  await user.click(await screen.findByRole('button', { name: 'Change the columns' }))
+  expect(await screen.findByText(/3 rows found/)).toBeVisible()
+  expect(api.callsTo('POST /imports/preview')).toHaveLength(1)
+})

@@ -30,9 +30,8 @@ it('leaves a charge out of the total once it is not recurring', async () => {
     'GET /recurring': [rent],
     'PATCH /recurring/1': { ...rent, dismissed: true },
   })
-  const button = await screen.findByRole('button', {
-    name: 'Not recurring: Oak Rentals',
-  })
+  await user.click(await screen.findByRole('button', { name: 'Edit Oak Rentals' }))
+  const button = await screen.findByRole('button', { name: 'Not recurring' })
   api.answer({ 'GET /recurring': [{ ...rent, dismissed: true }] })
   await user.click(button)
   await waitFor(() => expect(screen.queryByText('in a typical month')).not.toBeInTheDocument())
@@ -70,7 +69,8 @@ it('takes back "Not recurring" from the notice', async () => {
     'GET /recurring': [rent],
     'PATCH /recurring/1': rent,
   })
-  await user.click(await screen.findByRole('button', { name: 'Not recurring: Oak Rentals' }))
+  await user.click(await screen.findByRole('button', { name: 'Edit Oak Rentals' }))
+  await user.click(await screen.findByRole('button', { name: 'Not recurring' }))
   expect(await screen.findByText('Oak Rentals no longer counts as a bill.')).toBeVisible()
   await user.click(screen.getByRole('button', { name: 'Undo' }))
   await waitFor(() => expect(api.callsTo('PATCH /recurring/1')).toHaveLength(2))
@@ -90,10 +90,31 @@ it('still offers Undo after leaving the page while it saves', async () => {
     'GET /recurring': [rent],
     'PATCH /recurring/1': () => new Promise((resolve) => (finish = () => resolve(rent))),
   })
-  await user.click(await screen.findByRole('button', { name: 'Not recurring: Oak Rentals' }))
+  await user.click(await screen.findByRole('button', { name: 'Edit Oak Rentals' }))
+  await user.click(await screen.findByRole('button', { name: 'Not recurring' }))
   await user.click(screen.getAllByRole('link', { name: 'Budgets' })[0]!)
   await screen.findByRole('heading', { name: 'Budgets', level: 1 })
   finish()
   expect(await screen.findByText('Oak Rentals no longer counts as a bill.')).toBeVisible()
   expect(screen.getByRole('button', { name: 'Undo' })).toBeVisible()
+})
+
+it('corrects a bill in place', async () => {
+  const { api, user } = renderRoute('/recurring', {
+    'GET /recurring': [rent],
+    'PUT /recurring/1': rent,
+  })
+  await user.click(await screen.findByRole('button', { name: 'Edit Oak Rentals' }))
+  const amount = await screen.findByLabelText('Amount')
+  expect(amount).toHaveValue('1450.00')
+  await user.clear(amount)
+  expect(screen.getByRole('button', { name: 'Save bill' })).toBeDisabled()
+  await user.type(amount, '1500')
+  await user.click(screen.getByRole('button', { name: 'Save bill' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(api.callsTo('PUT /recurring/1')[0]?.body).toEqual({
+    cadence: 'monthly',
+    amount: '-1500',
+    next_date: rent.next_date,
+  })
 })

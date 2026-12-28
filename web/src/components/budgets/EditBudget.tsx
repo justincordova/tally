@@ -7,7 +7,7 @@ import { Dialog } from '@/components/ui/dialog'
 import { Field, FormError } from '@/components/ui/field'
 import { Switch } from '@/components/ui/switch'
 import { isUsual } from '@/lib/budgets'
-import { formatMonth, formatMonthName } from '@/lib/dates'
+import { addMonths, formatMonthName } from '@/lib/dates'
 import { formatMoney, isNegative, isZero, parseAmount, toCents } from '@/lib/money'
 
 interface EditBudgetProps {
@@ -21,14 +21,9 @@ interface EditBudgetProps {
 }
 
 export function EditBudget(props: EditBudgetProps) {
-  const { row, month, onClose } = props
+  const { row, onClose } = props
   return (
-    <Dialog
-      open
-      onClose={onClose}
-      title={`${row.name} budget`}
-      description={`Changes apply from ${formatMonth(month)} on.`}
-    >
+    <Dialog open onClose={onClose} title={`${row.name} budget`}>
       <BudgetForm key={row.category_id} {...props} />
     </Dialog>
   )
@@ -37,6 +32,8 @@ export function EditBudget(props: EditBudgetProps) {
 function BudgetForm(props: EditBudgetProps) {
   const { row, month, isLatest, onClose, onNext, onStop } = props
   const save = useSetBudget({ showsOwnError: true })
+  const carryOver = useSetRollover()
+  const saving = save.isPending || carryOver.isPending
   const [amount, setAmount] = useState(row.budget ?? '')
   const [onlyThisMonth, setOnlyThisMonth] = useState(
     // An amount that was for one month stays that way when it is corrected.
@@ -45,11 +42,16 @@ function BudgetForm(props: EditBudgetProps) {
   const parsed = parseAmount(amount)
   const valid = parsed !== null && !isNegative(parsed)
   const { category_id, recent_average: average } = row
+  const after = formatMonthName(addMonths(month, 1))
+  const [rollover, setRollover] = useState(row.rollover)
 
   function submit(then: () => void) {
     if (!valid) return
     const once = onlyThisMonth && { only_this_month: true }
-    save.mutate({ category_id, month, amount: parsed, ...once }, { onSuccess: then })
+    const saveAmount = () =>
+      save.mutate({ category_id, month, amount: parsed, ...once }, { onSuccess: then })
+    if (rollover === row.rollover) saveAmount()
+    else carryOver.mutate({ id: category_id, rollover }, { onSuccess: saveAmount })
   }
 
   return (
@@ -60,7 +62,7 @@ function BudgetForm(props: EditBudgetProps) {
       }}
       className="space-y-5"
     >
-      <Field label="Amount each month">
+      <Field label="Amount">
         <MoneyInput placeholder="$0" autoFocus value={amount} onChange={setAmount} />
       </Field>
       {isUsual(average) && (
@@ -78,32 +80,34 @@ function BudgetForm(props: EditBudgetProps) {
           <span>
             <span className="block font-medium">Only for {formatMonthName(month)}</span>
             <span className="text-muted">
-              {row.next_budget === null
-                ? 'No budget the month after.'
-                : `Go back to ${formatMoney(row.next_budget)} the month after.`}
+              {!onlyThisMonth
+                ? `Applies from ${formatMonthName(month)} on.`
+                : row.next_budget === null
+                  ? `No budget from ${after}.`
+                  : `Then ${formatMoney(row.next_budget)} from ${after}.`}
             </span>
           </span>
           <Switch checked={onlyThisMonth} onCheckedChange={setOnlyThisMonth} />
         </label>
       )}
-      {isLatest && <CarryOver row={row} />}
-      <FormError error={save.error} />
+      {isLatest && <CarryOver row={row} checked={rollover} onChange={setRollover} />}
+      <FormError error={save.error ?? carryOver.error} />
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={!valid} pending={save.isPending}>
+        <Button type="submit" disabled={!valid} pending={saving}>
           Save budget
         </Button>
         {onNext && (
           <Button
             variant="outline"
             disabled={!valid}
-            pending={save.isPending}
+            pending={saving}
             onClick={() => submit(onNext)}
           >
             Save and next
           </Button>
         )}
         {row.budget !== null && (
-          <Button variant="ghost" pending={save.isPending} onClick={onStop}>
+          <Button variant="ghost" pending={saving} onClick={onStop}>
             Stop budgeting
           </Button>
         )}
@@ -112,49 +116,30 @@ function BudgetForm(props: EditBudgetProps) {
   )
 }
 
-function CarryOver({ row }: { row: CategoryBudget }) {
-  const save = useSetRollover()
-  const [asking, setAsking] = useState(false)
-  const carry = row.carry !== null && !isZero(row.carry) ? row.carry : null
-  const set = (rollover: boolean) => save.mutate({ id: row.category_id, rollover })
+interface CarryOverProps {
+  row: CategoryBudget
+  checked: boolean
+  onChange: (checked: boolean) => void
+}
+
+function CarryOver({ row, checked, onChange }: CarryOverProps) {
+  const dropped = !checked && row.rollover && row.carry !== null && !isZero(row.carry)
   return (
-    <div className="space-y-3 text-sm">
-      <label className="flex items-center justify-between gap-4">
-        <span>
-          <span className="block font-medium">Carry over to the next month</span>
+    <label className="flex items-center justify-between gap-4 text-sm">
+      <span>
+        <span className="block font-medium">Carry over to the next month</span>
+        {dropped && row.carry !== null ? (
+          <span role="status" className="text-warning">
+            Saving drops the {formatMoney(row.carry, { absolute: true })}{' '}
+            {isNegative(row.carry) ? 'overspending' : 'left over'} from earlier months.
+          </span>
+        ) : (
           <span className="text-muted">
             Money left adds to next month's budget, and overspending reduces it.
           </span>
-        </span>
-        <Switch
-          checked={save.isPending ? save.variables.rollover : row.rollover}
-          onCheckedChange={(rollover) => (!rollover && carry ? setAsking(true) : set(rollover))}
-        />
-      </label>
-      {asking && carry && (
-        <div role="alert" className="flex flex-wrap items-center justify-between gap-2">
-          <p>
-            This drops the {formatMoney(carry, { absolute: true })}{' '}
-            {isNegative(carry) ? 'overspending' : 'left over'} from earlier months.
-          </p>
-          <div className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={() => setAsking(false)}>
-              Keep it
-            </Button>
-            <Button
-              variant="danger"
-              size="sm"
-              onClick={() => {
-                setAsking(false)
-                set(false)
-              }}
-            >
-              Turn off
-            </Button>
-          </div>
-        </div>
-      )}
-      <FormError error={save.error} />
-    </div>
+        )}
+      </span>
+      <Switch checked={checked} onCheckedChange={onChange} />
+    </label>
   )
 }

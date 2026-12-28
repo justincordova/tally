@@ -355,6 +355,9 @@ function Alert({ children }: { children: ReactNode }) {
 /** Tells the user when a bank has stopped updating, and where to fix it. */
 function BankProblems() {
   const { data } = useQuery(plaidItemsQuery)
+  const pathname = useLocation({ select: (location) => location.pathname })
+  // Accounts says it beside the bank itself.
+  if (pathname === '/accounts') return null
   const broken = data?.items.filter(
     (item) => item.status === 'login_required' || item.status === 'error',
   )
@@ -365,8 +368,9 @@ function BankProblems() {
       {item.last_synced_at
         ? `Last updated ${formatTime(item.last_synced_at)}.`
         : "It hasn't updated yet."}{' '}
+      {item.status === 'error' && 'Tally will try again. '}
       <Link to="/accounts" className="font-medium underline underline-offset-2">
-        Fix it in Accounts
+        {item.status === 'login_required' ? 'Fix it in Accounts' : 'See Accounts'}
       </Link>
     </Alert>
   ))

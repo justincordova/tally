@@ -16,8 +16,8 @@ it('adds an account in another currency and says it is left out of totals', asyn
     'POST /accounts': savings,
     'GET /accounts': [savings],
   })
-  await user.click(await screen.findByRole('button', { name: 'Add a CSV account' }))
-  const dialog = within(await screen.findByRole('dialog', { name: 'Add a CSV account' }))
+  await user.click(await screen.findByRole('button', { name: 'Add an account' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Add an account' }))
   await user.type(dialog.getByLabelText('Name'), 'Euro Trip')
   await pick(user, dialog.getByLabelText(/^Currency/), 'EUR, Euro')
   expect(dialog.getByText(/Totals only count US dollars/)).toBeVisible()
@@ -97,7 +97,7 @@ it('still offers to undo an import after many syncs', async () => {
 
 it('shows what is wrong with a balance when Enter is pressed', async () => {
   const { user } = renderRoute('/accounts')
-  await user.click(await screen.findByRole('button', { name: 'Add a CSV account' }))
+  await user.click(await screen.findByRole('button', { name: 'Add an account' }))
   await user.type(await screen.findByLabelText(/^Current balance/), 'lots{Enter}')
   expect(screen.getByLabelText(/^Current balance/)).toBeInvalid()
 })

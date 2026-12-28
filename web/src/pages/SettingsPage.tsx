@@ -16,7 +16,6 @@ import { DeleteAccount } from '@/components/DeleteAccount'
 import { PageHeader } from '@/components/PageHeader'
 import { QueryState } from '@/components/QueryState'
 import { Section } from '@/components/Section'
-import { SettingRow as Row } from '@/components/SettingRow'
 import { Button } from '@/components/ui/button'
 import { Field, FormError } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -130,22 +129,20 @@ function Profile() {
       <EmailForm />
       <PasswordForm />
       <Section title="Other devices">
-        <Row
-          label="Log out everywhere else"
-          hint="Ends every session except this one. Changing your password does this too."
+        <p className="mb-4 text-sm text-muted">
+          Logs you out everywhere except here. Changing your password does this too.
+        </p>
+        <Button
+          variant="outline"
+          pending={logoutOthers.isPending}
+          onClick={() =>
+            logoutOthers.mutate(undefined, {
+              onSuccess: () => confirm('Other devices are logged out.'),
+            })
+          }
         >
-          <Button
-            variant="outline"
-            pending={logoutOthers.isPending}
-            onClick={() =>
-              logoutOthers.mutate(undefined, {
-                onSuccess: () => confirm('Other devices are logged out.'),
-              })
-            }
-          >
-            Log out others
-          </Button>
-        </Row>
+          Log out other devices
+        </Button>
       </Section>
       {session.mode !== 'demo' && <DeleteAccount />}
     </>

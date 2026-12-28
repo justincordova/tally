@@ -12,6 +12,8 @@ export const CADENCE: Record<Cadence, string> = {
   yearly: 'Every year',
 }
 
+export const CADENCES = Object.keys(CADENCE) as Cadence[]
+
 const DAYS: Partial<Record<Cadence, number>> = { weekly: 7, biweekly: 14 }
 const MONTHS: Partial<Record<Cadence, number>> = {
   monthly: 1,

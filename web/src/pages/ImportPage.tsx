@@ -123,7 +123,11 @@ function ImportSteps({ account }: { account: Account }) {
     )
   }
 
-  if (file && inspect.data) {
+  // Columns saved from an earlier file go straight to the preview, which can change them.
+  const skipping = preview.isPending && mapping === inspect.data?.saved_mapping
+  const reading = inspect.isPending || skipping
+
+  if (file && inspect.data && !skipping) {
     return (
       <MappingForm
         inspection={inspect.data}
@@ -151,7 +155,7 @@ function ImportSteps({ account }: { account: Account }) {
         <input
           type="file"
           accept=".csv,text/csv"
-          disabled={inspect.isPending}
+          disabled={reading}
           className="block w-full cursor-pointer rounded-xl border border-dashed border-field bg-canvas p-5 text-sm text-muted transition-colors duration-150 file:mr-4 file:h-9 file:cursor-pointer file:rounded-md file:border-0 file:bg-accent file:px-4 file:font-medium file:text-on-accent hover:border-accent"
           onChange={(event) => {
             const chosen = event.target.files?.[0]
@@ -159,12 +163,18 @@ function ImportSteps({ account }: { account: Account }) {
             // Lets the same file be chosen again after fixing it.
             event.target.value = ''
             setFile(chosen)
-            inspect.mutate(chosen)
+            inspect.mutate(chosen, {
+              onSuccess: ({ saved_mapping: saved }) => {
+                if (!saved) return
+                setMapping(saved)
+                preview.mutate({ file: chosen, mapping: saved })
+              },
+            })
           }}
         />
       </Field>
       <p role="status" className="text-sm text-muted empty:hidden">
-        {inspect.isPending && 'Reading the file'}
+        {reading && 'Reading the file'}
       </p>
       <FormError error={inspect.error} />
     </div>

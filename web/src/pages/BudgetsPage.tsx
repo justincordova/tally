@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
-import { budgetsQuery, useClearBudget, useSetBudget } from '@/api/queries'
+import { budgetsQuery, useRestoreBudget, useSetBudget } from '@/api/queries'
 import { useSession } from '@/api/session'
 import type { BudgetMonth, CategoryBudget } from '@/api/types'
 import { Disclosure } from '@/components/Disclosure'
@@ -80,7 +80,7 @@ function Budgets({ data, isLatest }: { data: BudgetMonth; isLatest: boolean }) {
   const [editingId, setEditingId] = useState<number | null>(null)
   const [starting, setStarting] = useState(false)
   const change = useSetBudget()
-  const clear = useClearBudget()
+  const restore = useRestoreBudget()
   const budgeted = data.categories.filter(({ budget }) => budget !== null)
   const others = data.categories.filter(({ budget }) => budget === null)
   const canStart = data.categories.some(({ recent_average }) => isUsual(recent_average))
@@ -100,7 +100,7 @@ function Budgets({ data, isLatest }: { data: BudgetMonth; isLatest: boolean }) {
   const share = Number(data.net_spending) / (Number(data.available) || 1)
 
   async function stop(stopped: CategoryBudget) {
-    const { category_id, name, budget, next_budget, set_this_month } = stopped
+    const { category_id, name } = stopped
     const { month } = data
     setEditingId(null)
     try {
@@ -113,17 +113,7 @@ function Budgets({ data, isLatest }: { data: BudgetMonth; isLatest: boolean }) {
       tone: 'info',
       action: {
         label: 'Undo',
-        run: () => {
-          if (!set_this_month) return clear.mutate({ category_id, month })
-          if (next_budget === budget) return change.mutate({ category_id, month, amount: budget })
-          // The amount was for this month only, so the lasting one goes back first.
-          change
-            .mutateAsync({ category_id, month, amount: next_budget })
-            .then(() =>
-              change.mutateAsync({ category_id, month, amount: budget, only_this_month: true }),
-            )
-            .catch(() => {}) // The error is already on screen.
-        },
+        run: () => restore.mutate({ month, before: stopped }),
       },
     })
   }
@@ -144,7 +134,9 @@ function Budgets({ data, isLatest }: { data: BudgetMonth; isLatest: boolean }) {
               amount={data.left}
               absolute
               over={over}
-              label={over ? 'over your budgets' : 'left in your budgets'}
+              label={
+                over ? 'over your budgets' : isLatest ? 'left to spend' : 'left in your budgets'
+              }
             />
             <Meter
               className="mt-3 max-w-md"
@@ -270,12 +262,16 @@ function BudgetRow(props: BudgetRowProps) {
         search={rowSearch(props)}
         className={cn(
           rowLink,
-          'grid-cols-[1.375rem_minmax(0,1fr)_auto] gap-y-2.5 py-4 md:grid-cols-[1.375rem_minmax(0,1fr)_16rem_8rem]',
+          'grid-cols-[1.375rem_minmax(0,1fr)_auto] gap-y-0.5 py-4 md:grid-cols-[1.375rem_minmax(0,1fr)_16rem_8rem]',
         )}
       >
-        <CategoryIcon icon={row.icon} className="size-[1.375rem]" />
-        <span className="min-w-0">
-          <span className="block truncate font-medium">{row.name}</span>
+        <CategoryIcon icon={row.icon} className="size-[1.375rem] md:row-span-2" />
+        <span className="truncate font-medium">{row.name}</span>
+        <BudgetStatus
+          row={row}
+          className="text-right font-medium md:col-start-4 md:row-span-2 md:row-start-1"
+        />
+        <span className="col-start-2 -col-end-1 md:col-end-3">
           <span className="figures block text-sm text-muted">
             {formatMoney(row.net_spending)} of {formatMoney(row.available ?? '0')}
             {carry &&
@@ -283,8 +279,7 @@ function BudgetRow(props: BudgetRowProps) {
           </span>
           <Bills {...props} />
         </span>
-        <BudgetStatus row={row} className="text-right font-medium md:order-1" />
-        <span className="col-start-2 -col-end-1 md:col-auto">
+        <span className="col-start-2 -col-end-1 mt-2 md:col-start-3 md:col-end-4 md:row-span-2 md:row-start-1 md:mt-0">
           <BudgetBar row={row} />
         </span>
       </Link>

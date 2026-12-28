@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
-import { Bank, CaretRight, Receipt, Repeat, Tray, TrendUp } from '@phosphor-icons/react'
+import { Bank, CaretRight, Receipt, Repeat, TrendUp } from '@phosphor-icons/react'
 import { dashboardQuery, plaidItemsQuery } from '@/api/queries'
 import { useSession } from '@/api/session'
 import type { Dashboard } from '@/api/types'
@@ -131,7 +131,7 @@ function Report({ data }: { data: Dashboard }) {
       {hasBudgets && <ClosestBudgets data={data} />}
       <Section
         title="Cash flow"
-        action={<MoreLink to="/spending">By category</MoreLink>}
+        action={<MoreLink to="/spending">Spending by month</MoreLink>}
         className={hasBudgets ? 'lg:col-span-3 xl:col-span-2' : 'lg:col-span-3'}
       >
         <Suspense fallback={<div className="h-48" />}>
@@ -159,14 +159,17 @@ function Report({ data }: { data: Dashboard }) {
 
 function MoreLink({
   to,
+  search,
   children,
 }: {
   to: '/recurring' | '/budgets' | '/accounts' | '/spending'
+  search?: { month?: string }
   children: string
 }) {
   return (
     <Link
       to={to}
+      search={search}
       className="group -mr-2 flex h-8 items-center gap-0.5 pointer-coarse:h-11 rounded-md pr-1 pl-2 text-sm text-muted transition-colors duration-150 hover:bg-raised active:bg-raised hover:text-ink"
     >
       {children}
@@ -182,7 +185,6 @@ const CHANGE_MARKS = {
   category_ahead: { icon: TrendUp, tone: 'text-warning' },
   price_increase: { icon: Repeat, tone: 'text-warning' },
   new_recurring: { icon: Repeat, tone: 'text-accent' },
-  to_review: { icon: Tray, tone: 'text-accent' },
 }
 
 function ChangeMark({ type }: { type: keyof typeof CHANGE_MARKS }) {
@@ -331,14 +333,6 @@ function Change({ change, month, isCurrent }: ChangeProps) {
           {formatMoney(change.amount, { absolute: true })}.
         </>
       )
-    case 'to_review':
-      return (
-        <Link to="/review" className="font-medium underline decoration-control underline-offset-2">
-          {change.count === 1
-            ? '1 transaction is waiting for review.'
-            : `${change.count} transactions are waiting for review.`}
-        </Link>
-      )
   }
 }
 
@@ -390,7 +384,11 @@ function ClosestBudgets({ data }: { data: Dashboard }) {
   return (
     <Section
       title="Budgets closest to their limit"
-      action={<MoreLink to="/budgets">Budgets</MoreLink>}
+      action={
+        <MoreLink to="/budgets" search={data.is_current ? {} : { month: data.month }}>
+          Budgets
+        </MoreLink>
+      }
       className="lg:col-span-3 xl:col-span-2"
     >
       {data.closest_budgets.length === 0 ? (

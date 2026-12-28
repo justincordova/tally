@@ -111,7 +111,6 @@ it('sums up the month on the overview', async () => {
     expect.arrayContaining([
       'Dining out is $90.00 ahead of the same days last month ($190.00, up from $100.00).',
       'Streamly went up from $12.99 to $15.99.',
-      '4 transactions are waiting for review.',
       'City GymExpected Dec 20, not seen yet$40.00',
       'StreamlyDec 28$15.99',
     ]),
@@ -130,7 +129,8 @@ it('invites a budget when there are none', async () => {
 
 it('keeps old numbers on screen when a refresh fails', async () => {
   const { api, user } = renderRoute('/recurring', { 'PATCH /recurring/2': makeSeries() })
-  const dismiss = await screen.findByRole('button', { name: 'Not recurring: Streamly' })
+  await user.click(await screen.findByRole('button', { name: 'Edit Streamly' }))
+  const dismiss = await screen.findByRole('button', { name: 'Not recurring' })
   api.answer({ 'GET /recurring': failWith(500) })
   await user.click(dismiss)
   expect(await main().findByRole('alert')).toHaveTextContent('These numbers may be out of date.')
@@ -175,9 +175,27 @@ it('separates what you have from what you owe, and reports failed syncs', async 
   expect(group('Hidden and closed')).toHaveTextContent('Old Savings')
   expect(await screen.findByText('Failed. The login expired.')).toBeVisible()
   expect(await screen.findByRole('button', { name: 'Log in again' })).toBeEnabled()
-  expect(screen.getByText(/First Platypus Bank needs you to log in again\./)).toHaveTextContent(
-    "It hasn't updated yet.",
-  )
+  // The bank's own row says it, so the warning from the other pages stays away.
+  expect(screen.queryByRole('link', { name: 'Fix it in Accounts' })).not.toBeInTheDocument()
+})
+
+it.each([
+  [
+    'login_required' as const,
+    /needs you to log in again\. It hasn't updated yet\./,
+    'Fix it in Accounts',
+  ],
+  ['error' as const, /couldn't update\..*Tally will try again\./, 'See Accounts'],
+])('warns on other pages when a bank stops updating: %s', async (status, text, link) => {
+  renderRoute('/categories', {
+    'GET /plaid/items': {
+      items: [makeBank({ status, last_synced_at: null })],
+      recorded_count: 1,
+      limit: 10,
+    },
+  })
+  const problem = await screen.findByRole('link', { name: link })
+  expect(problem.parentElement).toHaveTextContent(text)
 })
 
 it('searches activity after a pause in typing and can clear the filters', async () => {

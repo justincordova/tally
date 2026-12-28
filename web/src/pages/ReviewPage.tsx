@@ -6,12 +6,13 @@ import {
   useState,
   type KeyboardEvent,
 } from 'react'
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, CheckCircle } from '@phosphor-icons/react'
 import { useMerchantRule } from '@/api/merchant-rule'
 import {
   markInLists,
   transactionsQuery,
+  transferPairsQuery,
   useReviewBefore,
   useReviewTransactions,
   useUndoReview,
@@ -42,18 +43,26 @@ const STEPS: Record<string, number> = { j: 1, arrowdown: 1, k: -1, arrowup: -1 }
 
 export function ReviewPage() {
   const query = useInfiniteQuery(transactionsQuery({ reviewed: false }))
+  const pairs = useQuery(transferPairsQuery)
+  // Reviewing both halves means they aren't a transfer, so they wait in their own card instead.
+  const paired = new Set(
+    pairs.data?.flatMap(({ money_out, money_in }) => [money_out.id, money_in.id]),
+  )
   return (
     <>
       <PageHeader title="Review" />
       <TransferPairs />
       <QueryState query={query}>
-        {({ pages }) => (
-          <Inbox
-            transactions={pages.flatMap((page) => page.items)}
-            hasMore={query.hasNextPage}
-            loadMore={() => void query.fetchNextPage()}
-          />
-        )}
+        {({ pages }) =>
+          !pairs.isPending && (
+            <Inbox
+              transactions={pages.flatMap((page) => page.items).filter(({ id }) => !paired.has(id))}
+              hasPairs={paired.size > 0}
+              hasMore={query.hasNextPage}
+              loadMore={() => void query.fetchNextPage()}
+            />
+          )
+        }
       </QueryState>
     </>
   )
@@ -68,11 +77,12 @@ interface Review {
 
 interface InboxProps {
   transactions: Transaction[]
+  hasPairs: boolean
   hasMore: boolean
   loadMore: () => void
 }
 
-function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
+function Inbox({ transactions, hasPairs, hasMore, loadMore }: InboxProps) {
   const client = useQueryClient()
   const month = monthOf(useSession().today)
   const update = useUpdateTransaction()
@@ -88,12 +98,10 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
   const [lastReviewed, setLastReviewed] = useState<Review | null>(null)
   const [activeId, setActiveId] = useState<number | null>(null)
   const [picking, setPicking] = useState<number | null>(null)
-  /** How many were reviewed since the page opened. */
-  const [counted, setCounted] = useState(0)
   const [open, setOpen] = useState<Transaction | null>(null)
   const [draft, setDraft] = useState<RuleDraft | null>(null)
   /** The notice offering to always use the category just chosen. */
-  const [offer, setOffer] = useState<Notice | null>(null)
+  const [offer, setOffer] = useState<{ id: number; notice: Notice } | null>(null)
   const list = useRef<HTMLUListElement>(null)
   const emptyInbox = useRef<HTMLDivElement>(null)
   const before = useRef(new Map<string, number>())
@@ -142,7 +150,6 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
     if (notice) dismissNotice(notice)
     undone.current.add(latest)
     setLastReviewed(null)
-    setCounted((count) => count - ids.length)
     markInLists(client, ids, false)
     bringBack(ids)
     // The review has to reach the server first, or it would overwrite the undo.
@@ -167,7 +174,6 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
     const last = rows.findIndex(({ id }) => id === ids.at(-1))
     setActiveId((rows[last + 1] ?? rows[last - 1])?.id ?? null)
     before.current = measureRows(list.current)
-    setCounted((count) => count + ids.length)
     setDone((hidden) => new Set([...hidden, ...ids]))
     // Each call is awaited on its own, because several can be in progress at once.
     // The shared error handler shows the message when one fails.
@@ -182,7 +188,6 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
       // An undo in the meantime has already put these back.
       if (undone.current.has(latest)) return
       setLastReviewed((current) => (current === latest ? previous : current))
-      setCounted((count) => count - ids.length)
       bringBack(ids)
       return
     }
@@ -195,7 +200,9 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
       tone: 'info',
       action: { label: 'Undo', shortcut: 'U', run: () => void undo(latest) },
     }
-    showNotice(latest.notice)
+    // The offer to always use its new category matters more, and U still takes the review back.
+    const isOffered = offer?.id === ids[0] && ids.length === 1 && notice === offer?.notice
+    if (!isOffered) showNotice(latest.notice)
   }
 
   function changeCategory(id: number, category_id: number | null) {
@@ -218,7 +225,7 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
             : rule.save(changed, category, ({ message }) => showNotice({ message, tone: 'error' })),
       },
     }
-    setOffer(next)
+    setOffer({ id: changed.id, notice: next })
     showNotice(next)
   }
 
@@ -276,10 +283,10 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
         else setOpen(active)
         break
       case 'a':
-        if (!offer || notice !== offer) return
+        if (!offer || notice !== offer.notice) return
         skipMotion()
-        dismissNotice(offer)
-        offer.action?.run()
+        dismissNotice(offer.notice)
+        offer.notice.action?.run()
         break
       case 'x':
         if (!event.repeat && !exclude.isPending) {
@@ -307,14 +314,20 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
   )
 
   if (rows.length === 0) {
+    if (hasPairs && !hasMore && !lastReviewed) return details
+    const emptyTitle = hasMore
+      ? 'This batch is done'
+      : hasPairs
+        ? 'Only the transfers above are left'
+        : "You're all caught up"
     return (
       <>
         <div ref={emptyInbox} onKeyDown={onEmptyKeyDown}>
-          <Empty icon={CheckCircle} title={hasMore ? 'This batch is done' : "You're all caught up"}>
+          <Empty icon={CheckCircle} title={emptyTitle}>
             {hasMore ? (
               <Button onClick={loadMore}>Show more</Button>
             ) : (
-              <p>New transactions will wait here until you check them.</p>
+              !hasPairs && <p>New transactions will wait here until you check them.</p>
             )}
             {lastReviewed && (
               <Button variant="outline" onClick={() => void undo(lastReviewed)}>
@@ -362,7 +375,6 @@ function Inbox({ transactions, hasMore, loadMore }: InboxProps) {
           )}
         </div>
       </div>
-      {counted > 0 && <p className="figures mb-4 text-sm text-muted">{counted} reviewed</p>}
       <ul ref={list} aria-label="Transactions to review" onKeyDown={onKeyDown} className="rows">
         {rows.map((transaction) => (
           <li

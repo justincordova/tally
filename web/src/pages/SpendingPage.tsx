@@ -59,7 +59,7 @@ export function SpendingPage() {
   )
 }
 
-const nameOf = ({ category }: SpendingRow) => category?.name ?? 'No category'
+const nameOf = ({ category }: SpendingRow) => category?.name ?? 'Uncategorized'
 
 /** A category first used in the current month has no average worth showing. */
 const hasAverage = (row: SpendingRow): row is SpendingRow & { average: string } =>
@@ -128,9 +128,12 @@ function MonthTable({ report }: { report: SpendingReport }) {
           {rows.map((row) => (
             <tr
               key={row.category?.id ?? 'none'}
-              className="border-t border-line transition-colors duration-100 hover:bg-raised"
+              className="group border-t border-line transition-colors duration-100 hover:bg-raised"
             >
-              <th scope="row" className="sticky left-0 bg-canvas py-1.5 pr-3 text-left font-medium">
+              <th
+                scope="row"
+                className="sticky left-0 bg-canvas py-1.5 pr-3 text-left font-medium transition-colors duration-100 group-hover:bg-raised"
+              >
                 <Link
                   to="/activity"
                   search={searchFor(row, ...span(report))}

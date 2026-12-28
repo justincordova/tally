@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowDown, ArrowUp, X } from '@phosphor-icons/react'
+import { ArrowDown, ArrowUp } from '@phosphor-icons/react'
 import { request } from '@/api/client'
 import { useDeleteRule, useOrderRules, useSaveRule } from '@/api/queries'
 import { useRuleNotice } from '@/api/rule-notice'
@@ -24,7 +24,6 @@ interface RuleListProps {
 
 export function RuleList({ rules, categories, onEdit }: RuleListProps) {
   const order = useOrderRules()
-  const [deleting, setDeleting] = useState<Rule | null>(null)
 
   // The buttons use aria-disabled, because a disabled button would lose keyboard focus.
   function move(index: number, step: number) {
@@ -84,44 +83,41 @@ export function RuleList({ rules, categories, onEdit }: RuleListProps) {
               >
                 <ArrowDown />
               </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-9"
-                aria-label={`Delete rule: ${text}`}
-                onClick={() => setDeleting(rule)}
-              >
-                <X />
-              </Button>
             </li>
           )
         })}
       </ol>
-      {deleting && <DeleteRule rule={deleting} onClose={() => setDeleting(null)} />}
     </>
   )
 }
 
-function DeleteRule({ rule, onClose }: { rule: Rule; onClose: () => void }) {
+interface DeleteRuleProps {
+  rule: Rule
+  onBack: () => void
+  onDeleted: () => void
+}
+
+/** What deleting the rule shown in the dialog does, and the button for it. */
+function DeleteRule({ rule, onBack, onDeleted }: DeleteRuleProps) {
   const remove = useDeleteRule()
   return (
-    <Dialog
-      open
-      onClose={onClose}
-      title="Delete this rule?"
-      description={`${describePattern(rule)}. Transactions it categorized go back to their original category.`}
-    >
-      <div className="space-y-4">
-        <FormError error={remove.error} />
+    <div className="space-y-4">
+      <p className="text-sm">{capitalize(describePattern(rule))}.</p>
+      <FormError error={remove.error} />
+      <div className="flex flex-wrap gap-2">
         <Button
           variant="danger"
+          autoFocus
           pending={remove.isPending}
-          onClick={() => remove.mutate(rule.id, { onSuccess: onClose })}
+          onClick={() => remove.mutate(rule.id, { onSuccess: onDeleted })}
         >
           Delete rule
         </Button>
+        <Button variant="outline" onClick={onBack}>
+          Back
+        </Button>
       </div>
-    </Dialog>
+    </div>
   )
 }
 
@@ -140,6 +136,7 @@ export function EditRule({ rule, draft, onClose }: EditRuleProps) {
   const [match, setMatch] = useState<Rule['match']>(start?.match ?? 'contains')
   const [value, setValue] = useState(start?.value ?? '')
   const [categoryId, setCategoryId] = useState<number | null>(start?.category_id ?? null)
+  const [deleting, setDeleting] = useState(false)
   const pattern = { field, match, value: value.trim() }
 
   function submit(event: FormEvent) {
@@ -153,6 +150,19 @@ export function EditRule({ rule, draft, onClose }: EditRuleProps) {
           onClose()
         },
       },
+    )
+  }
+
+  if (rule && deleting) {
+    return (
+      <Dialog
+        open
+        onClose={onClose}
+        title="Delete this rule?"
+        description="Transactions it categorized go back to their original category."
+      >
+        <DeleteRule rule={rule} onBack={() => setDeleting(false)} onDeleted={onClose} />
+      </Dialog>
     )
   }
 
@@ -196,13 +206,20 @@ export function EditRule({ rule, draft, onClose }: EditRuleProps) {
         </div>
         <MatchCount {...pattern} />
         <FormError error={save.error} />
-        <Button
-          type="submit"
-          disabled={!pattern.value || categoryId === null}
-          pending={save.isPending}
-        >
-          Save rule
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="submit"
+            disabled={!pattern.value || categoryId === null}
+            pending={save.isPending}
+          >
+            Save rule
+          </Button>
+          {rule && (
+            <Button variant="ghost" onClick={() => setDeleting(true)}>
+              Delete rule
+            </Button>
+          )}
+        </div>
       </form>
     </Dialog>
   )

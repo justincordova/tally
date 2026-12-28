@@ -1,24 +1,28 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useEffectEvent, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
   recurringQuery,
   useDeleteTransaction,
+  useDismissSeries,
   useSetRepeating,
   useStopRepeating,
   useUpdateTransaction,
 } from '@/api/queries'
 import { useSession } from '@/api/session'
-import type { Transaction } from '@/api/types'
+import type { Series, Transaction } from '@/api/types'
+import { useIsGone } from '@/api/use-is-gone'
+import { BillFields } from '@/components/BillFields'
 import { Disclosure } from '@/components/Disclosure'
-import { MoneyInput } from '@/components/MoneyInput'
 import { Button } from '@/components/ui/button'
 import { ConfirmButton } from '@/components/ui/confirm-button'
 import { Field, FormError } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
-import { CADENCE, nextDate, type Cadence } from '@/lib/cadence'
+import { readBill, type BillDraft } from '@/lib/bills'
+import { CADENCE, CADENCES, nextDate, type Cadence } from '@/lib/cadence'
 import { formatFullDay, isDay } from '@/lib/dates'
-import { isNegative, parseAmount } from '@/lib/money'
+import { isNegative } from '@/lib/money'
+import { showNotice } from '@/lib/notice'
 
 interface MoreOptionsProps {
   transaction: Transaction
@@ -52,13 +56,13 @@ function Repeats({ transaction, onChange }: Props) {
   const { data: all, error } = useQuery(recurringQuery)
   const set = useSetRepeating()
   const stop = useStopRepeating()
+  const restore = useDismissSeries()
+  const isGone = useIsGone()
   const series = all?.find(
     ({ id, dismissed }) => id === transaction.recurring_series_id && !dismissed,
   )
-  const [draft, setDraft] = useState<{ cadence: Cadence; amount: string; next: string } | null>(
-    null,
-  )
-  const amount = draft && parseAmount(draft.amount)
+  const [draft, setDraft] = useState<BillDraft | null>(null)
+  const bill = draft && readBill(draft)
 
   const edit = (cadence: Cadence) =>
     setDraft({
@@ -70,6 +74,27 @@ function Repeats({ transaction, onChange }: Props) {
           : nextDate(transaction.bank_date, cadence, today),
     })
 
+  async function stopRepeating({ id, manual, merchant, ...old }: Series) {
+    const undo = async () => {
+      if (!manual) return restore.mutate({ id, dismissed: false })
+      const { cadence, expected_amount: amount, next_date } = old
+      const body = { transaction_id: transaction.id, cadence, amount, next_date }
+      const saved = await set.mutateAsync(body).catch(() => null)
+      if (saved && !isGone()) onChange(saved)
+    }
+    // A `mutate` callback would be dropped when the details close first.
+    const saved = await stop
+      .mutateAsync({ series: { id, manual, merchant, ...old }, transactionId: transaction.id })
+      .catch(() => null)
+    if (!saved) return
+    if (!isGone()) onChange(saved)
+    showNotice({
+      message: `${merchant} no longer counts as a bill.`,
+      tone: 'info',
+      action: { label: 'Undo', run: () => void undo() },
+    })
+  }
+
   function choose(cadence: Cadence | '') {
     set.reset()
     if (cadence) {
@@ -77,19 +102,14 @@ function Repeats({ transaction, onChange }: Props) {
       return
     }
     setDraft(null)
-    if (series) stop.mutate({ series, transactionId: transaction.id }, { onSuccess: onChange })
+    if (series) void stopRepeating(series)
   }
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    if (!draft || !amount || !isDay(draft.next)) return
+    if (!bill) return
     set.mutate(
-      {
-        transaction_id: transaction.id,
-        cadence: draft.cadence,
-        amount: `-${amount}`,
-        next_date: draft.next,
-      },
+      { transaction_id: transaction.id, ...bill },
       {
         onSuccess: (saved) => {
           setDraft(null)
@@ -116,10 +136,7 @@ function Repeats({ transaction, onChange }: Props) {
           onChange={choose}
           options={[
             { value: '', label: "Doesn't repeat" },
-            ...Object.entries(CADENCE).map(([value, label]) => ({
-              value: value as Cadence,
-              label,
-            })),
+            ...CADENCES.map((value) => ({ value, label: CADENCE[value] })),
           ]}
         />
       </Field>
@@ -130,25 +147,9 @@ function Repeats({ transaction, onChange }: Props) {
       )}
       {draft && (
         <>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Amount">
-              <MoneyInput
-                required
-                value={draft.amount}
-                onChange={(value) => setDraft({ ...draft, amount: value })}
-              />
-            </Field>
-            <Field label="Next due">
-              <Input
-                type="date"
-                required
-                value={draft.next}
-                onChange={(event) => setDraft({ ...draft, next: event.target.value })}
-              />
-            </Field>
-          </div>
+          <BillFields draft={draft} onChange={setDraft} />
           <div className="flex gap-2">
-            <Button type="submit" size="sm" pending={set.isPending}>
+            <Button type="submit" size="sm" disabled={!bill} pending={set.isPending}>
               Save bill
             </Button>
             <Button variant="ghost" size="sm" onClick={() => setDraft(null)}>
@@ -173,6 +174,13 @@ function CountsOn({ transaction, onChange }: Props) {
     update.mutate({ id, counted_on }, { onSuccess: onChange, onError: () => setDay(shown) })
   }
 
+  function saveDay() {
+    if (isDay(day) && day !== shown && !update.isPending) save(day === bank_date ? null : day)
+  }
+  // Closing with Escape removes the date box before it can report losing focus.
+  const saveOnClose = useEffectEvent(saveDay)
+  useEffect(() => () => saveOnClose(), [])
+
   return (
     <div className="space-y-2">
       <Field
@@ -187,25 +195,29 @@ function CountsOn({ transaction, onChange }: Props) {
           type="date"
           value={day}
           onChange={(event) => setDay(event.target.value)}
-          onBlur={() => {
-            if (!isDay(day)) setDay(shown)
-            else if (day !== shown) save(day === bank_date ? null : day)
-          }}
+          onBlur={() => (isDay(day) ? saveDay() : setDay(shown))}
         />
       </Field>
-      {counted_on && (
-        <Button
-          variant="outline"
-          size="sm"
-          pending={update.isPending}
-          onClick={() => {
-            setDay(bank_date)
-            save(null)
-          }}
-        >
-          Use the bank's date
-        </Button>
-      )}
+      <div className="flex flex-wrap items-center gap-3">
+        {counted_on && (
+          <Button
+            variant="outline"
+            size="sm"
+            pending={update.isPending}
+            onClick={() => {
+              setDay(bank_date)
+              save(null)
+            }}
+          >
+            Use the bank's date
+          </Button>
+        )}
+        {update.isSuccess && (
+          <p role="status" className="text-sm text-muted">
+            Saved
+          </p>
+        )}
+      </div>
     </div>
   )
 }

@@ -48,7 +48,7 @@ export function AccountsPage() {
           </Suspense>
         )}
         <Button variant="outline" onClick={() => setAdding(true)}>
-          Add a CSV account
+          Add an account
         </Button>
       </PageHeader>
       <QueryState query={accounts}>
@@ -150,7 +150,7 @@ function AccountRow({ account, onEdit }: { account: Account; onEdit: () => void 
         <Link
           to="/accounts/$accountId/import"
           params={{ accountId: String(account.id) }}
-          className="-ml-3 inline-flex max-sm:order-last max-sm:ml-6.5 sm:ml-0 h-8 items-center pointer-coarse:h-11 rounded-md px-3 text-sm font-medium text-accent transition-colors duration-150 hover:bg-accent-soft"
+          className="inline-flex max-sm:order-last max-sm:ml-6.5 max-sm:basis-full h-8 items-center pointer-coarse:h-11 rounded-md px-3 text-sm font-medium text-accent transition-colors duration-150 hover:bg-accent-soft"
           aria-label={`Import a CSV file into ${account.name}`}
         >
           Import CSV

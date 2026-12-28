@@ -13,7 +13,7 @@ import {
   type TransactionFilters,
 } from '@/api/queries'
 import { useSession } from '@/api/session'
-import type { Transaction } from '@/api/types'
+import type { Account, Category, Transaction } from '@/api/types'
 import { AddTransaction } from '@/components/AddTransaction'
 import { DateRangePicker } from '@/components/DateRangePicker'
 import { PageHeader } from '@/components/PageHeader'
@@ -59,6 +59,7 @@ export function ActivityPage() {
     placeholderData: keepPreviousData,
   })
   const filtered = Object.keys(search).length > 0
+  const { today } = useSession()
   const { data: accounts = [] } = useQuery(accountsQuery)
   const ownAccounts = IS_STATIC_DEMO ? [] : accounts.filter(takesOwnTransactions)
 
@@ -130,7 +131,9 @@ export function ActivityPage() {
                 <section key={day}>
                   <h2 className="mb-2 text-sm font-semibold">
                     {formatLongDay(day)}
-                    <span className="font-normal text-muted">, {day.slice(0, 4)}</span>
+                    {day.slice(0, 4) !== today.slice(0, 4) && (
+                      <span className="font-normal text-muted">, {day.slice(0, 4)}</span>
+                    )}
                   </h2>
                   <ul className="rows">
                     {transactions.map((transaction) => (
@@ -217,8 +220,9 @@ function Filters({ search, onChange }: FiltersProps) {
   const { today } = useSession()
   const count = Object.keys(others).length
   // The dates have their own button, so they don't count as hidden filters.
-  const extra = Object.keys(others).filter((key) => key !== 'from' && key !== 'to').length
-  const [expanded, setExpanded] = useState(extra > 0)
+  const hidden = Object.keys(others).filter((key) => key !== 'from' && key !== 'to')
+  const extra = hidden.length
+  const [expanded, setExpanded] = useState(false)
 
   return (
     <div className="mb-6">
@@ -259,6 +263,19 @@ function Filters({ search, onChange }: FiltersProps) {
           )}
         </Button>
       </div>
+      {!expanded && extra > 0 && (
+        <p className="mt-3 flex flex-wrap items-center gap-x-3 text-sm">
+          <ActiveFilters search={search} accounts={accounts} categories={categories} />
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label="Clear these filters"
+            onClick={() => onChange(Object.fromEntries(hidden.map((key) => [key, undefined])))}
+          >
+            Clear
+          </Button>
+        </p>
+      )}
       <div
         id="filters"
         hidden={!expanded}
@@ -359,6 +376,30 @@ function Filters({ search, onChange }: FiltersProps) {
       </div>
     </div>
   )
+}
+
+const STATUS = { unreviewed: 'Not reviewed', pending: 'Pending', excluded: 'Excluded' }
+
+interface ActiveFiltersProps {
+  search: ActivitySearch
+  accounts: Account[]
+  categories: Category[]
+}
+
+/** The filters in use while their panel is closed, such as "Groceries, Money out". */
+function ActiveFilters({ search, accounts, categories }: ActiveFiltersProps) {
+  const { account, category, direction, status, min, max, series } = search
+  const { data: bills = [] } = useQuery({ ...recurringQuery, enabled: series !== undefined })
+  const parts = [
+    category === 'none' ? 'Uncategorized' : categories.find(({ id }) => id === category)?.name,
+    accounts.find(({ id }) => id === account)?.name,
+    series !== undefined && `Bill: ${bills.find(({ id }) => id === series)?.merchant ?? ''}`,
+    direction && (direction === 'in' ? 'Money in' : 'Money out'),
+    status && STATUS[status],
+    min !== undefined && `At least ${formatMoney(min)}`,
+    max !== undefined && `At most ${formatMoney(max)}`,
+  ].filter(Boolean)
+  return <span className="font-medium">{parts.join(', ')}</span>
 }
 
 function SeriesFilter({ value, onChange }: { value: number; onChange: (value: string) => void }) {

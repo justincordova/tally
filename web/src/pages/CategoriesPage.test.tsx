@@ -53,7 +53,9 @@ it('edits, reorders, and deletes rules', async () => {
   await user.click(screen.getByRole('button', { name: /^Move down: .*Blue Door/ }))
   await waitFor(() => expect(api.callsTo('PUT /rules/order')).toHaveLength(1))
 
-  await user.click(screen.getByRole('button', { name: /^Delete rule: .*Blue Door/ }))
+  await user.click(screen.getByRole('button', { name: /^merchant contains "Blue Door"/ }))
+  await user.click(await screen.findByRole('button', { name: 'Delete rule' }))
+  expect(api.callsTo('DELETE /rules/1')).toEqual([])
   await user.click(await screen.findByRole('button', { name: 'Delete rule' }))
   await waitFor(() => expect(api.callsTo('DELETE /rules/1')).toHaveLength(1))
 })

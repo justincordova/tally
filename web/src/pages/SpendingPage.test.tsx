@@ -12,10 +12,9 @@ it('links every amount to its transactions', async () => {
   const link = report.getByRole('link', { name: 'Groceries, November 2026: $390.00' })
   expect(link).toHaveTextContent('$390')
   expect(link).toHaveAttribute('href', '/activity?category=1&from=2026-11-01&to=2026-11-30')
-  expect(report.getByRole('link', { name: 'No category, November 2026: $20.00' })).toHaveAttribute(
-    'href',
-    '/activity?category=none&from=2026-11-01&to=2026-11-30',
-  )
+  expect(
+    report.getByRole('link', { name: 'Uncategorized, November 2026: $20.00' }),
+  ).toHaveAttribute('href', '/activity?category=none&from=2026-11-01&to=2026-11-30')
   expect(report.getByRole('row', { name: /^All spending/ })).toHaveTextContent('$5,528$1,860')
 })
 

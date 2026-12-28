@@ -2,7 +2,6 @@ import { useState, type FormEvent } from 'react'
 import { buildUrl } from '@/api/client'
 import { useDeleteAccount } from '@/api/session'
 import { Section } from '@/components/Section'
-import { SettingRow } from '@/components/SettingRow'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { Field, FormError } from '@/components/ui/field'
@@ -12,14 +11,12 @@ export function DeleteAccount() {
   const [open, setOpen] = useState(false)
   return (
     <Section title="Delete account">
-      <SettingRow
-        label="Delete my account"
-        hint="Disconnects your banks and erases everything you have in Tally."
-      >
-        <Button variant="danger" onClick={() => setOpen(true)}>
-          Delete account
-        </Button>
-      </SettingRow>
+      <p className="mb-4 text-sm text-muted">
+        Disconnects your banks and erases everything you have in Tally.
+      </p>
+      <Button variant="danger" onClick={() => setOpen(true)}>
+        Delete my account
+      </Button>
       {open && <ConfirmDelete onClose={() => setOpen(false)} />}
     </Section>
   )

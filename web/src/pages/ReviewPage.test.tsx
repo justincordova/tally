@@ -465,7 +465,7 @@ const moneyIn = makeTransaction({
 const transferPair = { money_out: moneyOut, money_in: moneyIn, category: refTo(rent) }
 
 it('marks both halves of a transfer at once, and puts both back', async () => {
-  const { api, user } = await openInbox([moneyOut, moneyIn], {
+  const { api, user } = await openInbox([moneyOut, moneyIn, { ...books, id: 9 }], {
     'GET /transactions/transfer-pairs': [transferPair],
   })
   api.answer({ 'GET /transactions/transfer-pairs': [] })
@@ -483,7 +483,7 @@ it('marks both halves of a transfer at once, and puts both back', async () => {
 })
 
 it('leaves neither half marked when one half of a transfer fails', async () => {
-  const { api, user } = await openInbox([moneyOut, moneyIn], {
+  const { api, user } = await openInbox([moneyOut, moneyIn, { ...books, id: 9 }], {
     'GET /transactions/transfer-pairs': [transferPair],
     'PATCH /transactions/2': failWith(500),
   })
@@ -529,11 +529,11 @@ it('excludes a row while its category is still being saved', async () => {
 
 it('stops suggesting a pair that is not a transfer, until that is undone', async () => {
   const old = { ...moneyIn, reviewed: true, auto_reviewed: true }
-  const { api, user } = await openInbox([moneyOut, old], {
+  const { api, user } = await openInbox([moneyOut, old, { ...books, id: 9 }], {
     'GET /transactions/transfer-pairs': [{ ...transferPair, money_in: old }],
   })
   await user.click(await screen.findByRole('button', { name: '$500.00 is not a transfer' }))
-  await screen.findByText("Tally won't suggest that pair again.")
+  await screen.findByText('Not a transfer. Both are marked as reviewed.')
   expect(api.callsTo('PATCH /transactions/1')[0]?.body).toEqual({ reviewed: true })
   await user.click(screen.getByRole('button', { name: 'Undo' }))
   await waitFor(() => expect(api.callsTo('PATCH /transactions/2')).toHaveLength(2))
@@ -550,10 +550,38 @@ it('marks every suggested transfer at once', async () => {
     money_out: { ...moneyOut, id: 3 },
     money_in: { ...moneyIn, id: 4 },
   }
-  const { api, user } = await openInbox([moneyOut, moneyIn, second.money_out, second.money_in], {
-    'GET /transactions/transfer-pairs': [transferPair, second],
-  })
+  const { api, user } = await openInbox(
+    [moneyOut, moneyIn, second.money_out, second.money_in, { ...books, id: 9 }],
+    {
+      'GET /transactions/transfer-pairs': [transferPair, second],
+    },
+  )
   await user.click(await screen.findByRole('button', { name: 'Mark all 2' }))
   await screen.findByText('Marked 2 transfers between your accounts.')
   for (const id of [1, 2, 3, 4]) expect(api.callsTo(`PATCH /transactions/${id}`)).toHaveLength(1)
+})
+
+it('leaves suggested transfers alone when everything else is marked reviewed', async () => {
+  const { api, user } = await openInbox(
+    [moneyOut, moneyIn, { ...coffee, id: 3 }, { ...market, id: 4 }],
+    { 'GET /transactions/transfer-pairs': [transferPair] },
+  )
+  expect(rows()).toHaveLength(2)
+  await user.click(screen.getByRole('button', { name: 'Mark all 2 reviewed' }))
+  await waitFor(() => expect(api.callsTo('POST /transactions/review')).toHaveLength(1))
+  expect(api.callsTo('POST /transactions/review')[0]?.body).toMatchObject({ ids: [3, 4] })
+  expect(await screen.findByText('Only the transfers above are left')).toBeVisible()
+  expect(screen.queryByText("You're all caught up")).not.toBeInTheDocument()
+})
+
+it('keeps offering a rule after the same row is reviewed', async () => {
+  const { user } = await openInbox()
+  await user.keyboard('jc')
+  await screen.findByRole('combobox', { name: 'Search categories' })
+  await user.keyboard('groc{Enter}')
+  await screen.findByRole('button', { name: 'Always do this' })
+  await waitFor(() => expect(row('Green Market')).toHaveFocus())
+  await user.keyboard('{Enter}')
+  await waitFor(() => expect(names()).not.toContain('Green Market'))
+  expect(screen.getByRole('button', { name: 'Always do this' })).toBeVisible()
 })

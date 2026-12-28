@@ -7,7 +7,7 @@ it('deletes the account only with the right password', async () => {
   const { api, user } = renderRoute('/settings', {
     'POST /auth/delete-account': failWith(400, 'That password is wrong.'),
   })
-  await user.click(await screen.findByRole('button', { name: 'Delete account' }))
+  await user.click(await screen.findByRole('button', { name: 'Delete my account' }))
   expect(await screen.findByRole('link', { name: 'Download your transactions' })).toHaveAttribute(
     'href',
     '/api/transactions/export',
